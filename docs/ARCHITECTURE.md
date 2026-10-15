@@ -1,0 +1,168 @@
+# Strudel Atlas architecture
+
+Design date: **2026-10-10**. The project is a browser learning and composition workspace built around a pinned Strudel runtime. It uses the real interpreter, adds guided exploration and arrangement tools, and exports ordinary Strudel source. Upstream findings are documented in [RESEARCH.md](./RESEARCH.md); this document describes Atlas's architecture and its deliberate boundaries. Check the repository's verification report for executed tests rather than treating design requirements below as test receipts.
+
+## Song registry (2026-10-13)
+
+`src/lib/registry.ts` defines portable, bounded song records and atomic append imports. A record holds source code, attribution, tempo/pitch notes, tags, sources, a documented section map, and optional part controls. Included data in `songs/` feeds `src/data/registry.ts`; the `.strudel` source is imported by Vite as text and is also evaluated directly in interpreter tests.
+
+Browser-local records use `strudel-atlas-registry-v1`, independently of the existing project, draft, and layout keys. Existing project exports remain backward compatible; the registry has its own JSON export with format `strudel-atlas-registry`, version 1. Imports validate every record before committing, reject over-capacity documents, and assign fresh IDs on collisions with saved or included songs. Code remains inert until Play or Inspect. Local-storage writes happen before the in-memory list is replaced, so quota failures do not silently report success.
+
+Registry and Saved song are regular split-pane views. Each pane retains its own query/selection. Browsing and `#song=<id>` links preserve code; loading explicitly replaces the shared draft and records the previous code and BPM for Undo load. Included songs require an editable copy before saving changes. Metadata autosaves separately from explicit code saves. A one-step code undo and removal undo are session-only. Local entry links require the corresponding JSON in another browser; they are not cloud storage.
+
+Marked `SECTION` and `PART` assignments are optional source-level practice controls. The UI validates selected section/part IDs and substitutes only those assignments, preserving the rest of the portable source. Ordinary JavaScript string comparisons use single-quoted strings because Strudel's transpiler turns double-quoted strings into patterns. The included full arrangement uses `filterWhen` to stop future events after its form; section practice repeats natively through `arrange`. The transport remains running after a finite score becomes silent, so the user can still press Stop. Event tests cover every section, each part, the fade, and post-ending silence.
+
+## Product surfaces
+
+| Surface | User intent | Underlying behavior |
+| --- | --- | --- |
+| Explore | Find a capability and hear a focused example | Searchable, categorized catalog with source links and editable examples |
+| Learn | Understand one concept through a small change | Guided lessons tied to examples and actual event inspection |
+| Song | Build a longer musical form | Normalized project data, track patterns, section structure and native source export |
+| Reference | Reconstruct a part by listening | User-selected local audio, looping, notes and tapped tempo |
+| Research | Understand the platform and available integrations | Original research, capability boundaries and primary documentation links |
+
+The first session should move quickly from an example to sound, then from sound to a meaningful edit. Deeper explanations belong next to the relevant concept. The reference workflow assists listening and manual reconstruction; it does not automatically identify chords, separate stems, transcribe audio, or fetch copyrighted recordings.
+
+## Resizable workspace
+
+`src/lib/workspace.ts` represents the layout as a binary tree of split nodes and pane leaves. Splits have a column/row axis and a bounded ratio; panes have an independent view, reference subject, search query, and category. `normalizeLayout` validates saved data, repairs duplicate identifiers, bounds depth and pane count, and falls back to the default layout if necessary. Closing a pane promotes its sibling without losing other panes.
+
+`src/main.ts` keeps pane DOM elements keyed by identifier as siblings inside one positioned container. Geometry from the tree sets their rectangles; pointer and keyboard resizing update those rectangles without removing media elements. Focus temporarily hides sibling panes. Layout presets reuse matching pane identifiers. Auto view uses a vertical stack in narrow viewports, while the explicit Split and Stack options work at any width. Stacking uses tree order and retains the desktop ratios. The view preference has its own `strudel-atlas-display-v1` storage key.
+
+Every view can be placed next to another. Function and extension details, lesson steps, documentation topics, individual song voices, and individual song sections can be opened separately. Reference and lesson subjects are pane-local. Code panes share one explicit draft; song/voice/section panes share the normalized song document and synchronize edits. Selecting documentation never loads source automatically.
+
+`strudel-atlas-layout-v1` persists layout separately from the existing `strudel-atlas-v1` project storage. Existing projects and exports remain compatible. The Reference audio and Official Strudel players each have one pane. Splitting a player adds a Code pane for comparison; requesting an already open player returns to it. Closing a player unloads its media, while resizing and focusing preserve it.
+
+`src/ui/views.ts` contains escaped view templates. `src/lib/audio.ts` owns the persistent parent-side engine client, request cancellation, tempo messages, recovery, and lifecycle callbacks. Its iframe lives in the application header, outside all workspace panes. The official REPL remains a separate external interpreter with its own transport; Atlas's local stop control cannot control that external transport.
+
+## Host and engine separation
+
+```mermaid
+flowchart LR
+    User[User edit or explicit Play / Inspect] --> Host[TypeScript host UI]
+    Host --> Store[Versioned local project data]
+    Host --> Ref[Local reference audio]
+    Host -->|validated command + channel nonce| Frame[Opaque sandboxed iframe]
+    Frame --> Bundle[Locally bundled Strudel engine]
+    Bundle --> Evaluate[Transpile and evaluate]
+    Evaluate --> Pattern[Real Pattern]
+    Pattern --> Query[Bounded event display query]
+    Pattern --> Scheduler[Strudel scheduler]
+    Scheduler --> Audio[WebAudio synthesis]
+    Query -->|serializable event data| Host
+    Bundle -->|status and error data| Host
+    Store --> Export[Project JSON and portable .strudel]
+```
+
+The host is vanilla TypeScript with Vite. The engine has a separate build entry and produces a classic IIFE script. The frame loads that bundled script without depending on the user's ability to fetch a third-party CDN at playback time. A classic script is used because an opaque-origin frame makes module-loading CORS behavior more complicated.
+
+The engine frame uses `sandbox="allow-scripts"` without `allow-same-origin`. Its `srcdoc` carries a randomly generated channel identifier. Parent and child validate `event.source` and the channel nonce before accepting a message. Because the child has an opaque origin, ordinary same-origin checks are not sufficient and target-origin assumptions must not replace source/channel validation.
+
+The host keeps project storage and UI state outside the evaluator's origin. The child returns plain data: status, normalized error messages, and a bounded list of event values and timings. It does not return executable strings for the host to evaluate or insert source text as unescaped HTML.
+
+### What isolation does and does not establish
+
+Opaque-origin sandboxing blocks ordinary direct access from evaluated code to the parent document and its storage. This improves separation between learner code and saved projects. It does not make arbitrary JavaScript harmless. Code can consume resources and may initiate network activity allowed to the frame. This version is a local/private workspace for code the user chooses to run, not a multi-tenant untrusted-code service.
+
+An iframe is not guaranteed to run on a separate operating-system thread. A synchronous infinite loop can prevent the parent's recovery timer from running promptly in some browser process arrangements. Source-length checks and timeouts are practical limits, not proof of CPU confinement. A future public snippet service would need a stronger isolation design and explicit threat model before claiming safe execution of hostile programs.
+
+## Runtime lifecycle
+
+The browser engine is initialized once per frame. `initStrudel` supplies the actual transpiler, synth registration, evaluator and scheduler. Atlas prepends its extension definitions to each evaluated program and retains the returned REPL instance for state inspection and transport control.
+
+Evaluation is explicit. Editing or loading a project does not itself execute its JavaScript. Play evaluates with playback enabled; inspection evaluates without starting playback and queries the returned Pattern. This distinction is visible in the UI. Evaluation still executes JavaScript, even when audio playback is disabled, so “Inspect” must not be described as static parsing.
+
+The interpreter catches some failures itself. The adapter therefore reports `onEvalError`/REPL state rather than assuming that a resolved evaluation promise proves success. It also checks that a usable pattern was returned. Syntax errors, missing functions, initialization failures and asynchronous audio failures should produce actionable state instead of a permanently active play indicator.
+
+A parent-side recovery timer is set to twelve seconds for requests that do not respond. Recovery replaces the engine frame, creating a fresh runtime and a new channel. The source remains in the host editor. Resetting the frame is the strongest practical stop/recovery action in this first version; ordinary Stop uses the engine transport and may allow already scheduled audio or effect tails to finish.
+
+Stop invalidates the current request number. If evaluation is still pending, Stop replaces the frame so an older asynchronous continuation cannot later restart sound. A newer evaluation arriving during a pending one also replaces the frame and queues the newest action until the replacement engine is ready. Frame identity, channel nonce and request IDs together distinguish current results from obsolete ones.
+
+The current source-size cap is 60,000 characters. Display data is capped at 512 haps. The latter limits UI and message volume; it does not cap work performed inside an arbitrary pattern query. A future engine budget should separately limit query duration, event generation and audio polyphony where supported.
+
+## Timing and event inspection
+
+The event visualization uses the returned Pattern's `queryArc`, with the scheduler's cycles-per-second value included in query controls when needed. It shows a selected musical-time window, not a reconstruction of source syntax. Timing values are converted from fractions to numbers only for the data boundary and display.
+
+The current message format carries each event's visible `part` span, onset status and control values. A future detailed view can also expose `whole` when available. Continuous patterns may lack a whole event span, so a renderer must handle that case without treating it as corrupt data. Haps intersecting the query window can be fragments of events that began earlier.
+
+The grid explains rhythm and control values. It is not an audio waveform, spectrum, exact effect tail display, or proof of what was heard from the speakers. Ties, legato, release and samples can extend or shorten audible output relative to structural events. The app should label truncation when its display cap is reached.
+
+Transport rendering is subordinate to Strudel's scheduler. Visual animation must never drive sound timing. Upstream supports replacing a running pattern, but Atlas's initial evaluation path stops and restarts playback for a predictable lesson and inspection origin. UI state tracks the engine's acknowledged state rather than predicting success from a click.
+
+## Song project and persistence
+
+`src/lib/song.ts` owns the composition model, import normalization, source generation and the related helper functions. The persisted format has an explicit version and consists of data. Project import validates expected shapes and applies bounded defaults before the UI consumes it. It does not evaluate imported pattern strings.
+
+The arranger expresses musical form through sections and tracks. Each section chooses its duration and active musical material. Track text is note mini-notation, not arbitrary JavaScript; source generation quotes it as data and uses an allowed synth list. The separate Pattern lab accepts full programs. The app does not pretend that a grid can losslessly represent every possible Strudel program. Tempo and the four-beats-per-cycle convention belong to the project contract. Key and scale are reference metadata; explicit track pitches remain authoritative.
+
+There are two distinct exports:
+
+- **Project JSON:** preserves the editable app model and project notes for re-import.
+- **Native `.strudel` source:** renders the arrangement using portable Strudel operations, so the music can be inspected and edited outside Atlas.
+
+The native export should not require Atlas helper names merely to play the arrangement. Imported custom user code may still depend on functions or samples the user chose; exporting does not magically bundle those assets. The UI should preserve that distinction.
+
+Pattern lab export and official-editor handoff prepend the selected lab tempo before user source. Tempo instructions in the user source remain later in execution order and can override that default. Snapshots likewise preserve the selected tempo through a source instruction. This avoids a pattern silently changing speed when opened in an editor with a different default.
+
+Local persistence is scoped to this app's browser origin. A JSON export is a useful portable backup. Reference audio uses a user-selected local file and an object URL; project metadata cannot embed a durable pointer to an arbitrary file on another machine. Object URLs must be released when the reference is replaced or the UI is disposed.
+
+## Extension contract
+
+Atlas adds compositional helpers through Strudel's registration API rather than changing the upstream parser. The first extension set is:
+
+| Name | Role |
+| --- | --- |
+| `atlasEuclid` | A chainable Euclidean rhythm convenience method |
+| `atlasGhost` | A chainable way to add quieter displaced events |
+| `atlasDust` | A chainable short filtered pink-noise percussion recipe |
+| `atlasScene` | A standalone scene-composition helper |
+| `atlasArrange` | A standalone arrangement helper |
+
+The source and tests are authoritative for exact signatures and parameter bounds. These names are intentionally separate from native Strudel vocabulary. Catalog labels must say when an example requires Atlas. Portable exports use expanded native operations where the arranger generates them.
+
+Registration occurs against the engine's own Pattern constructor. Mixing a separately bundled core instance with the engine instance can produce confusing prototype and registration behavior, so the integration should import and register coherently within the engine build. Tests should use the same version family as production.
+
+The Node test harness resolves `@kabelsalat/web` to its ESM entry with `registerHooks`, matching the bundler's intended entry. This addresses the upstream package's separate `main` and `module` entry behavior without editing installed dependencies.
+
+Useful extension tests inspect event semantics: onset positions, count, offsets, gains, spans and preservation of source patterns. A test that only checks the generated string repeats the implementation. Musical listening remains a separate acceptance check from event correctness.
+
+## Audio and dependency policy
+
+Initial examples favor oscillator and noise synthesis. This keeps the first-run path independent of external sample maps and makes errors easier to diagnose. The engine is pinned at `@strudel/web@1.3.0`; associated core packages are `1.2.6`, matching the published dependency graph.
+
+Network-loaded samples are an advanced user-code capability rather than a promised built-in asset library. Future sample support should expose loading and failure state, asset provenance, license, source URL and cache behavior. It should avoid presenting strudel.cc's preloaded banks as if they are automatically available in this custom runtime.
+
+The host and engine build separately, but their versions travel in one application release. Updating Strudel requires checking the catalog examples, extensions, event snapshots and browser audio flow together. Package resolution success does not prove behavioral compatibility.
+
+## Accessibility and recovery design
+
+Playback starts only from an intentional action. Play, Stop and engine recovery stay reachable by keyboard. Search, examples, lesson navigation, file selection and arrangement controls need visible labels and focus states. Editing errors should keep the source intact. Local save failures should surface rather than appearing as successful persistence.
+
+The timeline is a visual aid with equivalent textual event information. Color should indicate grouping without being the only carrier of meaning. Narrow screens need a usable editor and transport before secondary documentation panels. Reduced motion can suppress decorative movement without disabling musical timing.
+
+## Verification layers
+
+| Layer | What it can establish | What it cannot establish |
+| --- | --- | --- |
+| Type check and production build | Source compatibility and bundle creation | Audible output or browser behavior |
+| Composition unit tests | Normalization, arranging semantics, export behavior | Whether a song is musically satisfying |
+| Real Pattern queries | Interpreter/event semantics for tested examples | Audio rendering, physical device output |
+| Browser interaction | UI flow, frame messaging, errors, persistence, audio-context state | Listener perception or all browsers/devices |
+| Human listening | Audible behavior on the tested setup | Universal timing/performance guarantees |
+| Remote repository verification | Repository identity, source revision, private visibility | Deployment or public availability |
+
+A release record should say which of these ran and what remains unverified. This initial task creates a private GitHub repository and a local application; it does not deploy a hosted service.
+
+## Future integration order
+
+1. Broaden lesson and runtime compatibility tests before increasing optional runtime surface.
+2. Add sample loading with asset provenance and explicit failures.
+3. Add richer code editing and source-location feedback if it improves learning enough to justify editor weight.
+4. Add audio export after validating context restoration, tails, long renders and memory limits.
+5. Add MIDI and OSC as separately testable adapters with actual device/bridge checks.
+6. Add Hydra, Xen and Csound as opt-in labs with their experimental boundaries visible.
+7. Consider transcription assistance only after defining its privacy, model, cost and quality contract.
+
+These are design opportunities, not an implied backlog already completed. The extension-friendly architecture keeps them possible while making the initial learning and composition path useful on its own.

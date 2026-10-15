@@ -1,0 +1,32 @@
+{
+  "id": "breakbeat-199",
+  "title": "Breakbeat 199",
+  "artist": "Strudel Atlas",
+  "kind": "original",
+  "bpm": 199,
+  "key": "D major / B minor palette",
+  "meter": "4/4 · four beats per cycle",
+  "summary": "199 BPM breakbeats with alternating kicks, snare backbeats, ghost hits, sixteenth-note hats, and fills under interlocking synth parts.",
+  "notes": "The breakbeat enters after an eight-bar introduction. Two kick bars alternate beneath snares on beats 2 and 4, quieter offbeat ghost hits, and accented sixteenth-note hats. A short snare roll lands every fourth bar and a tom fill every eighth. All percussion uses built-in sine and white-noise synthesis. Delays follow the 199 BPM pulse. Full form lasts 158 four-beat cycles (about 3:11), then stops emitting events; effect tails continue briefly. Select a section to loop it, or isolate Breakbeats to inspect the rhythm. Percussion is absent in Introduction, Breakdown, and Outro; Rebuild uses quiet kicks and hats. The plucks, bass, pad, and lead remain independently selectable.",
+  "tags": ["breakbeat", "199 BPM", "ghost notes", "instrumental", "plucks", "sample-free"],
+  "sources": [
+    { "title": "Strudel — creating patterns", "url": "https://strudel.cc/learn/factories/", "note": "Native cat, stack, arrange, and silence semantics used by the source." }
+  ],
+  "sections": [
+    { "name": "Introduction", "cycles": 8, "notes": "Left pluck and pad establish the register and space." },
+    { "name": "Breakbeat entry", "cycles": 24, "notes": "Full breakbeat, bass, and both plucks. Kicks alternate over two bars; snare rolls every four bars, toms every eight." },
+    { "name": "First full passage", "cycles": 24, "notes": "Lead joins the breakbeat and interlocking plucks." },
+    { "name": "Breakdown", "cycles": 16, "notes": "Right pluck, pad, and lead leave room between phrases." },
+    { "name": "Rebuild", "cycles": 16, "notes": "Left pluck returns with quiet kick and hats." },
+    { "name": "Full rhythm", "cycles": 24, "notes": "Both plucks, bass, pad, and full breakbeat; lead leaves space." },
+    { "name": "Layered peak", "cycles": 32, "notes": "All six parts play together." },
+    { "name": "Outro", "cycles": 14, "notes": "Plucks and pad fade; the full arrangement ends after this section." }
+  ],
+  "parts": [
+    { "id": "left", "name": "Left pluck" }, { "id": "right", "name": "Right pluck" },
+    { "id": "bass", "name": "Bass" }, { "id": "pad", "name": "Pad" },
+    { "id": "lead", "name": "Lead" }, { "id": "drums", "name": "Breakbeats" }
+  ],
+  "createdAt": "2026-10-13T00:00:00.000Z",
+  "updatedAt": "2026-10-13T15:52:40.951Z"
+}

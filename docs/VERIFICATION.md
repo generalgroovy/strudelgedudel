@@ -1,0 +1,97 @@
+# Verification record
+
+This records private development candidates. It is a source and local-browser verification record, not a public deployment claim or a listening study.
+
+## Breakbeat revision — 2026-10-13
+
+- The included entry is now **Breakbeat 199**, with a matching source filename, registry ID, metadata, guide, and playable link. The current project files and production bundle contain no references to the previous song or artist.
+- **199 BPM** is set in both metadata and executable source. The eight-section form remains 158 four-beat cycles, lasting about **3:11**, with tempo-relative delays. The breakbeat enters at bar 9.
+- `npm test`: **151 passing tests**. Real-Strudel event checks verify alternating syncopated kicks, snare backbeats on beats 2 and 4, quieter offbeat ghosts, snare rolls every fourth bar, and tom fills every eighth. Full-form ending, section loops, part isolation, bounded gains, and exact playable-link source checks also pass.
+- `npm run build`: TypeScript and both production bundles passed. Runtime dependency versions are unchanged.
+- In the production browser preview, selecting **Breakbeats** and loading **Breakbeat entry** produced the correct section/part source at 199 BPM and reached **Playing** without captured errors. The full song also reached **Playing**; Stop worked. Undo restored the pre-existing draft and its tempo. A project backup was exported before testing.
+- The regenerated guide link loaded in a fresh official strudel.cc editor and reached its **stop** (playing) state without captured errors. Playback was stopped and the temporary tab closed. These checks confirm loading and execution, not a full-duration listening assessment.
+- Repository visibility was checked through GitHub and remains **private**. No public Atlas deployment was made.
+
+![Breakbeat 199 in the song registry](registry-preview.png)
+
+## Song registry revision — 2026-10-13
+
+- `npm test`: **150 passing tests**. Ten registry tests cover bounded/inert imports, exact JSON roundtrips, preservation on ID collisions and capacity errors, search, Unicode/deep links, pane persistence, bounded study controls, and the complete real-Strudel score. The playable link in `songs/README.md` is checked against the source, normalizing Windows line endings.
+- Full arrangement checks query all eight sections, finite event values, sample-free sound names, gain bounds, the decreasing outro, and silence after cycle 158. All eight practice sections loop; all six isolated parts produce events in the peak. An absent part remains silent.
+- `npm run build`: TypeScript and both production bundles passed. Runtime dependency versions are unchanged.
+- Browser checks used the production preview on port 4173. Registry search and browsing preserved the existing draft. Loading the peak with Bass selected produced 16 bass-only events over four cycles. The complete peak reached the **Playing** transport state with no captured browser error. Stop worked.
+- Creating/editing a copy, saving current source, reloading, exporting JSON, importing an ID collision, removing/restoring a song, saving a new draft, and undoing a saved source replacement were exercised in the UI. Test-only entries were removed; the pre-existing draft was exported before testing and restored afterward.
+- A section opened in its own Saved song pane. **Stack** and **Split** both persisted through reload. At 395 CSS pixels, **Auto** stacked with no document horizontal overflow, while forced **Split** retained panes. The temporary viewport override was reset. These checks resolve the old Auto/Split/Stack verification gap recorded below.
+- The encoded source opened in a fresh official strudel.cc editor and reached its **stop** (playing) state with no captured console error; playback was stopped and the temporary tab closed. This confirms link loading and execution, not a full-duration human listening assessment.
+
+The repo remains private and no Atlas site deployment is part of this revision. Browser-local saved songs require a separate registry JSON export from the existing project export. The bundled arrangement has since been revised; the current entry is documented above.
+
+## Pane workspace revision
+
+The promotional page layouts were replaced with a resizable pane workspace. The project format and pinned interpreter versions are unchanged.
+
+- `npm test`: **140 passing tests**, including six new layout tests for split/close behavior, geometry, saved-state validation, independent selections, and pane limits.
+- `npm run build`: TypeScript checking and both production bundles passed.
+- Browser QA used the production build in the in-app Chromium browser. Desktop checks used approximately 1420–1580 CSS pixels; the narrow-screen check used **395 × 802 CSS pixels**.
+
+| Workflow | Observed result |
+| --- | --- |
+| Read without loading | Searching for Euclid and selecting its reference preserved the pre-existing code draft byte-for-byte. |
+| Compare cards | `Open beside` kept Euclid and EuclidRot references in distinct panes. Lesson panes independently retained their first and second steps. |
+| Split and change content | Nested horizontal and vertical splits added panes. A reference pane switched to Lessons through its content selector. |
+| Resize | ArrowRight moved the main split from 40% to approximately 43%; mouse dragging moved it to approximately 44%. |
+| Focus / restore | Focus left one visible pane; Restore returned the full layout. |
+| Layout persistence | Reload retained six panes, their selected references, the function search, and the resized ratio. The code draft was unchanged. |
+| Shared code | Editing one of two Code panes updated the other immediately. The original draft was restored after the test. |
+| Runtime continuity | Playback reached the running state and continued while Code panes were split, closed, and resized. Local Stop returned to stopped state. |
+| Song card synchronization | Editing an individual voice's pattern updated the main Song builder. A section opened beside it; building and inspecting the arrangement returned real events. |
+| Local media continuity | A generated three-second WAV decoded locally. The selected loop start at 0.5 seconds, source object URL, and duration survived splitting and focusing the Reference audio pane. |
+| Official editor continuity | The actual strudel.cc editor rendered in its pane. An inserted editor marker survived Focus, Restore, and Split below. Closing removed the iframe. |
+| Project compatibility | The existing project was exported before testing and re-imported afterward. The original draft was restored without automatic playback. |
+| Narrow layout | Panes stacked in layout order without page-wide or pane-wide horizontal overflow. Focus exposed the full Code workspace and Restore remained reachable. |
+
+The Reference audio and Official Strudel players each use one pane. Reopening an existing player selects that pane. Multiple Code panes share a draft; they are not independent composition buffers. The official editor has its own transport and is outside the local Stop control. No physical-device listening, touch-device acceptance, or cross-browser claim is made from these checks.
+
+**Final view-mode check:** after the workflows above, an explicit Auto / Split / Stack selector was added so narrow windows can retain side-by-side panes. That final build passed, but the browser automation connection then timed out waiting for debugger synchronization. A fresh-tab recovery also timed out; the local server continued to return HTTP 200, and Codex queued opening the preview. The new selector's browser interaction and persistence have therefore not been verified. `docs/preview.jpg` remains a historical screenshot of the initial UI and is no longer presented as the current preview.
+
+## Original private candidate
+
+The remaining sections describe the earlier page-based UI and its interpreter verification. Remote-font and modal references below are historical; the current UI uses system fonts and an Official Strudel pane.
+
+## Automated checks
+
+- `npm test`: **134 passing tests** against the installed Strudel core, mini parser, tonal functions, and transpiler.
+- Includes all **96 function examples** and **27 lesson experiments**, each queried across 16 cycles, plus metadata checks and negative parser probes.
+- Arrangement tests check exact section lengths, native pattern speed, voice routing, global mutes, silent scenes, all four starters, hostile imported text, and all five portable extensions.
+- `npm run build`: TypeScript checking plus production host and isolated-engine bundles passed.
+- `npm audit --omit=dev`: **0 vulnerabilities reported** at verification time.
+- `git diff --check`: passed.
+- [GitHub Actions run 38007346565](https://github.com/generalgroovy/strudel-atlas/actions/runs/38007346565) passed clean installation, all tests, and production builds on **Node 24 / Ubuntu and Windows**, for implementation commit `c61c4a33bec149d83931e421e004e8f45a953259`.
+
+## Local browser checks
+
+Production output was served on loopback with `npm run preview` and exercised using Codex's in-app Chromium browser.
+
+| Workflow | Observed result |
+| --- | --- |
+| Start and stop playback | Runtime reached `AudioContext` running state and Playing UI; Stop returned to the stopped transport. No unexpected runtime errors during the positive audio checks. |
+| Function search and real inspection | Searching `euclid` returned three matching functions; the Euclid example returned 20 events over four cycles. |
+| Custom interpreter helper | `.atlasGhost` loaded from its card and returned 28 events over four cycles. |
+| Invalid code | An unknown Pattern method produced a visible error; the next valid pattern could be evaluated. The expected negative probe also logs its TypeError to the developer console. |
+| Pending evaluation cancellation | A 3.5-second awaited snippet was started and immediately stopped. The frame was replaced; the cancelled snippet did not restore the Playing state after its delay. |
+| Song generation | The default arrangement compiled and played; inspection of its opening returned 36 events. |
+| Added voice routing | Added a sixth voice and a new section, built the song, and verified `voice6` remained in the generated section's `stack` after normalization. |
+| Lesson progression | Loaded the first experiment, inspected 16 events, and moved to the next lesson step. |
+| Project persistence | Draft source survived page reload. Exported project JSON was imported through the file chooser and restored without automatically executing the source. |
+| Source export | Exported a custom-helper pattern at 60 BPM. The file included the selected tempo and portable helper prelude. |
+| Local reference file | Opened an agent-generated three-second WAV through the file chooser. Browser media metadata reported duration 3 seconds and readyState 4. Loop controls accepted 0.5–1.5 seconds and sought to the start. |
+| Official embed | The real strudel.cc REPL rendered in the modal with the selected source and explicit tempo. Closing removed its frame. |
+| Responsive layout | Inspected approximately 1436-pixel desktop and 389-pixel mobile CSS viewports. Neither had page-wide horizontal overflow. Navigation scrolls within its own row on mobile. Keyboard activation of categories and helper cards worked. |
+
+## Limits
+
+- Event queries prove pattern semantics, not that every audio effect has been individually auditioned. Physical speakers, touch devices, Safari, Firefox, MIDI hardware, and human listening quality were not independently tested.
+- The reference test verifies local-file decoding and loop setup/seek. It does not establish transcription accuracy; no automatic transcription is implemented.
+- The iframe separates source execution from the host's document/storage. It is not a CPU-isolated worker, and synchronous pathological JavaScript can still stall the tab. Only run code you trust.
+- The optional upstream embed and fonts need external network access. The built-in synth examples use the locally bundled interpreter.
+- Repository visibility is private. No public hosting configuration or deployment is part of this candidate.

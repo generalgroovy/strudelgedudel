@@ -1,0 +1,1220 @@
+import "./style.css";
+import {
+  defaultSong,
+  normalizeSong,
+  compileSong,
+  presets,
+  type Song,
+} from "./lib/song";
+import { EXTENSION_PRELUDE } from "./lib/extensions";
+import { bundledSongs } from "./data/registry";
+import {
+  REGISTRY_STORAGE, REGISTRY_LIMITS, normalizeRecord, parseRegistry, mergeRegistry,
+  registryDocument, newSongId, songFragment, songIdFromFragment, studySource,
+  safeSourceUrl, sectionTimeline, officialSongUrl, type SongRecord,
+} from "./lib/registry";
+import { registryView, registryResults, recordingView, recordSource, clockTime } from "./ui/registry";
+import {
+  PANEL_VIEWS,
+  MAX_PANELS,
+  panels,
+  splitPanel,
+  closePanel,
+  findNode,
+  replaceNode,
+  setRatio,
+  presetLayout,
+  normalizeLayout,
+  geometry,
+  type Panel,
+  type PanelView,
+  type Split,
+} from "./lib/workspace";
+import { createAudioClient, type Hap } from "./lib/audio";
+import {
+  esc,
+  action,
+  catalogView,
+  catalogResults,
+  functionCode,
+  detailView,
+  editorView,
+  lessonView,
+  lessonState,
+  songView,
+  referenceView,
+  researchView,
+  replView,
+} from "./ui/views";
+
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!;
+const $$ = <T extends HTMLElement = HTMLElement>(selector: string) => [
+  ...document.querySelectorAll<T>(selector),
+];
+const STORAGE = "strudel-atlas-v1",
+  LAYOUT_STORAGE = "strudel-atlas-layout-v1";
+function readStorage(key: string): any {
+  try {
+    return JSON.parse(localStorage.getItem(key) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+const saved = readStorage(STORAGE);
+let savedSongs: SongRecord[] = [];
+let registryError = "";
+try {
+  const stored = readStorage(REGISTRY_STORAGE);
+  if (Object.keys(stored).length) savedSongs = mergeRegistry([], parseRegistry(stored), bundledSongs.map(s => s.id));
+} catch {
+  registryError = "The saved song registry could not be read. Its stored data has been left untouched.";
+}
+let removedSong: SongRecord | undefined;
+let previousRecord: SongRecord | undefined;
+let song: Song = saved.song ? normalizeSong(saved.song) : defaultSong();
+let code =
+  typeof saved.code === "string" && saved.code.length <= 60000
+    ? saved.code
+    : 'note("c3 [eb3 g3] bb3 g3")\n  .s("triangle")\n  .lpf(sine.range(400, 2400).slow(4))\n  .room(0.35)\n  .gain(0.45)';
+const tempo = (value: unknown) =>
+  Math.max(30, Math.min(240, Number(value) || 108));
+let bpm = tempo(saved.bpm);
+let completed: string[] = Array.isArray(saved.completed)
+  ? saved.completed.filter((v: unknown) => typeof v === "string").slice(0, 100)
+  : [];
+type Snapshot = { name: string; code: string };
+const cleanSnapshots = (values: unknown): Snapshot[] =>
+  Array.isArray(values)
+    ? values
+        .filter(
+          (v) =>
+            typeof v?.name === "string" &&
+            typeof v?.code === "string" &&
+            v.code.length < 60000,
+        )
+        .slice(0, 8)
+    : [];
+let snapshots = cleanSnapshots(saved.snapshots);
+let layout = normalizeLayout(readStorage(LAYOUT_STORAGE));
+let focusedId: string | undefined,
+  activeId = panels(layout)[0].id;
+let previousCode: string | undefined,
+  playing = false,
+  evaluating = false;
+let previousBpm: number | undefined;
+let events: Hap[] = [],
+  totalEvents = 0,
+  inspected = false,
+  eventsStale = false;
+let referenceUrl = "",
+  referenceName = "",
+  loopStart = 0,
+  loopEnd = 0,
+  loopEnabled = false,
+  taps: number[] = [];
+const paneElements = new Map<string, HTMLElement>();
+const dividerElements = new Map<string, HTMLElement>();
+let toastTimer: ReturnType<typeof setTimeout>;
+function toast(message: string) {
+  $("#toast").textContent = message;
+  $("#toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    $("#toast").hidden = true;
+  }, 5000);
+}
+function save() {
+  try {
+    localStorage.setItem(
+      STORAGE,
+      JSON.stringify({ song, code, bpm, completed, snapshots }),
+    );
+  } catch {
+    toast("Browser storage is full. Export your project to keep it.");
+  }
+}
+function saveLayout() {
+  try {
+    localStorage.setItem(LAYOUT_STORAGE, JSON.stringify(layout));
+  } catch {
+    toast("The pane layout could not be saved.");
+  }
+}
+function recordFor(id?: string) {
+  return [...savedSongs, ...bundledSongs].find(s => s.id === id);
+}
+function saveRegistry(next: SongRecord[]) {
+  try {
+    localStorage.setItem(REGISTRY_STORAGE, JSON.stringify(registryDocument(next)));
+    savedSongs = next;
+    return true;
+  } catch {
+    toast("Browser storage is full. This song change was not saved. Export the current draft and registry first.");
+    return false;
+  }
+}
+function refreshRegistry(exceptId?: string) {
+  panels(layout).filter(p => ["registry", "recording"].includes(p.view) && p.id !== exceptId).forEach(renderBody);
+}
+function status(message: string, error = false) {
+  $("#engine-status").textContent = message;
+  $("#engine-status").classList.toggle("error", error);
+}
+function download(name: string, content: string, type = "text/plain") {
+  const url = URL.createObjectURL(new Blob([content], { type })),
+    link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function portableSource(source: string) {
+  return (
+    `setcps(${bpm} / 60 / 4)\n\n` +
+    (/\batlas[A-Z]/.test(source) ? EXTENSION_PRELUDE + "\n\n" : "") +
+    source
+  );
+}
+const viewOptions = (selected: PanelView = "functions") =>
+  Object.entries(PANEL_VIEWS)
+    .map(
+      ([id, name]) =>
+        `<option value="${id}" ${id === selected ? "selected" : ""}>${name}</option>`,
+    )
+    .join("");
+$("#app").innerHTML =
+  `<header class="app-header"><strong class="brand">Strudel Atlas</strong><div class="header-group"><label class="inline-field">Add pane<select id="add-view" aria-label="Content for new pane">${viewOptions("lessons")}</select></label>${action("add-pane", "Add beside active")}</div><div class="header-group"><label class="inline-field">Layout<select id="layout-preset"><option value="">Custom</option><option value="default">Functions + code</option><option value="lessons">Lessons + code</option><option value="song">Song + code</option><option value="reference">Reference + code</option><option value="all">Six tools</option></select></label>${action("layout-help", "Help")}</div><div class="header-group project-actions">${action("import-project", "Import")}${action("export-project", "Export project")}</div><div id="engine-mount"></div></header><div id="layout-help" class="workspace-help" hidden>Choose content in any pane’s menu. Split right or Split below to compare views. Drag a divider, or focus it and use arrow keys to resize (Shift for larger steps). Focus expands one pane; Restore returns to the layout. Browsing keeps your code unchanged until you choose Load code. Layout and project data are saved in this browser.</div><main id="workspace" aria-label="Resizable Strudel workspace"></main><footer class="status-bar"><span id="engine-status" role="status">Loading the Strudel engine…</span><button data-action="stop" class="stop-all">Stop local audio</button></footer><div id="toast" role="status" hidden></div><input id="project-file" type="file" accept="application/json,.json" hidden>`;
+const workspace = $("#workspace");
+$("#layout-preset").insertAdjacentHTML("beforeend", '<option value="registry">Registry + song + code</option>');
+$(".project-actions").insertAdjacentHTML("afterbegin", action("show-registry", "Songs"));
+$("#app").insertAdjacentHTML("beforeend", '<input id="registry-file" type="file" accept="application/json,.json" hidden>');
+const DISPLAY_STORAGE = "strudel-atlas-display-v1";
+const storedDisplay = readStorage(DISPLAY_STORAGE);
+let displayMode = ["auto", "split", "stack"].includes(storedDisplay)
+  ? String(storedDisplay)
+  : "auto";
+const narrowViewport = matchMedia("(max-width:760px)");
+const displayLabel = document.createElement("label");
+displayLabel.className = "inline-field";
+displayLabel.innerHTML = `View<select id="workspace-display" aria-label="Workspace view">${[
+  ["auto", "Auto"],
+  ["split", "Split"],
+  ["stack", "Stack"],
+]
+  .map(
+    ([value, label]) =>
+      `<option value="${value}" ${displayMode === value ? "selected" : ""}>${label}</option>`,
+  )
+  .join("")}</select>`;
+$("#layout-preset")
+  .closest(".header-group")!
+  .insertBefore(displayLabel, $('[data-action="layout-help"]'));
+$("#layout-help").textContent +=
+  " View: Auto stacks narrow windows; Split keeps resizable panes at any width; Stack puts every pane in one column. Layout presets replace the current pane selection, so save edits inside the official editor before switching presets.";
+function updateDisplay() {
+  workspace.classList.toggle(
+    "stacked",
+    displayMode === "stack" ||
+      (displayMode === "auto" && narrowViewport.matches),
+  );
+}
+narrowViewport.addEventListener("change", updateDisplay);
+updateDisplay();
+
+function pauseReferences() {
+  $$<HTMLAudioElement>(".reference-audio").forEach((a) => a.pause());
+}
+const audio = createAudioClient($("#engine-mount"), {
+  status,
+  transport(isPlaying, isEvaluating) {
+    playing = isPlaying;
+    evaluating = isEvaluating;
+    updateTransport();
+  },
+  result(nextEvents, total) {
+    events = nextEvents;
+    totalEvents = total;
+    inspected = true;
+    eventsStale = false;
+    refreshEvents();
+  },
+  beforePlay: pauseReferences,
+});
+function updateTransport() {
+  $$(".play-button").forEach((b) => {
+    b.textContent = evaluating
+      ? "Evaluating…"
+      : playing
+        ? "Update sound"
+        : "Play";
+    b.classList.toggle("playing", playing);
+  });
+}
+function setTempo(value: unknown) {
+  bpm = tempo(value);
+  $$<HTMLInputElement>('[data-field="bpm"]').forEach((e) => {
+    if (e !== document.activeElement) e.value = String(bpm);
+  });
+  save();
+  audio.setTempo(bpm);
+}
+function loadCode(value: string, nextBpm?: number) {
+  audio.stop();
+  previousCode = code;
+  previousBpm = bpm;
+  if (nextBpm !== undefined) setTempo(nextBpm);
+  code = value;
+  save();
+  syncCode();
+  events = [];
+  inspected = false;
+  eventsStale = false;
+  refreshEvents();
+  ensureView("editor");
+  status(
+    "Code loaded. Play starts sound; Inspect shows events. Undo load restores your previous draft.",
+  );
+}
+function syncCode(except?: HTMLElement) {
+  $$<HTMLTextAreaElement>('[data-field="code"]').forEach((e) => {
+    if (e !== except) e.value = code;
+  });
+}
+function snapshotsHTML() {
+  return snapshots.length
+    ? snapshots
+        .map((s, i) =>
+          action("restore-snapshot", esc(s.name), `data-index="${i}"`),
+        )
+        .join("")
+    : '<p class="help">No snapshots yet.</p>';
+}
+function refreshSnapshots() {
+  $$(".snapshots").forEach((e) => (e.innerHTML = snapshotsHTML()));
+}
+function eventsHTML() {
+  if (!inspected)
+    return `<p>Inspect or play the code draft to see its events.</p>${action("inspect", "Inspect current code")}`;
+  const voices = [
+    ...new Set(events.map((e) => String(e.value.s ?? "pattern"))),
+  ];
+  const height = Math.max(96, Math.min(voices.length, 8) * 29 + 32);
+  return `<div class="row-heading"><p>${totalEvents} events in cycles 0–4${totalEvents > 512 ? " · first 512 shown" : ""}</p>${action("inspect", "Inspect again")}</div>${eventsStale ? '<p class="notice">Code has changed since this inspection.</p>' : ""}<div class="timeline" style="height:${height}px"><div class="ruler">${[0, 1, 2, 3].map((i) => `<span>${i}</span>`).join("")}</div><div class="event-grid">${events.map((e) => `<span class="event" style="left:${Math.max(0, (e.begin / 4) * 100)}%;width:${Math.max(0.35, ((Math.min(4, e.end) - Math.max(0, e.begin)) / 4) * 100)}%;top:${Math.min(7, voices.indexOf(String(e.value.s ?? "pattern"))) * 29 + 6}px" title="${esc(JSON.stringify(e.value))} · ${e.begin.toFixed(3)}–${e.end.toFixed(3)} cycles">${esc(e.value.note ?? e.value.s ?? "•")}</span>`).join("")}</div></div><p class="help">Horizontal position is time in cycles; width is event duration. Rows group sounds (up to eight). Hover an event for values.</p><details><summary>Event values (first 64)</summary><pre class="event-data">${esc(JSON.stringify(events.slice(0, 64), null, 2))}</pre></details>`;
+}
+function refreshEvents() {
+  panels(layout)
+    .filter((p) => p.view === "events")
+    .forEach(renderBody);
+}
+
+function bodyFor(p: Panel): string {
+  switch (p.view) {
+    case "functions":
+      return catalogView(p);
+    case "detail":
+      return detailView(p);
+    case "editor":
+      return editorView(code, bpm);
+    case "events":
+      return eventsHTML();
+    case "lessons":
+      return lessonView(p, completed);
+    case "registry":
+      return registryView(p, bundledSongs, savedSongs, !!removedSong);
+    case "recording":
+      return recordingView(p, recordFor(p.subject), bundledSongs.some(s => s.id === p.subject));
+    case "song":
+    case "track":
+    case "section":
+      return songView(p, song);
+    case "reference":
+      return referenceView(
+        song,
+        referenceUrl,
+        loopStart,
+        loopEnd,
+        loopEnabled,
+        referenceName,
+      );
+    case "research":
+      return researchView(p);
+    case "repl":
+      return replView();
+  }
+}
+function renderBody(p: Panel) {
+  const el = paneElements.get(p.id);
+  if (!el) return;
+  const body = el.querySelector<HTMLElement>(".pane-body")!;
+  const scroll = body.scrollTop;
+  body.querySelector<HTMLAudioElement>("audio")?.pause();
+  body.innerHTML = bodyFor(p);
+  body.scrollTop = scroll;
+  el.dataset.view = p.view;
+  if (p.view === "reference") {
+    const media = body.querySelector<HTMLAudioElement>("audio")!;
+    media.addEventListener("play", () => audio.stop());
+    media.addEventListener("timeupdate", () => {
+      if (loopEnabled && loopEnd > loopStart && media.currentTime >= loopEnd)
+        media.currentTime = loopStart;
+    });
+  }
+  if (p.view === "editor") {
+    body.querySelector(".transport")!.insertAdjacentHTML("afterend", `<div class="actions">${action("save-new-song", "Save draft as song")}${action("show-registry", "Open song registry")}</div>`);
+    refreshSnapshots();
+    updateTransport();
+  }
+}
+function headerFor(p: Panel) {
+  return `<div class="pane-header"><label class="pane-selector"><span class="sr-only">Pane content</span><select data-field="pane-view" aria-label="Pane content">${viewOptions(p.view)}</select></label><div class="pane-actions">${action("split-right", "Split right", 'title="Split this pane side by side"')}${action("split-below", "Split below", 'title="Split this pane top and bottom"')}${action("focus-pane", "Focus", 'class="focus-pane"')}${action("close-pane", "×", 'class="close-pane" aria-label="Close pane" title="Close pane"')}</div></div><div class="pane-body"></div>`;
+}
+/** Pane elements remain siblings in the DOM. Resizing never reloads an iframe or audio element. */
+function renderWorkspace() {
+  const leaves = panels(layout),
+    ids = new Set(leaves.map((p) => p.id));
+  if (!ids.has(activeId)) activeId = leaves[0].id;
+  if (focusedId && !ids.has(focusedId)) focusedId = undefined;
+  for (const [id, el] of paneElements)
+    if (!ids.has(id)) {
+      el.querySelector<HTMLAudioElement>("audio")?.pause();
+      el.remove();
+      paneElements.delete(id);
+    }
+  for (const [index, p] of leaves.entries()) {
+    let el = paneElements.get(p.id);
+    if (!el) {
+      el = document.createElement("section");
+      el.className = "pane";
+      el.dataset.panelId = p.id;
+      el.tabIndex = -1;
+      el.innerHTML = headerFor(p);
+      workspace.append(el);
+      paneElements.set(p.id, el);
+      renderBody(p);
+    } else if (el.dataset.view !== p.view) {
+      el.querySelector<HTMLAudioElement>("audio")?.pause();
+      el.innerHTML = headerFor(p);
+      renderBody(p);
+    }
+    el.setAttribute("aria-label", `${PANEL_VIEWS[p.view]} pane`);
+    el.style.order = String(index);
+    el.classList.toggle("active-pane", p.id === activeId);
+    el.querySelector<HTMLButtonElement>(".close-pane")!.disabled =
+      leaves.length === 1;
+    el.querySelector<HTMLButtonElement>(".focus-pane")!.textContent =
+      focusedId === p.id ? "Restore" : "Focus";
+  }
+  placePanels();
+  saveLayout();
+}
+function placePanels() {
+  const positions = geometry(layout);
+  for (const { panel: p, rect } of positions.leaves) {
+    const el = paneElements.get(p.id)!;
+    el.hidden = !!focusedId && p.id !== focusedId;
+    const r = focusedId === p.id ? { x: 0, y: 0, w: 1, h: 1 } : rect;
+    el.style.left = `calc(${r.x * 100}% + 3px)`;
+    el.style.top = `calc(${r.y * 100}% + 3px)`;
+    el.style.width = `calc(${r.w * 100}% - 6px)`;
+    el.style.height = `calc(${r.h * 100}% - 6px)`;
+  }
+  workspace.classList.toggle("has-focus", !!focusedId);
+  const ids = new Set(positions.dividers.map((d) => d.split.id));
+  for (const [id, el] of dividerElements)
+    if (!ids.has(id)) {
+      el.remove();
+      dividerElements.delete(id);
+    }
+  for (const { split: node, bounds: b, position } of positions.dividers) {
+    let el = dividerElements.get(node.id);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "divider";
+      el.dataset.dividerId = node.id;
+      el.tabIndex = 0;
+      el.setAttribute("role", "separator");
+      workspace.append(el);
+      dividerElements.set(node.id, el);
+    }
+    const vertical = node.axis === "columns";
+    el.hidden = !!focusedId;
+    el.dataset.axis = node.axis;
+    el.setAttribute("aria-orientation", vertical ? "vertical" : "horizontal");
+    el.setAttribute(
+      "aria-label",
+      vertical ? "Resize panes left and right" : "Resize panes above and below",
+    );
+    el.setAttribute("aria-valuenow", String(Math.round(node.ratio * 100)));
+    el.setAttribute("aria-valuemin", "15");
+    el.setAttribute("aria-valuemax", "85");
+    el.style.left = vertical
+      ? `calc(${position * 100}% - 3px)`
+      : `${b.x * 100}%`;
+    el.style.top = vertical
+      ? `${b.y * 100}%`
+      : `calc(${position * 100}% - 3px)`;
+    el.style.width = vertical ? "6px" : `${b.w * 100}%`;
+    el.style.height = vertical ? `${b.h * 100}%` : "6px";
+  }
+}
+function getPanel(el: HTMLElement): Panel | undefined {
+  const id = el.closest<HTMLElement>("[data-panel-id]")?.dataset.panelId;
+  const node = id ? findNode(layout, id) : undefined;
+  return node?.type === "panel" ? node : undefined;
+}
+function changePanel(p: Panel, updates: Partial<Panel>, redraw = true) {
+  const next = { ...p, ...updates };
+  layout = replaceNode(layout, p.id, next);
+  if (redraw) {
+    renderBody(next);
+    if (next.subject !== p.subject)
+      paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
+  }
+  saveLayout();
+}
+function activate(id: string) {
+  activeId = id;
+  for (const [key, el] of paneElements)
+    el.classList.toggle("active-pane", key === id);
+}
+function addPane(
+  view: PanelView,
+  subject?: string,
+  from = activeId,
+  axis: Split["axis"] = "columns",
+) {
+  // The two media players have one transport each. Reuse those panes rather than starting duplicate audio.
+  const existing = ["reference", "repl"].includes(view)
+    ? panels(layout).find((p) => p.view === view)
+    : undefined;
+  if (existing) {
+    focusedId = undefined;
+    activate(existing.id);
+    renderWorkspace();
+    paneElements.get(existing.id)?.focus();
+    toast(`${PANEL_VIEWS[view]} is already open.`);
+    return;
+  }
+  if (panels(layout).length >= MAX_PANELS) {
+    toast(
+      "The workspace has 12 panes. Close a pane or change its content to open another.",
+    );
+    return;
+  }
+  focusedId = undefined;
+  const ids = new Set(panels(layout).map((p) => p.id));
+  layout = splitPanel(layout, from, view, axis, subject);
+  activeId = panels(layout).find((p) => !ids.has(p.id))?.id || activeId;
+  renderWorkspace();
+  paneElements.get(activeId)?.focus();
+}
+function ensureView(view: PanelView) {
+  const existing = panels(layout).find((p) => p.view === view);
+  if (existing) {
+    if (focusedId && focusedId !== existing.id) {
+      focusedId = undefined;
+      renderWorkspace();
+    }
+    if (workspace.classList.contains("stacked"))
+      paneElements.get(existing.id)?.scrollIntoView({ block: "nearest" });
+  } else if (panels(layout).length < MAX_PANELS) addPane(view);
+  else toast(`Switch an existing pane to ${PANEL_VIEWS[view]} to use this tool.`);
+}
+function showRecord(id: string, beside = false) {
+  if (!recordFor(id)) { toast("This song is not in this browser. Import its song JSON to open it."); return; }
+  const target = beside ? undefined : panels(layout).find(p => p.view === "recording");
+  if (target) {
+    changePanel(target, { subject: id, category: undefined, query: undefined });
+    focusedId = undefined;
+    activate(target.id);
+    renderWorkspace();
+  } else addPane("recording", id);
+}
+function appendSong(entry: SongRecord) {
+  try {
+    const next = mergeRegistry(savedSongs, [entry], bundledSongs.map(s => s.id));
+    if (!saveRegistry(next)) return;
+    refreshRegistry();
+    showRecord(next.at(-1)!.id);
+    toast("Song saved in this browser. Export song JSON to keep a portable copy.");
+  } catch (error) { toast((error as Error).message); }
+}
+function refreshSong(exceptId?: string) {
+  panels(layout)
+    .filter(
+      (p) => ["song", "track", "section"].includes(p.view) && p.id !== exceptId,
+    )
+    .forEach(renderBody);
+  // Refresh derived labels in the actively edited pane without replacing its input or caret.
+  $$(".song-card").forEach((card) => {
+    const trackId =
+      card.querySelector<HTMLElement>("[data-track]")?.dataset.track;
+    const sectionId =
+      card.querySelector<HTMLElement>("[data-section]")?.dataset.section;
+    const entry = trackId
+      ? song.tracks.find((t) => t.id === trackId)
+      : song.sections.find((s) => s.id === sectionId);
+    if (entry) card.querySelector("h3")!.textContent = entry.name;
+    card
+      .querySelectorAll<HTMLInputElement>("[data-route-track]")
+      .forEach((input) => {
+        const name = song.tracks.find(
+          (t) => t.id === input.dataset.routeTrack,
+        )?.name;
+        if (name && input.nextSibling) input.nextSibling.textContent = name;
+      });
+  });
+  $$<HTMLSelectElement>(
+    '[data-field="voice-choice"], [data-field="section-choice"]',
+  ).forEach((select) => {
+    const entries =
+      select.dataset.field === "voice-choice" ? song.tracks : song.sections;
+    [...select.options].forEach((option) => {
+      const entry = entries.find((e) => e.id === option.value);
+      if (entry) option.textContent = entry.name;
+    });
+  });
+  const cycles = song.sections.reduce((n, s) => n + s.cycles, 0);
+  $$(".arrangement-duration").forEach(
+    (el) =>
+      (el.textContent = `${cycles} cycles · ${Math.round((cycles * 240) / song.bpm)} seconds per arrangement`),
+  );
+}
+function syncReferenceFields() {
+  $$<HTMLInputElement>("[data-reference]").forEach((el) => {
+    el.value = song.reference[el.dataset.reference as keyof Song["reference"]];
+  });
+}
+function replaceLayout(name: string) {
+  // Reuse matching pane ids, so the code draft, open player and scroll positions survive presets.
+  const available = [...panels(layout)];
+  const remap = (
+    node: ReturnType<typeof presetLayout>,
+  ): ReturnType<typeof presetLayout> => {
+    if (node.type === "split")
+      return { ...node, a: remap(node.a), b: remap(node.b) };
+    const index = available.findIndex((p) => p.view === node.view);
+    return index < 0 ? node : available.splice(index, 1)[0];
+  };
+  layout = remap(presetLayout(name));
+  focusedId = undefined;
+  renderWorkspace();
+}
+renderWorkspace();
+const openSongFragment = () => {
+  const id = songIdFromFragment(location.hash);
+  if (id) showRecord(id);
+};
+openSongFragment();
+window.addEventListener("hashchange", openSongFragment);
+if (registryError) toast(registryError);
+
+workspace.addEventListener("pointerdown", (event) => {
+  const target = event.target as HTMLElement,
+    dividerId = target.dataset.dividerId;
+  const p = getPanel(target);
+  if (p) activate(p.id);
+  if (!dividerId) return;
+  event.preventDefault();
+  target.focus();
+  target.setPointerCapture(event.pointerId);
+  workspace.classList.add("resizing");
+  const move = (e: PointerEvent) => {
+    const d = geometry(layout).dividers.find((d) => d.split.id === dividerId);
+    if (!d) return;
+    const box = workspace.getBoundingClientRect(),
+      vertical = d.split.axis === "columns";
+    const position = vertical
+      ? (e.clientX - box.left) / box.width
+      : (e.clientY - box.top) / box.height;
+    layout = setRatio(
+      layout,
+      dividerId,
+      (position - (vertical ? d.bounds.x : d.bounds.y)) /
+        (vertical ? d.bounds.w : d.bounds.h),
+    );
+    placePanels();
+  };
+  const finish = () => {
+    target.removeEventListener("pointermove", move);
+    target.removeEventListener("pointerup", finish);
+    target.removeEventListener("pointercancel", finish);
+    workspace.classList.remove("resizing");
+    saveLayout();
+  };
+  target.addEventListener("pointermove", move);
+  target.addEventListener("pointerup", finish);
+  target.addEventListener("pointercancel", finish);
+});
+workspace.addEventListener("focusin", (event) => {
+  const p = getPanel(event.target as HTMLElement);
+  if (p) activate(p.id);
+});
+document.addEventListener("keydown", (event) => {
+  const el = event.target as HTMLElement,
+    id = el.dataset.dividerId;
+  if (id) {
+    const node = findNode(layout, id);
+    if (node?.type === "split") {
+      const keys =
+        node.axis === "columns"
+          ? ["ArrowLeft", "ArrowRight"]
+          : ["ArrowUp", "ArrowDown"];
+      if ([...keys, "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const step = event.shiftKey ? 0.1 : 0.025;
+        layout = setRatio(
+          layout,
+          id,
+          event.key === "Home"
+            ? 0.15
+            : event.key === "End"
+              ? 0.85
+              : node.ratio + (event.key === keys[0] ? -step : step),
+        );
+        placePanels();
+        saveLayout();
+      }
+    }
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    event.preventDefault();
+    audio.evaluate(code, bpm, true);
+  }
+  if (event.key === "Escape") {
+    audio.stop();
+    pauseReferences();
+  }
+  if (el.matches(".code-editor") && event.key === "Tab") {
+    event.preventDefault();
+    const input = el as HTMLTextAreaElement;
+    input.setRangeText("  ", input.selectionStart, input.selectionEnd, "end");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+});
+
+document.addEventListener("input", (event) => {
+  const el = event.target as HTMLInputElement,
+    field = el.dataset.field,
+    p = getPanel(el);
+  if (field === "code") {
+    code = el.value;
+    syncCode(el);
+    if (inspected && !eventsStale) {
+      eventsStale = true;
+      refreshEvents();
+    }
+    save();
+  }
+  if (field === "bpm") setTempo(el.value);
+  if (field === "search" && p) {
+    changePanel(p, { query: el.value }, false);
+    paneElements.get(p.id)!.querySelector(".catalog-results")!.innerHTML =
+      catalogResults({ ...p, query: el.value });
+  }
+  if (field === "registry-search" && p) {
+    changePanel(p, { query: el.value }, false);
+    paneElements.get(p.id)!.querySelector(".registry-results")!.innerHTML = registryResults({ ...p, query: el.value }, bundledSongs, savedSongs);
+  }
+  if (el.dataset.songField && p?.view === "recording") {
+    const entry = savedSongs.find(s => s.id === p.subject);
+    if (!entry) return;
+    const field = el.dataset.songField;
+    const next = { ...entry, updatedAt: new Date().toISOString() };
+    if (["title", "artist", "summary", "notes", "key", "kind"].includes(field)) (next as any)[field] = el.value;
+    if (field === "bpm") next.bpm = tempo(el.value);
+    if (field === "tags") next.tags = el.value.split(",");
+    if (field === "source-url") {
+      const url = safeSourceUrl(el.value);
+      // Keep the previous source while a new URL is only partly typed.
+      if (el.value && !url) return;
+      next.sources = url ? [{ title: "Reference", url, note: "User supplied reference." }, ...entry.sources.slice(1)] : entry.sources.slice(1);
+    }
+    const normalized = normalizeRecord(next);
+    if (saveRegistry(savedSongs.map(s => s.id === entry.id ? normalized : s))) {
+      refreshRegistry(p.id);
+      const pane = paneElements.get(p.id)!;
+      pane.querySelector<HTMLAnchorElement>("[data-official-song]")!.href = officialSongUrl(recordSource(normalized));
+      const timeline = sectionTimeline(normalized);
+      pane.querySelectorAll<HTMLElement>("[data-section-time]").forEach(el => {
+        const section = timeline[Number(el.dataset.sectionTime)];
+        el.textContent = `${clockTime(section.startSeconds)}–${clockTime(section.endSeconds)}`;
+      });
+      const duration = pane.querySelector("[data-song-duration]");
+      if (duration && timeline.length) duration.textContent = `${clockTime(timeline.at(-1)!.endSeconds)} at ${normalized.bpm} BPM`;
+    }
+  }
+  if (field === "loop-start") loopStart = Math.max(0, Number(el.value) || 0);
+  if (field === "loop-end") loopEnd = Math.max(0, Number(el.value) || 0);
+  if (field === "song-title") {
+    song.title = el.value;
+    save();
+    refreshSong(p?.id);
+  }
+  if (field === "song-bpm") {
+    song.bpm = tempo(el.value);
+    save();
+    refreshSong(p?.id);
+  }
+  if (el.dataset.track && field) {
+    const t = song.tracks.find((t) => t.id === el.dataset.track);
+    if (!t) return;
+    if (field === "name" || field === "pattern" || field === "sound")
+      t[field] = el.value;
+    if (field === "gain")
+      t.gain = Math.max(0, Math.min(1, Number(el.value) || 0));
+    save();
+    refreshSong(p?.id);
+  }
+  if (el.dataset.section && field) {
+    const s = song.sections.find((s) => s.id === el.dataset.section);
+    if (!s) return;
+    if (field === "name") s.name = el.value;
+    if (field === "cycles")
+      s.cycles = Math.max(1, Math.min(64, Math.round(Number(el.value) || 1)));
+    save();
+    refreshSong(p?.id);
+  }
+  if (el.dataset.reference) {
+    const field = el.dataset.reference as keyof Song["reference"];
+    song.reference[field] = el.value;
+    save();
+  }
+});
+document.addEventListener("change", (event) => {
+  const el = event.target as HTMLInputElement,
+    field = el.dataset.field,
+    p = getPanel(el);
+  if (el.id === "workspace-display") {
+    displayMode = el.value;
+    updateDisplay();
+    try {
+      localStorage.setItem(DISPLAY_STORAGE, JSON.stringify(displayMode));
+    } catch {
+      toast("The workspace view preference could not be saved.");
+    }
+    return;
+  }
+  if (el.id === "layout-preset" && el.value) {
+    replaceLayout(el.value);
+    return;
+  }
+  if (field === "pane-view" && p) {
+    const view = el.value as PanelView;
+    const existing = ["reference", "repl"].includes(view)
+      ? panels(layout).find((x) => x.id !== p.id && x.view === view)
+      : undefined;
+    if (existing) {
+      el.value = p.view;
+      focusedId = undefined;
+      activate(existing.id);
+      renderWorkspace();
+      paneElements.get(existing.id)?.focus();
+      toast(`${PANEL_VIEWS[view]} is already open.`);
+      return;
+    }
+    layout = replaceNode(layout, p.id, { ...p, view, subject: undefined });
+    renderWorkspace();
+  }
+  if (field === "category" && p) changePanel(p, { category: el.value });
+  if ((field === "registry-origin" || field === "study-part") && p) changePanel(p, { category: el.value });
+  if (field === "lesson" && p) changePanel(p, { subject: `${el.value}:0` });
+  if ((field === "voice-choice" || field === "section-choice") && p)
+    changePanel(p, { subject: el.value });
+  if (field === "song-preset") {
+    const preset = presets.find((v) => v.id === el.value);
+    if (preset) {
+      song = normalizeSong(preset.song);
+      save();
+      refreshSong();
+      syncReferenceFields();
+    }
+  }
+  if (el.dataset.routeSection) {
+    const section = song.sections.find((s) => s.id === el.dataset.routeSection),
+      track = el.dataset.routeTrack!;
+    if (section) {
+      section.tracks = el.checked
+        ? [...new Set([...section.tracks, track])]
+        : section.tracks.filter((t) => t !== track);
+      save();
+      refreshSong(p?.id);
+    }
+  }
+  if (field === "reference-file") {
+    const file = el.files?.[0];
+    if (!file) return;
+    audio.stop();
+    pauseReferences();
+    if (referenceUrl) URL.revokeObjectURL(referenceUrl);
+    referenceUrl = URL.createObjectURL(file);
+    referenceName = file.name;
+    $$<HTMLAudioElement>(".reference-audio").forEach((a) => {
+      a.src = referenceUrl;
+    });
+    $$(".reference-name").forEach((e) => (e.textContent = file.name));
+    toast("Reference loaded locally. Use the audio controls to listen.");
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const el = (event.target as HTMLElement).closest<HTMLElement>(
+    "[data-action]",
+  );
+  if (!el) return;
+  const p = getPanel(el),
+    subject = el.dataset.subject,
+    name = el.dataset.action;
+  if (name === "add-pane")
+    addPane($<HTMLSelectElement>("#add-view").value as PanelView);
+  if (name === "layout-help")
+    $("#layout-help").hidden = !$("#layout-help").hidden;
+  if (name === "split-right" || name === "split-below") {
+    if (p) {
+      const view = ["reference", "repl"].includes(p.view) ? "editor" : p.view;
+      addPane(
+        view,
+        p.subject,
+        p.id,
+        name === "split-right" ? "columns" : "rows",
+      );
+      const created = findNode(layout, activeId);
+      if (created?.type === "panel" && created.id !== p.id)
+        changePanel(created, { query: p.query, category: p.category });
+    }
+  }
+  if (name === "close-pane" && p) {
+    layout = closePanel(layout, p.id);
+    renderWorkspace();
+  }
+  if (name === "focus-pane" && p) {
+    focusedId = focusedId === p.id ? undefined : p.id;
+    renderWorkspace();
+  }
+  if (name === "open-beside" && p)
+    addPane(el.dataset.view as PanelView, subject, p.id);
+  if (name === "read-function" && p) {
+    const target = panels(layout).find((x) => x.view === "detail");
+    if (target) {
+      changePanel(target, { subject });
+      focusedId = undefined;
+      activate(target.id);
+      renderWorkspace();
+    } else addPane("detail", subject, p.id);
+  }
+  if (name === "read-here" && p) changePanel(p, { subject });
+  if (name === "load-function") {
+    const value = functionCode(subject);
+    if (value) loadCode(value);
+  }
+  if (name === "play") audio.evaluate(code, bpm, true);
+  if (name === "inspect") audio.evaluate(code, bpm, false);
+  if (name === "stop") {
+    audio.stop();
+    pauseReferences();
+    status("Stopped.");
+  }
+  if (name === "undo-code") {
+    if (previousCode !== undefined) loadCode(previousCode, previousBpm);
+    else toast("No loaded code to undo.");
+  }
+  if (name === "snapshot") {
+    snapshots.unshift({
+      name: `Snapshot · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`,
+      code: `setcps(${bpm} / 60 / 4)\n${code}`,
+    });
+    snapshots = snapshots.slice(0, 8);
+    save();
+    refreshSnapshots();
+    toast("Snapshot saved with its tempo.");
+  }
+  if (name === "restore-snapshot") {
+    const snapshot = snapshots[Number(el.dataset.index)];
+    if (snapshot) loadCode(snapshot.code);
+  }
+  if (name === "export-code")
+    download("atlas-pattern.strudel", portableSource(code));
+  if (name === "export-project") {
+    download(
+      "strudel-atlas-project.json",
+      JSON.stringify(
+        { version: 1, song, code, bpm, completed, snapshots },
+        null,
+        2,
+      ),
+      "application/json",
+    );
+    toast("Project exported. Audio files are not included.");
+  }
+  if (name === "import-project") $<HTMLInputElement>("#project-file").click();
+  if (name === "load-lesson" && p) loadCode(lessonState(p).step.code);
+  if (name === "lesson-step" && p)
+    changePanel(p, {
+      subject: `${lessonState(p).lesson.id}:${el.dataset.step}`,
+    });
+  if (name === "lesson-next" && p) {
+    const { lesson, stepIndex } = lessonState(p);
+    if (stepIndex < lesson.steps.length - 1)
+      changePanel(p, { subject: `${lesson.id}:${stepIndex + 1}` });
+    else {
+      completed = [...new Set([...completed, lesson.id])];
+      save();
+      renderBody(p);
+      toast("Lesson marked complete.");
+    }
+  }
+  if (name === "all-docs" && p) changePanel(p, { subject: undefined });
+  if (name === "add-track") {
+    if (song.tracks.length >= 12) {
+      toast("An arrangement can contain up to 12 voices.");
+      return;
+    }
+    song.tracks.push({
+      id: "track-" + crypto.randomUUID(),
+      name: "New voice",
+      role: "Melody",
+      pattern: "c4 ~ g4 ~",
+      sound: "triangle",
+      gain: 0.3,
+      muted: false,
+    });
+    save();
+    refreshSong();
+  }
+  if (name === "add-section") {
+    if (song.sections.length >= 32) {
+      toast("An arrangement can contain up to 32 sections.");
+      return;
+    }
+    song.sections.push({
+      id: "section-" + crypto.randomUUID(),
+      name: "New section",
+      cycles: 4,
+      tracks: song.tracks.map((t) => t.id),
+    });
+    save();
+    refreshSong();
+  }
+  if (name === "mute-track") {
+    const track = song.tracks.find((t) => t.id === subject);
+    if (track) {
+      track.muted = !track.muted;
+      save();
+      refreshSong();
+    }
+  }
+  if (name === "remove-track") {
+    song.tracks = song.tracks.filter((t) => t.id !== subject);
+    song.sections.forEach(
+      (s) => (s.tracks = s.tracks.filter((t) => t !== subject)),
+    );
+    save();
+    refreshSong();
+  }
+  if (name === "remove-section") {
+    song.sections = song.sections.filter((s) => s.id !== subject);
+    save();
+    refreshSong();
+  }
+  if (name === "move-section") {
+    const i = song.sections.findIndex((s) => s.id === subject);
+    if (i > 0) {
+      [song.sections[i - 1], song.sections[i]] = [
+        song.sections[i],
+        song.sections[i - 1],
+      ];
+      save();
+      refreshSong();
+    }
+  }
+  if (name === "compile-song") {
+    song = normalizeSong(song);
+    setTempo(song.bpm);
+    loadCode(compileSong(song));
+    refreshSong();
+  }
+  if (name === "toggle-loop") {
+    if (loopEnabled) {
+      loopEnabled = false;
+      el.textContent = "Enable loop";
+      el.setAttribute("aria-pressed", "false");
+      return;
+    }
+    const media = document.querySelector<HTMLAudioElement>(".reference-audio");
+    if (!referenceUrl || !media) {
+      toast("Open an audio file first.");
+      return;
+    }
+    if (
+      loopEnd <= loopStart ||
+      !Number.isFinite(media.duration) ||
+      loopEnd > media.duration
+    ) {
+      toast("Set a loop end after its start, within the audio file.");
+      return;
+    }
+    loopEnabled = !loopEnabled;
+    el.textContent = loopEnabled ? "Disable loop" : "Enable loop";
+    el.setAttribute("aria-pressed", String(loopEnabled));
+    if (loopEnabled) media.currentTime = loopStart;
+  }
+  if (name === "tap-tempo") {
+    const now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2200) taps = [];
+    taps.push(now);
+    taps = taps.slice(-8);
+    if (taps.length >= 4) {
+      setTempo(Math.round(60000 / ((now - taps[0]) / (taps.length - 1))));
+      $$(".tap-result").forEach(
+        (e) => (e.textContent = `${bpm} BPM · applied to Code`),
+      );
+    } else
+      $$(".tap-result").forEach(
+        (e) => (e.textContent = `${taps.length} of 4 beats`),
+      );
+  }
+  if (name === "load-repl" && p) {
+    audio.stop();
+    pauseReferences();
+    const bytes = new TextEncoder().encode(portableSource(code));
+    let binary = "";
+    bytes.forEach((b) => (binary += String.fromCharCode(b)));
+    const url = `https://strudel.cc/#${encodeURIComponent(btoa(binary))}`,
+      frame = document.createElement("iframe");
+    frame.src = url;
+    frame.title = "Official Strudel REPL";
+    frame.allow = "autoplay; midi";
+    paneElements
+      .get(p.id)!
+      .querySelector(".repl-mount")!
+      .replaceChildren(frame);
+  }
+  if (name === "unload-repl" && p)
+    paneElements.get(p.id)!.querySelector(".repl-mount")!.replaceChildren();
+  if (name === "show-registry") {
+    ensureView("registry");
+    const registry = panels(layout).find(p => p.view === "registry");
+    if (registry) { focusedId = undefined; activate(registry.id); renderWorkspace(); }
+  }
+  if (name === "read-song" || name === "song-beside") showRecord(el.dataset.songId!, name === "song-beside");
+  if (name === "all-song-sections" && p) changePanel(p, { query: undefined });
+  if (name === "save-new-song") {
+    try {
+      const now = new Date().toISOString();
+      appendSong(normalizeRecord({ id: newSongId(), title: "Untitled song", code, bpm, createdAt: now, updatedAt: now }));
+    } catch (error) { toast((error as Error).message); }
+  }
+  if (name === "export-registry") download("atlas-song-registry.json", JSON.stringify(registryDocument(savedSongs), null, 2), "application/json");
+  if (name === "import-registry") $<HTMLInputElement>("#registry-file").click();
+  if (name === "undo-delete-song" && removedSong) {
+    const restore = removedSong;
+    if (savedSongs.length >= REGISTRY_LIMITS.songs) { toast("Remove a song to make room for restoring this one."); return; }
+    const restored = mergeRegistry(savedSongs, [restore], bundledSongs.map(s => s.id));
+    if (saveRegistry(restored)) { removedSong = undefined; refreshRegistry(); showRecord(restored.at(-1)!.id); toast("Song restored."); }
+  }
+  const entry = recordFor(el.dataset.songId);
+  if (entry) {
+    if (name === "section-beside" && p) {
+      const ids = new Set(panels(layout).map(p => p.id));
+      addPane("recording", entry.id, p.id);
+      const created = findNode(layout, activeId);
+      if (created?.type === "panel" && !ids.has(created.id))
+        changePanel(created, { query: `section:${el.dataset.sectionIndex}`, category: p.category });
+    }
+    if (name === "load-record") loadCode(entry.code, entry.bpm);
+    if (name === "load-study") {
+      try { loadCode(studySource(entry, Number(el.dataset.sectionIndex), p?.category || "all"), entry.bpm); }
+      catch (error) { toast((error as Error).message); }
+    }
+    if (name === "download-song") download(`${entry.id}.strudel`, recordSource(entry));
+    if (name === "export-song") download(`${entry.id}.json`, JSON.stringify(registryDocument([entry]), null, 2), "application/json");
+    if (name === "duplicate-song") {
+      const now = new Date().toISOString();
+      appendSong({ ...entry, id: newSongId(), title: `${entry.title} — copy`, createdAt: now, updatedAt: now });
+    }
+    if (name === "save-record-code" && savedSongs.some(s => s.id === entry.id)) {
+      try {
+        const next = normalizeRecord({ ...entry, code, bpm, updatedAt: new Date().toISOString() });
+        if (saveRegistry(savedSongs.map(s => s.id === entry.id ? next : s))) {
+          previousRecord = entry;
+          refreshRegistry();
+          toast("Current draft saved to this song. Undo saved code restores the previous version.");
+        }
+      } catch (error) { toast((error as Error).message); }
+    }
+    if (name === "undo-record-code") {
+      if (previousRecord?.id === entry.id) {
+        const restore = { ...entry, code: previousRecord.code, bpm: previousRecord.bpm };
+        if (saveRegistry(savedSongs.map(s => s.id === entry.id ? restore : s))) {
+          previousRecord = entry; refreshRegistry(); toast("Previous saved code restored.");
+        }
+      } else toast("No saved code change to undo for this song in this session.");
+    }
+    if (name === "remove-song" && savedSongs.some(s => s.id === entry.id)) {
+      if (saveRegistry(savedSongs.filter(s => s.id !== entry.id))) {
+        removedSong = entry; refreshRegistry(); ensureView("registry"); toast("Song removed. Undo removal is available in the registry.");
+      }
+    }
+    if (name === "copy-song-link") {
+      const url = new URL(location.href); url.hash = songFragment(entry.id);
+      const input = p ? paneElements.get(p.id)?.querySelector<HTMLInputElement>(".entry-link") : undefined;
+      if (input) { input.value = url.href; input.hidden = false; input.select(); }
+      navigator.clipboard?.writeText(url.href).then(() => toast("Entry link copied. Local songs need their JSON export on other devices."))
+        .catch(() => toast("Select and copy the entry link shown in the song pane."));
+    }
+  }
+});
+$("#registry-file").addEventListener("change", async (event) => {
+  const input = event.target as HTMLInputElement, file = input.files?.[0];
+  if (!file) return;
+  try {
+    if (file.size > REGISTRY_LIMITS.file) throw new Error("Registry JSON must be smaller than 4 MB.");
+    const incoming = parseRegistry(JSON.parse(await file.text()));
+    const next = mergeRegistry(savedSongs, incoming, bundledSongs.map(s => s.id));
+    if (saveRegistry(next)) { refreshRegistry(); toast(`Imported ${incoming.length} songs. Existing songs and the code draft were preserved.`); }
+  } catch (error) { toast(error instanceof Error ? error.message : "Could not import songs."); }
+  input.value = "";
+});
+$("#project-file").addEventListener("change", async (event) => {
+  const input = event.target as HTMLInputElement,
+    file = input.files?.[0];
+  if (!file) return;
+  try {
+    if (file.size > 1000000)
+      throw new Error("Project must be smaller than 1 MB.");
+    const data = JSON.parse(await file.text());
+    if (
+      data?.version !== 1 ||
+      !data.song ||
+      typeof data.code !== "string" ||
+      data.code.length > 60000
+    )
+      throw new Error("This is not a valid Atlas v1 project.");
+    song = normalizeSong(data.song);
+    setTempo(data.bpm);
+    completed = Array.isArray(data.completed)
+      ? data.completed
+          .filter((v: unknown) => typeof v === "string")
+          .slice(0, 100)
+      : [];
+    snapshots = cleanSnapshots(data.snapshots);
+    loadCode(data.code);
+    save();
+    refreshSnapshots();
+    refreshSong();
+    panels(layout)
+      .filter((p) => p.view === "lessons" || p.view === "reference")
+      .forEach(renderBody);
+    toast("Project imported. Playback stays stopped until you press Play.");
+  } catch (error) {
+    toast(
+      error instanceof Error ? error.message : "Could not import this project.",
+    );
+  }
+  input.value = "";
+});
+window.addEventListener("pagehide", () => {
+  audio.stop();
+  pauseReferences();
+});

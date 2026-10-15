@@ -1,0 +1,103 @@
+// Breakbeat 199 | Strudel Atlas
+// Interlocking synth figures over a two-bar breakbeat with ghost hits and fills.
+// All percussion is synthesized. See breakbeat-199.json for the section map.
+// One cycle = one 4/4 bar. Full form: 158 bars / about 3:11 at 199 BPM, then silence.
+// SECTION: -1 = full form, 0..7 = repeat that section. PART: all or a voice below.
+setcps(199 / 60 / 4);
+const SECTION = -1; // @atlas-section
+const PART = 'all'; // @atlas-part
+
+// Each cat item lasts one bar. These are newly written, interlocking figures.
+const left = cat(
+  note("fs4 ~ b4 d5 ~ fs4 a4 ~"),
+  note("g4 ~ b4 d5 ~ g4 a4 ~"),
+  note("fs4 ~ a4 d5 ~ e5 a4 ~"),
+  note("e4 ~ a4 cs5 ~ e5 b4 ~")
+).s("triangle").attack(0.003).decay(0.17).sustain(0).release(0.13)
+  .lpf(3100).pan(0.24).delay(0.22).delaytime(60 / 199 * 0.75).delayfeedback(0.28)
+  .room(0.42).gain(0.16);
+
+const right = cat(
+  note("~ d5 ~ fs5 e5 ~ b4 ~"),
+  note("~ d5 ~ g5 fs5 ~ b4 ~"),
+  note("~ a4 ~ fs5 e5 ~ d5 ~"),
+  note("~ cs5 ~ e5 b4 ~ a4 ~")
+).s("sine").attack(0.004).decay(0.2).sustain(0).release(0.18)
+  .pan(0.76).delay(0.2).delaytime(60 / 199 / 2).delayfeedback(0.3)
+  .room(0.5).gain(0.13);
+
+const bass = cat(
+  note("b1 ~ b1 ~ ~ fs2 a1 ~"),
+  note("g1 ~ g1 ~ ~ d2 fs1 ~"),
+  note("d2 ~ d2 ~ ~ a1 cs2 ~"),
+  note("a1 ~ a1 ~ ~ e2 a1 ~")
+).s("triangle").attack(0.008).decay(0.23).sustain(0.16).release(0.14)
+  .lpf(480).gain(0.26);
+
+const pad = cat(
+  note("[b3,d4,fs4,a4]"), note("[g3,b3,d4,a4]"),
+  note("[d3,fs3,a3,e4]"), note("[a3,cs4,e4,b4]")
+).slow(2).s("sawtooth").attack(0.8).decay(0.3).sustain(0.6).release(1.2)
+  .lpf(sine.range(600, 1500).slow(16)).room(0.68).gain(0.055);
+
+// A longer countermelody crosses the faster percussion grid.
+const lead = cat(
+  note("~ fs5@2 e5 d5@2 ~ b4"), note("d5@3 ~ b4@2 a4@2"),
+  note("~ a4 d5@2 e5@2 fs5@2"), note("e5@3 cs5 b4@2 ~ a4")
+).slow(2).s("triangle").attack(0.06).decay(0.18).sustain(0.35).release(0.38)
+  .lpf(2400).room(0.6).delay(0.18).delaytime(60 / 199 * 0.75).delayfeedback(0.25)
+  .gain(0.14);
+
+// Sixteen positions per bar: count 1 e & a, 2 e & a, 3 e & a, 4 e & a.
+// Kicks alternate over two bars; snare accents stay on beats 2 and 4.
+const kick = cat(
+  note("c1 ~ ~ ~ ~ ~ c1 ~ ~ ~ c1 ~ ~ ~ ~ c1"),
+  note("c1 ~ ~ c1 ~ ~ ~ ~ ~ ~ c1 ~ ~ c1 ~ ~")
+).s("sine").attack(0.001).decay(0.07).sustain(0).release(0.025)
+  .lpf(160).gain(0.42);
+const snare = s("~ white ~ white").attack(0.001).decay(0.07)
+  .sustain(0).release(0.025).hpf(950).lpf(6200).room(0.1).gain(0.15);
+const snareBody = note("~ d3 ~ d3").s("sine").attack(0.001).decay(0.045)
+  .sustain(0).release(0.02).lpf(900).gain(0.12);
+// Quieter offbeat snares create motion between the main accents.
+const ghosts = cat(
+  s("~ ~ ~ white ~ ~ ~ white ~ ~ white ~ ~ ~ ~ white"),
+  s("~ white ~ ~ ~ ~ white ~ ~ white ~ white ~ ~ white ~")
+).attack(0.001).decay(0.028).sustain(0).release(0.012)
+  .hpf(1200).lpf(5200).pan(0.56).gain("0.04 0.055 0.035 0.05");
+const hats = s("white white white ~ white white ~ white white ~ white white white white ~ white")
+  .attack(0.001).decay(0.011).sustain(0).release(0.006)
+  .hpf(7500).pan("0.4 0.6").gain("0.055 0.022 0.038 0.025");
+const openHat = s("~ ~ white ~").attack(0.001).decay(0.075)
+  .sustain(0).release(0.025).hpf(6800).pan(0.65).gain(0.045);
+// A snare roll every fourth bar, plus a low tom turn every eighth bar.
+const fill = s("~ ~ ~ [white white [white white] white]")
+  .attack(0.001).decay(0.03).sustain(0).release(0.012)
+  .hpf(1500).lpf(7600).gain(0.085);
+const toms = note("~ ~ ~ ~ ~ d2 [a1 d2] fs2").s("sine")
+  .attack(0.002).decay(0.075).sustain(0).release(0.03).room(0.15).gain(0.16);
+const drums = stack(kick, snare, snareBody, ghosts, hats, openHat)
+  .lastOf(4, p => stack(p, fill)).lastOf(8, p => stack(p, toms));
+const pulse = stack(kick.gain(0.25), hats.gain(0.025));
+
+const voices = { left, right, bass, pad, lead, drums };
+const scene = (...names) => {
+  const selected = names.filter(name => PART === 'all' || PART === name);
+  return selected.length ? stack(...selected.map(name => voices[name])) : silence;
+};
+const sparse = stack(scene('left', 'pad'), PART === 'all' || PART === 'drums' ? pulse : silence);
+// Breakbeat enters at bar 9; breakdown and outro leave the percussion silent.
+const sections = [
+  [8, scene('left', 'pad')],
+  [24, scene('left', 'right', 'bass', 'drums')],
+  [24, scene('left', 'right', 'bass', 'drums', 'lead')],
+  [16, scene('right', 'pad', 'lead')],
+  [16, sparse],
+  [24, scene('left', 'right', 'bass', 'drums', 'pad')],
+  [32, scene('left', 'right', 'bass', 'drums', 'pad', 'lead')],
+  [14, scene('left', 'right', 'pad').mul(gain(saw.range(0.85, 0.03).slow(14)))]
+];
+const duration = sections.reduce((total, [bars]) => total + bars, 0);
+const full = arrange(...sections).filterWhen(t => t >= 0 && t < duration);
+// Section practice loops. Full form stops emitting events after the final bar.
+SECTION < 0 ? full : arrange(sections[SECTION]);
