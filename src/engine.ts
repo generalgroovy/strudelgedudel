@@ -1,6 +1,9 @@
 import { initStrudel, getAudioContext, initAudio, hush } from "@strudel/web";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 
+import { audibleTime, playbackFrame, scheduledHit, type ScheduledHit, type LiveFrame } from "./lib/live";
+
+const prefix = EXTENSION_PRELUDE + "\n";
 const channel =
   new URLSearchParams(location.hash.slice(1)).get("channel") ||
   document.body.dataset.channel;
@@ -8,12 +11,50 @@ const send = (type: string, payload: Record<string, unknown> = {}) =>
   parent.postMessage({ channel, type, ...payload }, "*");
 let repl: any;
 let activeRequest = 0;
+let sourceSize = 0;
+let hits: ScheduledHit[] = [];
+let clockSegments: { at: number; cycle: number; cps: number }[] = [];
+let monitor: ReturnType<typeof setInterval> | undefined;
+let last: LiveFrame | null = null;
+
+function stopMonitor() {
+  clearInterval(monitor);
+  monitor = undefined;
+  hits = [];
+  last = null;
+  clockSegments = [];
+}
+function draw() {
+  const context = getAudioContext() as AudioContext;
+  const scheduler = repl.scheduler;
+  const now = audibleTime(context);
+  const at = scheduler.seconds_at_cps_change + scheduler.latency;
+  if (scheduler.num_ticks_since_cps_change && Number.isFinite(at) && clockSegments.at(-1)?.at !== at) {
+    clockSegments.push({ at, cycle: scheduler.num_cycles_at_cps_change, cps: scheduler.cps });
+  }
+  while (clockSegments.length > 1 && clockSegments[1].at <= now) clockSegments.shift();
+  const segment = clockSegments[0];
+  if (!segment || segment.at > now || context.state !== "running") {
+    if (last) send("live", { frame: null, request: activeRequest });
+    last = null;
+    return;
+  }
+  const cycle = segment.cycle + (now - segment.at) * segment.cps;
+  hits = hits.filter(h => h.until > now || h.cycle + h.length > Math.floor(cycle));
+  const frame = playbackFrame(hits, now, cycle, segment.cps);
+  if (!frame || (frame.bar === last?.bar && frame.step === last.step && frame.bpm === last.bpm &&
+      frame.history.length === last.history.length && frame.active.length === last.active.length &&
+      frame.active.every((hit, i) => hit === last!.active[i]))) return;
+  last = frame;
+  send("live", { frame, request: activeRequest });
+}
 document.addEventListener("strudel.log", ((event: CustomEvent) => {
   const detail = event.detail;
   if (
     detail &&
     (detail.type === "error" || /\berror:/i.test(String(detail.message)))
   ) {
+    stopMonitor();
     if (repl) hush();
     send("error", { message: String(detail.message), request: activeRequest });
   }
@@ -31,6 +72,17 @@ audioButton.onclick = async () => {
 };
 async function boot() {
   repl = await initStrudel({
+    editPattern: (pattern: any) => {
+      const revision = activeRequest;
+      return pattern.onTrigger((hap: any, _time: number, cps: number, at: number) => {
+        if (revision !== activeRequest || monitor === undefined) return;
+        const hit = scheduledHit(hap, at, cps, prefix.length, sourceSize);
+        if (hit) {
+          hits.push(hit);
+          if (hits.length > 2048) hits.shift();
+        }
+      }, false);
+    },
     onEvalError: (error: Error) =>
       send("error", { message: error.message, request: activeRequest }),
     onUpdateState: (state: any) => {
@@ -47,10 +99,11 @@ window.addEventListener("message", async (event) => {
   if (event.source !== parent || event.data?.channel !== channel || !repl)
     return;
   const { type, code, bpm, request } = event.data;
-  activeRequest = request;
   if (type === "stop") {
+    activeRequest = request;
+    stopMonitor();
     hush();
-    send("stopped");
+    send("stopped", { request });
     return;
   }
   if (type === "tempo") {
@@ -59,10 +112,14 @@ window.addEventListener("message", async (event) => {
   }
   if (type !== "evaluate" || typeof code !== "string" || code.length > 60000)
     return;
+  activeRequest = request;
+  sourceSize = code.length;
+  stopMonitor();
   try {
     hush();
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
-    const pattern = await repl.evaluate(EXTENSION_PRELUDE + "\n" + code, false);
+    const pattern = await repl.evaluate(prefix + code, false);
+    if (request !== activeRequest) return;
     if (!pattern || repl.state.evalError) {
       send("error", {
         message:
@@ -84,6 +141,8 @@ window.addEventListener("message", async (event) => {
     if (event.data.play) {
       await initAudio();
       await getAudioContext().resume();
+      if (request !== activeRequest) return;
+      monitor = setInterval(draw, 16);
       await repl.start();
     }
     send("result", {
@@ -95,6 +154,8 @@ window.addEventListener("message", async (event) => {
       cps: repl.scheduler.cps,
     });
   } catch (e) {
+    if (request !== activeRequest) return;
+    stopMonitor();
     hush();
     send("error", {
       message: e instanceof Error ? e.message : String(e),

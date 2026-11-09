@@ -1,5 +1,15 @@
 # Strudel Atlas architecture
 
+## Desktop playback
+
+The desktop executable opens a sandboxed Electron window at `atlas://studio/index.html`. A protocol handler serves assets from the packaged renderer. The engine runs in an opaque-origin child frame with its own content security policy. The window uses its own per-user persistent profile. It needs no loopback port.
+
+Strudel mini-notation atoms carry UTF-16 source locations through pattern operations. The engine observes scheduled onsets through a non-dominant Pattern trigger, preserving the original audio output. Subtracting the exact extension prelude length maps each location to the user's draft. Source ranges come from the interpreter for that revision. [Strudel REPL internals](https://strudel.cc/technical-manual/repl/)
+
+Each onset carries its scheduled Web Audio time and a duration in cycles. Atlas converts that duration using the scheduler's cycles per second at the onset. The player samples the audio device presentation clock and retains the tempo segments spanning the scheduler's lookahead. Source marks span the nominal event interval, and the four-beat ruler keeps moving through rests. Reverb, delay and release tails may continue beyond a source mark. Events without source locations still appear in voice activity. Stopping or switching evaluations clears the visual stream. An edited draft only receives source ranges when it matches the playing revision.
+
+
+
 Design date: **2026-10-10**. The project is a browser learning and composition workspace built around a pinned Strudel runtime. It uses the real interpreter, adds guided exploration and arrangement tools, and exports ordinary Strudel source. Upstream findings are documented in [RESEARCH.md](./RESEARCH.md); this document describes Atlas's architecture and its deliberate boundaries. Check the repository's verification report for executed tests rather than treating design requirements below as test receipts.
 
 ## Song registry (2026-10-13)

@@ -90,8 +90,11 @@ export function detailView(p: Panel) {
     })
     .join("")}</div><p>${link(f.docs, "Official reference")}</p>`;
 }
-export function editorView(code: string, bpm: number) {
-  return `<div class="transport actions">${action("play", "Play", 'class="primary play-button"')}${action("stop", "Stop")}${action("inspect", "Inspect events")}<label class="inline-field">Tempo <input aria-label="Tempo in beats per minute" data-field="bpm" type="number" min="30" max="240" value="${bpm}"> BPM</label></div><label class="editor-label">Shared code draft<textarea class="code-editor" data-field="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Strudel code">${esc(code)}</textarea></label><p class="help">Ctrl/⌘ + Enter: play or update. Escape: stop. Inspect evaluates code without starting audio. Tempo assumes 4 beats per cycle; code can override it.</p><div class="actions">${action("undo-code", "Undo load")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><details><summary>Saved snapshots</summary><div class="snapshots actions"></div></details><p class="help">All Code panes edit this same draft. Run code you trust.</p>`;
+export function editorView(bpm: number) {
+  return `<div class="transport actions">${action("play", "Play", 'class="primary play-button"')}${action("stop", "Stop")}${action("inspect", "Inspect events")}<label class="inline-field">BPM <input aria-label="Tempo in beats per minute" data-field="bpm" type="number" min="30" max="240" value="${bpm}"></label></div>
+    <div class="editor-heading"><span>Pattern source</span><label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
+    <div class="editor-mount"></div><div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Enter · Play / update &nbsp; Esc · Stop</span></div>
+    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><div class="actions">${action("save-new-song", "Save draft as song")}${action("undo-code", "Undo load")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
 }
 export function lessonState(p: Panel) {
   const [id, index] = (p.subject || "").split(":");

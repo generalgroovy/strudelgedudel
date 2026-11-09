@@ -1,6 +1,7 @@
 export const PANEL_VIEWS = {
   functions: "Functions",
   detail: "Function reference",
+  player: "Live player",
   editor: "Code",
   events: "Events",
   lessons: "Lessons",
@@ -102,6 +103,7 @@ export function setRatio(root: Layout, id: string, ratio: number): Layout {
   });
 }
 export function presetLayout(name = "default"): Layout {
+  if (name === "studio") return split(panel("player"), panel("editor"), "columns", 0.36);
   if (name === "registry")
     return split(panel("registry"), split(panel("recording", "breakbeat-199"), panel("editor"), "columns", 0.5), "columns", 0.26);
   if (name === "lessons")

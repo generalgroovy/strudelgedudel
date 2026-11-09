@@ -4,6 +4,10 @@ Strudel Atlas incorporates the Strudel pattern interpreter and browser audio run
 
 The app source is AGPL-3.0-or-later; see [LICENSE](LICENSE). Individual dependencies retain their own licenses. The Strudel source repository is [codeberg.org/uzu/strudel](https://codeberg.org/uzu/strudel), and its documentation is [strudel.cc](https://strudel.cc/).
 
+## Desktop distribution
+
+The packaged desktop runtime uses Electron 45.2.3 (MIT), Chromium and their bundled third-party notices. The code editor uses CodeMirror 6, Lezer and their MIT-licensed dependencies. Their supplied license texts are copied into the packaged application’s licenses directory. The executable distribution also carries Electron’s license and Chromium’s license inventory.
+
 ## Locked runtime inventory
 
 This inventory was generated on 2026-10-10 from installed package manifests and the non-development entries of package-lock.json. It covers 60 distinct package/version pairs, including transitive dependencies. It describes the locked production dependency graph, not a claim that every package is present in the tree-shaken browser output. Optional platform dependencies can differ by installation platform.

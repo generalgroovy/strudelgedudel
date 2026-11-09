@@ -1,5 +1,9 @@
 # Verification record
 
+## Desktop player · 2026-11-10
+
+The packaged Windows executable ran the bundled 199 BPM arrangement with external HTTP requests blocked. The live editor marked simultaneous voices, cleared marks on rests and stop, and selected the correct Unicode-offset source token from the player. The same test changed a running draft, updated it, split the editor, inspected events and relaunched in the same temporary profile. The screenshot in the README shows playback after the breakbeat enters. Source-range and audible deadline unit tests complement the UI checks. The CI workflow runs the packaged interaction check on both platforms. Device-level latency and listening quality are separate from these checks.
+
 This records private development candidates. It is a source and local-browser verification record, not a public deployment claim or a listening study.
 
 ## Breakbeat revision — 2026-10-13

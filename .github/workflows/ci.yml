@@ -35,7 +35,25 @@ jobs:
         run: npm ci
       - name: Test the interpreter and projects
         run: npm test
-      - name: Type-check and build production app
-        run: npm run build
-      - name: Verify desktop launcher
+      - name: Build standalone desktop application
+        run: npm run desktop:package
+      - name: Verify shortcut and reinstall
         run: node scripts/check-desktop.mjs
+      - name: Create downloadable desktop packages
+        run: node scripts/archive-desktop.mjs
+      - name: Exercise the Windows application
+        if: runner.os == 'Windows'
+        run: node scripts/test-player.mjs
+      - name: Install and exercise the Linux application
+        if: runner.os == 'Linux'
+        run: |
+          sudo dpkg -i .local/release/*.deb
+          xvfb-run -a node scripts/test-player.mjs /opt/strudel-atlas/strudel-atlas
+      - name: Save verified desktop packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strudel-Atlas-${{ runner.os }}
+          path: .local/release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

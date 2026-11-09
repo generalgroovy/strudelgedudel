@@ -1,4 +1,8 @@
 import "./style.css";
+import "./studio.css";
+import { createEditor } from "./ui/editor";
+import { paintPlayer, playerView, uniqueRanges } from "./ui/player";
+import type { LiveFrame } from "./lib/live";
 import {
   defaultSong,
   normalizeSong,
@@ -62,6 +66,9 @@ function readStorage(key: string): any {
   }
 }
 const saved = readStorage(STORAGE);
+const nativeStudio = location.protocol === "atlas:";
+const starter = bundledSongs[0];
+const freshStudio = nativeStudio && !Object.keys(saved).length;
 let savedSongs: SongRecord[] = [];
 let registryError = "";
 try {
@@ -75,11 +82,11 @@ let previousRecord: SongRecord | undefined;
 let song: Song = saved.song ? normalizeSong(saved.song) : defaultSong();
 let code =
   typeof saved.code === "string" && saved.code.length <= 60000
-    ? saved.code
-    : 'note("c3 [eb3 g3] bb3 g3")\n  .s("triangle")\n  .lpf(sine.range(400, 2400).slow(4))\n  .room(0.35)\n  .gain(0.45)';
+    ? saved.code.replace(/\r\n?/g, "\n")
+    : freshStudio ? starter.code : 'note("c3 [eb3 g3] bb3 g3")\n  .s("triangle")\n  .lpf(sine.range(400, 2400).slow(4))\n  .room(0.35)\n  .gain(0.45)';
 const tempo = (value: unknown) =>
   Math.max(30, Math.min(240, Number(value) || 108));
-let bpm = tempo(saved.bpm);
+let bpm = tempo(freshStudio ? starter.bpm : saved.bpm);
 let completed: string[] = Array.isArray(saved.completed)
   ? saved.completed.filter((v: unknown) => typeof v === "string").slice(0, 100)
   : [];
@@ -96,7 +103,11 @@ const cleanSnapshots = (values: unknown): Snapshot[] =>
         .slice(0, 8)
     : [];
 let snapshots = cleanSnapshots(saved.snapshots);
-let layout = normalizeLayout(readStorage(LAYOUT_STORAGE));
+const storedLayout = readStorage(LAYOUT_STORAGE);
+let layout = nativeStudio && !Object.keys(storedLayout).length ? presetLayout("studio") : normalizeLayout(storedLayout);
+const editors = new Map<string, ReturnType<typeof createEditor>>();
+let liveFrame: LiveFrame | null = null, liveSource = "";
+let follow = readStorage("strudel-atlas-follow").enabled !== false;
 let focusedId: string | undefined,
   activeId = panels(layout)[0].id;
 let previousCode: string | undefined,
@@ -131,7 +142,7 @@ function save() {
       JSON.stringify({ song, code, bpm, completed, snapshots }),
     );
   } catch {
-    toast("Browser storage is full. Export your project to keep it.");
+    toast("Local storage is full. Export your project to keep it.");
   }
 }
 function saveLayout() {
@@ -150,7 +161,7 @@ function saveRegistry(next: SongRecord[]) {
     savedSongs = next;
     return true;
   } catch {
-    toast("Browser storage is full. This song change was not saved. Export the current draft and registry first.");
+    toast("Local storage is full. This song change was not saved. Export the current draft and registry first.");
     return false;
   }
 }
@@ -184,8 +195,12 @@ const viewOptions = (selected: PanelView = "functions") =>
     )
     .join("");
 $("#app").innerHTML =
-  `<header class="app-header"><strong class="brand">Strudel Atlas</strong><div class="header-group"><label class="inline-field">Add pane<select id="add-view" aria-label="Content for new pane">${viewOptions("lessons")}</select></label>${action("add-pane", "Add beside active")}</div><div class="header-group"><label class="inline-field">Layout<select id="layout-preset"><option value="">Custom</option><option value="default">Functions + code</option><option value="lessons">Lessons + code</option><option value="song">Song + code</option><option value="reference">Reference + code</option><option value="all">Six tools</option></select></label>${action("layout-help", "Help")}</div><div class="header-group project-actions">${action("import-project", "Import")}${action("export-project", "Export project")}</div><div id="engine-mount"></div></header><div id="layout-help" class="workspace-help" hidden>Choose content in any pane’s menu. Split right or Split below to compare views. Drag a divider, or focus it and use arrow keys to resize (Shift for larger steps). Focus expands one pane; Restore returns to the layout. Browsing keeps your code unchanged until you choose Load code. Layout and project data are saved in this browser.</div><main id="workspace" aria-label="Resizable Strudel workspace"></main><footer class="status-bar"><span id="engine-status" role="status">Loading the Strudel engine…</span><button data-action="stop" class="stop-all">Stop local audio</button></footer><div id="toast" role="status" hidden></div><input id="project-file" type="file" accept="application/json,.json" hidden>`;
+  `<header class="app-header"><strong class="brand"><img src="./favicon.svg" alt="">Strudel Atlas</strong><div class="header-group"><label class="inline-field"><select id="add-view" aria-label="Content for new pane">${viewOptions("lessons")}</select></label>${action("add-pane", "Add pane")}</div><div class="header-group"><label class="inline-field">Layout<select id="layout-preset"><option value="">Custom</option><option value="studio">Player + code</option><option value="default">Functions + code</option><option value="lessons">Lessons + code</option><option value="song">Song + code</option><option value="reference">Reference + code</option><option value="all">Six tools</option></select></label>${action("layout-help", "Help")}</div><div class="header-group project-actions">${action("import-project", "Import")}${action("export-project", "Export project")}</div><div id="engine-mount"></div></header><div id="layout-help" class="workspace-help" hidden>Choose content in any pane’s menu. Split right or Split below to compare views. Drag a divider, or focus it and use arrow keys to resize (Shift for larger steps). Focus expands one pane; Restore returns to the layout. Browsing keeps your code unchanged until you choose Load code. Layout and project data are saved on this device.</div><main id="workspace" aria-label="Resizable Strudel workspace"></main><footer class="status-bar"><span id="engine-status" role="status">Loading the Strudel engine…</span><button data-action="stop" class="stop-all">Stop audio</button></footer><div id="toast" role="status" hidden></div><input id="project-file" type="file" accept="application/json,.json" hidden>`;
 const workspace = $("#workspace");
+if (nativeStudio) {
+  document.body.classList.add("desktop-studio");
+  if (!Object.keys(storedLayout).length) $<HTMLSelectElement>("#layout-preset").value = "studio";
+}
 $("#layout-preset").insertAdjacentHTML("beforeend", '<option value="registry">Registry + song + code</option>');
 $(".project-actions").insertAdjacentHTML("afterbegin", action("show-registry", "Songs"));
 $("#app").insertAdjacentHTML("beforeend", '<input id="registry-file" type="file" accept="application/json,.json" hidden>');
@@ -231,6 +246,7 @@ const audio = createAudioClient($("#engine-mount"), {
     playing = isPlaying;
     evaluating = isEvaluating;
     updateTransport();
+    paintPlayback();
   },
   result(nextEvents, total) {
     events = nextEvents;
@@ -238,6 +254,11 @@ const audio = createAudioClient($("#engine-mount"), {
     inspected = true;
     eventsStale = false;
     refreshEvents();
+  },
+  live(frame, source) {
+    liveFrame = frame;
+    liveSource = source;
+    paintPlayback();
   },
   beforePlay: pauseReferences,
 });
@@ -251,6 +272,18 @@ function updateTransport() {
     b.classList.toggle("playing", playing);
   });
 }
+function paintPlayback() {
+  const dirty = playing && code !== liveSource;
+  const ranges = !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
+  for (const editor of editors.values()) editor.mark(ranges, follow);
+  for (const root of $$('[data-view="player"] .pane-body')) {
+    paintPlayer(root, liveFrame, liveSource, code === starter.code ? starter.title : "Current draft", bpm, playing, dirty);
+  }
+  for (const el of $$(".draft-state")) {
+    const label = dirty ? "Edited · update sound to hear changes" : playing ? "Playing this draft" : "Shared draft";
+    if (el.textContent !== label) el.textContent = label;
+  }
+}
 function setTempo(value: unknown) {
   bpm = tempo(value);
   $$<HTMLInputElement>('[data-field="bpm"]').forEach((e) => {
@@ -258,13 +291,14 @@ function setTempo(value: unknown) {
   });
   save();
   audio.setTempo(bpm);
+  paintPlayback();
 }
 function loadCode(value: string, nextBpm?: number) {
   audio.stop();
   previousCode = code;
   previousBpm = bpm;
   if (nextBpm !== undefined) setTempo(nextBpm);
-  code = value;
+  code = value.replace(/\r\n?/g, "\n");
   save();
   syncCode();
   events = [];
@@ -276,10 +310,19 @@ function loadCode(value: string, nextBpm?: number) {
     "Code loaded. Play starts sound; Inspect shows events. Undo load restores your previous draft.",
   );
 }
-function syncCode(except?: HTMLElement) {
-  $$<HTMLTextAreaElement>('[data-field="code"]').forEach((e) => {
-    if (e !== except) e.value = code;
-  });
+function syncCode(exceptId?: string) {
+  for (const [id, editor] of editors) if (id !== exceptId) editor.replace(code);
+  queueMicrotask(paintPlayback);
+}
+function editSource(value: string, id: string) {
+  if (value === code) return;
+  code = value;
+  syncCode(id);
+  if (inspected && !eventsStale) {
+    eventsStale = true;
+    refreshEvents();
+  }
+  save();
 }
 function snapshotsHTML() {
   return snapshots.length
@@ -315,7 +358,9 @@ function bodyFor(p: Panel): string {
     case "detail":
       return detailView(p);
     case "editor":
-      return editorView(code, bpm);
+      return editorView(bpm);
+    case "player":
+      return playerView();
     case "events":
       return eventsHTML();
     case "lessons":
@@ -348,10 +393,16 @@ function renderBody(p: Panel) {
   if (!el) return;
   const body = el.querySelector<HTMLElement>(".pane-body")!;
   const scroll = body.scrollTop;
+  editors.get(p.id)?.destroy();
+  editors.delete(p.id);
   body.querySelector<HTMLAudioElement>("audio")?.pause();
   body.innerHTML = bodyFor(p);
   body.scrollTop = scroll;
   el.dataset.view = p.view;
+  if (nativeStudio && p.view === "recording") {
+    const link = body.querySelector('[data-action="copy-song-link"]');
+    if (link) link.textContent = "Copy playable link";
+  }
   if (p.view === "reference") {
     const media = body.querySelector<HTMLAudioElement>("audio")!;
     media.addEventListener("play", () => audio.stop());
@@ -361,10 +412,11 @@ function renderBody(p: Panel) {
     });
   }
   if (p.view === "editor") {
-    body.querySelector(".transport")!.insertAdjacentHTML("afterend", `<div class="actions">${action("save-new-song", "Save draft as song")}${action("show-registry", "Open song registry")}</div>`);
+    editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, code, value => editSource(value, p.id)));
+    body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = follow;
     refreshSnapshots();
-    updateTransport();
   }
+  if (p.view === "editor" || p.view === "player") { updateTransport(); paintPlayback(); }
 }
 function headerFor(p: Panel) {
   return `<div class="pane-header"><label class="pane-selector"><span class="sr-only">Pane content</span><select data-field="pane-view" aria-label="Pane content">${viewOptions(p.view)}</select></label><div class="pane-actions">${action("split-right", "Split right", 'title="Split this pane side by side"')}${action("split-below", "Split below", 'title="Split this pane top and bottom"')}${action("focus-pane", "Focus", 'class="focus-pane"')}${action("close-pane", "×", 'class="close-pane" aria-label="Close pane" title="Close pane"')}</div></div><div class="pane-body"></div>`;
@@ -377,6 +429,8 @@ function renderWorkspace() {
   if (focusedId && !ids.has(focusedId)) focusedId = undefined;
   for (const [id, el] of paneElements)
     if (!ids.has(id)) {
+      editors.get(id)?.destroy();
+      editors.delete(id);
       el.querySelector<HTMLAudioElement>("audio")?.pause();
       el.remove();
       paneElements.delete(id);
@@ -522,7 +576,7 @@ function ensureView(view: PanelView) {
   else toast(`Switch an existing pane to ${PANEL_VIEWS[view]} to use this tool.`);
 }
 function showRecord(id: string, beside = false) {
-  if (!recordFor(id)) { toast("This song is not in this browser. Import its song JSON to open it."); return; }
+  if (!recordFor(id)) { toast("This song is not on this device. Import its song JSON to open it."); return; }
   const target = beside ? undefined : panels(layout).find(p => p.view === "recording");
   if (target) {
     changePanel(target, { subject: id, category: undefined, query: undefined });
@@ -537,7 +591,7 @@ function appendSong(entry: SongRecord) {
     if (!saveRegistry(next)) return;
     refreshRegistry();
     showRecord(next.at(-1)!.id);
-    toast("Song saved in this browser. Export song JSON to keep a portable copy.");
+    toast("Song saved on this device. Export song JSON to keep a portable copy.");
   } catch (error) { toast((error as Error).message); }
 }
 function refreshSong(exceptId?: string) {
@@ -678,34 +732,27 @@ document.addEventListener("keydown", (event) => {
       }
     }
   }
+});
+window.addEventListener("keydown", event => {
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
+    event.stopPropagation();
     audio.evaluate(code, bpm, true);
-  }
-  if (event.key === "Escape") {
+  } else if (event.key === "Escape") {
     audio.stop();
     pauseReferences();
+    status("Stopped.");
   }
-  if (el.matches(".code-editor") && event.key === "Tab") {
-    event.preventDefault();
-    const input = el as HTMLTextAreaElement;
-    input.setRangeText("  ", input.selectionStart, input.selectionEnd, "end");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-});
+}, true);
 
 document.addEventListener("input", (event) => {
   const el = event.target as HTMLInputElement,
     field = el.dataset.field,
     p = getPanel(el);
-  if (field === "code") {
-    code = el.value;
-    syncCode(el);
-    if (inspected && !eventsStale) {
-      eventsStale = true;
-      refreshEvents();
-    }
-    save();
+  if (field === "follow") {
+    follow = el.checked;
+    try { localStorage.setItem("strudel-atlas-follow", JSON.stringify({ enabled: follow })); } catch { /* Session setting still works. */ }
+    $$<HTMLInputElement>('[data-field="follow"]').forEach(box => { box.checked = follow; });
   }
   if (field === "bpm") setTempo(el.value);
   if (field === "search" && p) {
@@ -858,6 +905,19 @@ document.addEventListener("change", (event) => {
   }
 });
 
+function locateToken(el: HTMLElement) {
+  if (liveSource !== code) return;
+  const range = { from: Number(el.dataset.from), to: Number(el.dataset.to) };
+  ensureView("editor");
+  editors.values().next().value?.reveal(range);
+}
+document.addEventListener("pointerdown", event => {
+  const target = (event.target as HTMLElement).closest<HTMLElement>('[data-action="locate-token"]');
+  if (target && event.button === 0) {
+    event.preventDefault();
+    locateToken(target);
+  }
+});
 document.addEventListener("click", (event) => {
   const el = (event.target as HTMLElement).closest<HTMLElement>(
     "[data-action]",
@@ -908,6 +968,7 @@ document.addEventListener("click", (event) => {
     const value = functionCode(subject);
     if (value) loadCode(value);
   }
+  if (name === "locate-token" && event.detail === 0) locateToken(el);
   if (name === "play") audio.evaluate(code, bpm, true);
   if (name === "inspect") audio.evaluate(code, bpm, false);
   if (name === "stop") {
@@ -1157,10 +1218,11 @@ document.addEventListener("click", (event) => {
       }
     }
     if (name === "copy-song-link") {
-      const url = new URL(location.href); url.hash = songFragment(entry.id);
+      const url = new URL(nativeStudio ? officialSongUrl(recordSource(entry)) : location.href);
+      if (!nativeStudio) url.hash = songFragment(entry.id);
       const input = p ? paneElements.get(p.id)?.querySelector<HTMLInputElement>(".entry-link") : undefined;
       if (input) { input.value = url.href; input.hidden = false; input.select(); }
-      navigator.clipboard?.writeText(url.href).then(() => toast("Entry link copied. Local songs need their JSON export on other devices."))
+      navigator.clipboard?.writeText(url.href).then(() => toast(nativeStudio ? "Playable Strudel link copied." : "Entry link copied. Local songs need their JSON export on other devices."))
         .catch(() => toast("Select and copy the entry link shown in the song pane."));
     }
   }
@@ -1217,4 +1279,16 @@ $("#project-file").addEventListener("change", async (event) => {
 window.addEventListener("pagehide", () => {
   audio.stop();
   pauseReferences();
+});
+
+declare global { interface Window { atlasDesktop?: { onCommand(callback: (command: string) => void): void } } }
+window.atlasDesktop?.onCommand(command => {
+  if (command === "play" || command === "inspect") audio.evaluate(code, bpm, command === "play");
+  else if (command === "stop") { audio.stop(); pauseReferences(); status("Stopped."); }
+  else if (command === "studio-layout") {
+    replaceLayout("studio");
+    $<HTMLSelectElement>("#layout-preset").value = "studio";
+  } else if (["import-project", "export-project", "show-registry"].includes(command)) {
+    document.querySelector<HTMLButtonElement>('[data-action="' + command + '"]')?.click();
+  }
 });

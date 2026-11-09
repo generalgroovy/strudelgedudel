@@ -1,49 +1,41 @@
 # Strudel Atlas
 
-**Linux handoff:** start with [HANDOFF.md](HANDOFF.md) for the current state, setup, evidence, and continuation task. [AGENTS.md](AGENTS.md) preserves the project conventions for Codex. This private repository contains the working source snapshot plus handoff context.
+A standalone Windows and Linux music studio for learning Strudel, playing patterns and building songs. The desktop window contains the editor, interpreter, synthesizers, song registry and resizable workspace. Included songs play offline.
 
-```bash
-gh repo clone generalgroovy/strudel-atlas-handoff
-cd strudel-atlas-handoff
-codex "$(cat CONTINUE_PROMPT.md)"
-```
+## Open the desktop app
 
-Use Node 24 (`.nvmrc`). The handoff includes installation, test, build, and preview commands. Browser-local projects and saved songs need their separate JSON exports to move to another browser; they are not stored in Git.
+On an installed machine, open **Strudel Atlas** from the desktop or Applications menu. On a fresh profile, **Breakbeat 199** is ready at **199 BPM**. Press **Play** in **Live player**. Your saved draft opens on subsequent launches.
 
-A learning and song workspace built around the real [Strudel](https://strudel.cc/) interpreter. Read function documentation, edit and inspect code, follow lessons, arrange songs, and compare a local reference recording in resizable panes.
+[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/tag/v0.2.0) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.2.0-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
 
-**Status:** v0.1 private development repository; no public site has been deployed. This is an independent learning project, with source licensed under **AGPL-3.0-or-later**.
+## Use the player
 
-**Song registry:** [Open the registry guide and play Breakbeat 199](songs/README.md). The 199 BPM arrangement contains editable Strudel source, section loops, part isolation, and rhythm notes.
+- **Player + code** opens the beat clock, per-voice timeline and editable source side by side. The clock divides a four-beat cycle into sixteenths. Amber blocks in the source mark the exact mini-notation tokens contributing to sounding events. Chords and layered rhythms can light several tokens.
+- Select a token under **Source targets** to jump to its source. **Follow playback** scrolls the editor to playing phrases while the cursor is elsewhere. Turn it off to read a different section during playback.
+- Edit the pattern, then press **Ctrl+Enter** or **Update sound** to apply it. Highlights clear when the draft differs from the playing revision. **Esc** stops local playback. **Inspect events** queries four cycles for study.
+- Open **Songs** to browse entries. Use **Load full song** or a **Load section loop** button to put a song into the shared draft. The **Breakbeat entry** loop brings the drums in immediately.
 
-## Desktop shortcut
+![Breakbeat 199 during desktop playback](docs/desktop-player.png)
 
-From this checkout, with Node 24 installed, run once:
+## Install a desktop shortcut from source
+
+Use Node 24 in a Windows or Linux checkout. To install or update the application for the current user, run the following command. Windows PowerShell also accepts `npm.cmd`.
 
 ```sh
 npm run desktop:install
 ```
 
-This installs the locked dependencies, builds Atlas, and adds **Strudel Atlas** to your desktop. On Linux it also adds an Applications menu entry; if desktop icons are disabled, use that menu entry. On Windows PowerShell you can use `npm.cmd` instead of `npm`. An existing Linux checkout needs the launcher revision first (`git pull --ff-only`).
+The installer builds and copies an independent executable and its runtime to a per-user application directory. It creates the desktop shortcut, adds a Linux Applications entry and upgrades the earlier Atlas shortcut. Each build has its own directory, so a running version can finish safely. Quit and reopen after upgrading. The installed app works with the checkout closed or moved.
 
-Double-click **Strudel Atlas**. It starts a local preview in the background and opens [Breakbeat 199](http://127.0.0.1:4173/#song=breakbeat-199) in your default browser. Select **Load full song → Play**. Opening the shortcut again reuses the running build. Closing the browser leaves the preview available; `npm run desktop:stop` from this checkout stops its managed preview. If a different application owns port 4173, the launcher reports the conflict.
-
-The shortcut points to this checkout and the installed Node executable. If either moves, rerun the installer. The desktop preview uses the production bundle; after editing the app, rebuild with `npm run build` or use the development server below. To uninstall the shortcut, delete the desktop entry (and the Linux menu entry at the installer’s printed path).
-
-## Start locally
-
-Use **Node.js 24 LTS** and npm. The minimum supported Node version is **22.15**; the test runtime uses `node:module.registerHooks`. A current browser with Web Audio support is required for playback.
+For Linux Codex continuation, clone the private repository and follow [HANDOFF.md](HANDOFF.md). The signed-in GitHub account must have repository access.
 
 ```sh
-npm ci
-npm run dev
+gh repo clone generalgroovy/strudel-atlas-handoff
+cd strudel-atlas-handoff
+npm run desktop:install
 ```
 
-Open the localhost URL printed by Vite. Read an example, choose **Load code**, then press **Play** in the Code pane. If the browser keeps audio suspended, click **Enable audio** in the header and press Play again. **Ctrl/⌘ + Enter** evaluates the current code; **Stop** stops playback. **Inspect events** evaluates the code and displays events without starting pattern playback.
-
-The dev command first bundles the audio interpreter. When changing `src/engine.ts` or interpreter extensions during development, restart `npm run dev` to rebuild that bundle.
-
-On Windows PowerShell, use `npm.cmd` in place of `npm` if the execution policy blocks `npm.ps1`.
+To bring work over from the earlier browser version, use **Export project** and **Songs → Import, export, and storage → Export saved songs** there. Import those two JSON files separately in the desktop app. The native app keeps its own profile and remembers the layout independently. Select any local reference audio again.
 
 ## What you can do
 
@@ -55,7 +47,7 @@ On Windows PowerShell, use `npm.cmd` in place of `npm` if the execution policy b
 - **Arrange a song.** Edit note patterns, built-in synths, gains, and mutes; select voices for scenes and set their lengths. Four starter projects include three original studies and a short public-domain *Ode to Joy* melody study. One cycle means four quarter-note beats at the selected BPM. Key and scale are reference metadata; track notes specify the actual pitches.
 - **Extend patterns with five portable helpers.** `atlasScene` and `atlasArrange` reuse named voices and scenes. `.atlasEuclid`, `.atlasGhost`, and `.atlasDust` are registered Pattern methods. Source exports include the helper prelude when needed and can be edited in Strudel's official REPL.
 - **Study a reference by ear.** Open a local audio file, loop a passage, tap its pulse, and keep listening notes beside the code. This is a manual reconstruction workspace; it does not identify songs, separate stems, or transcribe recordings automatically.
-- **Keep your work.** Browser-local drafts, lesson progress, snapshots, project JSON import/export, and `.strudel` source export support iteration. Local reference audio is played through an object URL, never uploaded by Atlas, and is not included in project exports. Export JSON before moving browsers or clearing storage.
+- **Keep your work.** Local drafts, lesson progress, snapshots, project JSON import/export, and `.strudel` source export support iteration. Local reference audio is played through an object URL, never uploaded by Atlas, and is not included in project exports. Export JSON before changing devices or clearing storage.
 - **Compare with the official editor.** The optional Official Strudel pane loads strudel.cc with the current source in its URL fragment after you choose **Load current draft**. It has its own interpreter and transport. Resizing and focusing keep it loaded; closing the pane or choosing **Unload** removes it. The Reference audio and Official Strudel players each have one pane to avoid duplicate transports.
 
 The **View** selector offers **Auto**, **Split**, and **Stack**. Auto stacks panes on narrow screens; Split keeps the resizable layout at any width, including a narrow in-app browser; Stack puts every pane in one scrollable column. **Focus** gives one tool the available workspace; **Restore** returns to the layout. Desktop split ratios are retained when changing view modes. The UI uses system fonts and concise labels, without promotional banners or remote font requests.
@@ -64,13 +56,15 @@ The **View** selector offers **Auto**, **Split**, and **Stack**. Auto stacks pan
 
 | Command | Purpose |
 | --- | --- |
+| `npm run desktop` | Build and launch the desktop application from source |
+| `npm run desktop:package` | Build the standalone executable for this platform |
 | `npm run dev` | Build the engine and start the local development server |
 | `npm run check` | Type-check the application and tests |
 | `npm test` | Test imported projects, arrangement timing, helpers, teaching examples, and pane layout operations |
 | `npm run build` | Type-check, bundle the engine, and produce the static app in `dist/` |
 | `npm run preview` | Serve the production build locally |
 
-GitHub Actions runs clean installation, tests, and a production build on **Linux and Windows with Node 24**. The workflow has read-only repository permissions and no deployment step. Automated event tests establish interpreter behavior; browser audio and interaction checks are a separate verification layer.
+GitHub Actions builds both desktop packages on Node 24, tests the shortcuts and launches each executable in an isolated profile. The playback checks exercise simultaneous notes, rests, source selection, edits, split panes and restart persistence.
 
 ## Runtime, privacy, and code trust
 

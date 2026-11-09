@@ -1,3 +1,4 @@
+import type { LiveFrame } from "./live";
 export type Hap = {
   begin: number;
   end: number;
@@ -8,6 +9,7 @@ type Callbacks = {
   status: (message: string, error?: boolean) => void;
   transport: (playing: boolean, evaluating: boolean) => void;
   result: (events: Hap[], total: number) => void;
+  live: (frame: LiveFrame | null, source: string) => void;
   beforePlay: () => void;
 };
 /** One persistent, opaque-origin engine frame, independent of workspace pane lifetimes. */
@@ -20,6 +22,8 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     request = 0;
   let queued: { code: string; bpm: number; play: boolean } | undefined;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
+  let submitted = "";
+  const clearLive = () => callbacks.live(null, submitted);
   const update = () => callbacks.transport(playing, evaluating);
   function boot() {
     ready = playing = evaluating = false;
@@ -28,10 +32,8 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     frame.title = "Isolated Strudel audio controls";
     frame.setAttribute("sandbox", "allow-scripts");
     frame.allow = "autoplay";
-    const url = new URL("./engine.js", location.href).href
-      .replace(/&/g, "&amp;")
-      .replace(/"/g, "&quot;");
-    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#20242b;color:#e1e5ed;font:12px system-ui}button{background:#303641;color:#e1e5ed;border:1px solid #657083;border-radius:3px;padding:6px 9px;cursor:pointer}button:focus-visible{outline:2px solid #a2caff;outline-offset:-3px}</style></head><body data-channel="${channel}"><button id="enable">Enable audio</button><script src="${url}"><\/script></body></html>`;
+    frame.src = new URL("./engine.html#channel=" + channel, location.href).href;
+    clearLive();
     mount.replaceChildren(frame);
     update();
   }
@@ -40,8 +42,9 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     queued = undefined;
     request++;
     if (evaluating) boot();
-    else frame?.contentWindow?.postMessage({ channel, type: "stop" }, "*");
+    else frame?.contentWindow?.postMessage({ channel, type: "stop", request }, "*");
     evaluating = playing = false;
+    clearLive();
     update();
   }
   function evaluate(code: string, bpm: number, play: boolean) {
@@ -54,7 +57,8 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       return;
     }
     if (!ready) {
-      callbacks.status("The engine is loading. Try again in a moment.");
+      queued = { code, bpm, play };
+      callbacks.status("Waiting for the engine…");
       return;
     }
     if (code.length > 60000) {
@@ -62,6 +66,9 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       return;
     }
     request++;
+    submitted = code;
+    clearLive();
+    playing = false;
     evaluating = true;
     update();
     callbacks.status(
@@ -86,10 +93,11 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     )
       return;
     const data = event.data;
+    if (data.type === "live" && data.request === request && playing) callbacks.live(data.frame, submitted);
     if (data.type === "ready") {
       ready = true;
       callbacks.status(
-        "Engine ready. Play starts sound; Inspect shows pattern events.",
+        "Ready to play.",
       );
       if (queued) {
         const next = queued;
@@ -105,7 +113,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       callbacks.status(
         playing
           ? data.audioState === "running"
-            ? "Playing. Press Update sound to apply code changes."
+            ? "Playing."
             : "Pattern started. Use Enable audio to unlock sound."
           : "Inspected cycles 0–4 without starting playback.",
       );
@@ -117,10 +125,11 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     ) {
       clearTimeout(watchdog);
       evaluating = playing = false;
+      clearLive();
       callbacks.status(data.message, true);
       update();
     }
-    if (data.type === "stopped") {
+    if (data.type === "stopped" && data.request === request) {
       playing = false;
       update();
     }
