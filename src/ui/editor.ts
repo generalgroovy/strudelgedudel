@@ -63,4 +63,3 @@ export function createEditor(parent: HTMLElement, source: string, changed: (code
     destroy: () => view.destroy(),
   };
 }
-

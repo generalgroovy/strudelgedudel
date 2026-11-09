@@ -54,4 +54,3 @@ export function audibleTime(context: AudioContext): number {
   }
   return context.currentTime;
 }
-

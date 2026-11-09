@@ -1,5 +1,5 @@
 import { packager } from "@electron/packager";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -25,6 +25,10 @@ try {
   const [folder] = await packager({ dir: stage, out, name: "Strudel Atlas", executableName: process.platform === "linux" ? "strudel-atlas" : "Strudel Atlas",
     electronVersion: pkg.devDependencies.electron, appVersion: pkg.version, icon, extraResource: [join(root, "public", "favicon.svg")], asar: true, prune: false, overwrite: true,
     win32metadata: { CompanyName: "Strudel Atlas", FileDescription: "Strudel Atlas music studio", ProductName: "Strudel Atlas" } });
+  if (process.platform === "linux") {
+    await chmod(folder, 0o755);
+    await chmod(join(folder, "strudel-atlas"), 0o755);
+  }
   console.log(folder);
 } finally {
   if (dirname(resolve(stage)) === resolve(tmpdir()) && basename(stage).startsWith("atlas-package-")) await rm(stage, { recursive: true, force: true });

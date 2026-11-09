@@ -17,7 +17,11 @@ if (process.platform === "linux") {
   try {
     const opt = join(stage, "opt", "strudel-atlas");
     const menu = join(stage, "usr", "share", "applications");
+    await chmod(stage, 0o755);
     await cp(source, opt, { recursive: true, verbatimSymlinks: true });
+    await chmod(join(stage, "opt"), 0o755);
+    await chmod(opt, 0o755);
+    await chmod(join(opt, "strudel-atlas"), 0o755);
     await chmod(join(opt, "chrome-sandbox"), 0o4755);
     await mkdir(menu, { recursive: true });
     await writeFile(join(menu, "strudel-atlas.desktop"), [
@@ -36,4 +40,3 @@ if (process.platform === "linux") {
     if (dirname(resolve(stage)) === resolve(tmpdir()) && basename(stage).startsWith("atlas-deb-")) await rm(stage, { recursive: true, force: true });
   }
 }
-

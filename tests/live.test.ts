@@ -29,4 +29,3 @@ test("rests advance the beat ruler independently of events and use the runtime t
   assert.deepEqual([beat.bar, beat.step, beat.bpm], [4, 8, 199]);
   assert.deepEqual(beat.active, []);
 });
-

@@ -67,7 +67,7 @@ flowchart LR
 
 The host is vanilla TypeScript with Vite. The engine has a separate build entry and produces a classic IIFE script. The frame loads that bundled script without depending on the user's ability to fetch a third-party CDN at playback time. A classic script is used because an opaque-origin frame makes module-loading CORS behavior more complicated.
 
-The engine frame uses `sandbox="allow-scripts"` without `allow-same-origin`. Its `srcdoc` carries a randomly generated channel identifier. Parent and child validate `event.source` and the channel nonce before accepting a message. Because the child has an opaque origin, ordinary same-origin checks are not sufficient and target-origin assumptions must not replace source/channel validation.
+The engine frame uses `sandbox="allow-scripts"` without `allow-same-origin`. Its bundled `engine.html` URL fragment carries a randomly generated channel identifier. Parent and child validate `event.source` and the channel nonce before accepting a message. Because the child has an opaque origin, ordinary same-origin checks are not sufficient and target-origin assumptions must not replace source/channel validation.
 
 The host keeps project storage and UI state outside the evaluator's origin. The child returns plain data: status, normalized error messages, and a bounded list of event values and timings. It does not return executable strings for the host to evaluate or insert source text as unescaped HTML.
 

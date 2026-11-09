@@ -76,4 +76,3 @@ export function paintPlayer(root: HTMLElement, frame: LiveFrame | null, source: 
   markup(at(".source-list"), list + (dirty ? "" : noLocation.map(label => '<span class="unlocated">' + esc(label) + '</span>').join("")) ||
     '<p class="player-hint">' + (dirty ? "Draft changed. Update sound to reconnect the highlights." : playing ? "Rest" : "Active notes and sounds appear here during playback.") + '</p>');
 }
-

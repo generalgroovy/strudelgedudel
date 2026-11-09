@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,7 @@ try {
     const result = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", read], { encoding: "utf8", windowsHide: true, env: {
       ...process.env, ATLAS_TEST_LINK: join(folder, "Strudel Atlas.lnk"),
     } });
-    assert.equal(resolve(result.trim()), resolve(join(app, "Strudel Atlas.exe")));
+    assert.equal(await realpath(result.trim()), await realpath(join(app, "Strudel Atlas.exe")));
   } else {
     const entry = await readFile(join(folder, "strudel-atlas.desktop"), "utf8");
     assert.ok(entry.includes('Exec="' + join(app, "strudel-atlas") + '"'));

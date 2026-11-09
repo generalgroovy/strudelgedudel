@@ -13,4 +13,3 @@ if (process.isMainFrame) {
     },
   });
 }
-

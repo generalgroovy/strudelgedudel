@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ let app, page;
 const errors = [];
 async function launch() {
   app = await electron.launch({ executablePath, args, chromiumSandbox: true, timeout: 40000 });
-  assert.equal(resolve(await app.evaluate(({ app }) => app.getPath("userData"))), resolve(profile));
+  assert.equal(await realpath(await app.evaluate(({ app }) => app.getPath("userData"))), await realpath(profile));
   page = await app.firstWindow();
   page.setDefaultTimeout(12000);
   page.on("pageerror", e => errors.push(String(e)));
@@ -85,4 +85,3 @@ try {
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
-
