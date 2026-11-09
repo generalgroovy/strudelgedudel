@@ -4,16 +4,18 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 ## Open the desktop app
 
-On an installed machine, open **Strudel Atlas** from the desktop or Applications menu. On a fresh profile, **Breakbeat 199** is ready at **199 BPM**. Press **Play** in **Live player**. Your saved draft opens on subsequent launches.
+On an installed machine, open **Strudel Atlas** from the desktop or Applications menu. On a fresh profile, **Breakbeat 199** is ready at **199 BPM**. Press **Play** in the top toolbar. Your saved draft opens on subsequent launches.
 
-[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/tag/v0.2.0) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.2.0-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
+[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.2.1-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
 
 ## Use the player
 
-- **Player + code** opens the beat clock, per-voice timeline and editable source side by side. The clock divides a four-beat cycle into sixteenths. Amber blocks in the source mark the exact mini-notation tokens contributing to sounding events. Chords and layered rhythms can light several tokens.
-- Select a token under **Source targets** to jump to its source. **Follow playback** scrolls the editor to playing phrases while the cursor is elsewhere. Turn it off to read a different section during playback.
-- Edit the pattern, then press **Ctrl+Enter** or **Update sound** to apply it. Highlights clear when the draft differs from the playing revision. **Esc** stops local playback. **Inspect events** queries four cycles for study.
-- Open **Songs** to browse entries. Use **Load full song** or a **Load section loop** button to put a song into the shared draft. The **Breakbeat entry** loop brings the drums in immediately.
+1. Press **Play** to hear the full song, or **Play drum loop** to hear the percussion immediately. The player shows which section is sounding. **Play full song** returns from practice to the arrangement.
+2. Watch the amber words in the code as the notes play. Choose **Hold list** under **Playing code** to keep the current words available. Select one to jump to its line. **Resume list** follows the music again.
+3. Edit a note in the code. **Apply edits** appears in the toolbar when the playing version differs from your draft. Click it or press **Ctrl+Enter** to play your change from the beginning. **Stop** and **Esc** stop playback. Outside the editor and other controls, **Space** toggles playback.
+4. Browse **Songs**, **Lessons** or **Functions** beside the editor. **Back to songs** and **Back to functions** return to your search. Use **Open beside** for an additional pane. **Undo load** restores the previous code and tempo after explicitly loading a pattern.
+
+**Inspect events** stops playback and opens the first four cycles below the editor. **Workspace** contains pane layouts, split/stack settings, and project import/export.
 
 ![Breakbeat 199 during desktop playback](docs/desktop-player.png)
 
@@ -50,7 +52,7 @@ To bring work over from the earlier browser version, use **Export project** and 
 - **Keep your work.** Local drafts, lesson progress, snapshots, project JSON import/export, and `.strudel` source export support iteration. Local reference audio is played through an object URL, never uploaded by Atlas, and is not included in project exports. Export JSON before changing devices or clearing storage.
 - **Compare with the official editor.** The optional Official Strudel pane loads strudel.cc with the current source in its URL fragment after you choose **Load current draft**. It has its own interpreter and transport. Resizing and focusing keep it loaded; closing the pane or choosing **Unload** removes it. The Reference audio and Official Strudel players each have one pane to avoid duplicate transports.
 
-The **View** selector offers **Auto**, **Split**, and **Stack**. Auto stacks panes on narrow screens; Split keeps the resizable layout at any width, including a narrow in-app browser; Stack puts every pane in one scrollable column. **Focus** gives one tool the available workspace; **Restore** returns to the layout. Desktop split ratios are retained when changing view modes. The UI uses system fonts and concise labels, without promotional banners or remote font requests.
+The **Workspace → Display** selector offers **Auto**, **Split**, and **Stack**. Auto stacks panes on narrow screens; Split keeps the resizable layout at any width, including a narrow in-app browser; Stack puts every pane in one scrollable column. **Focus** gives one tool the available workspace; **Restore** returns to the layout. Desktop split ratios are retained when changing view modes. The UI uses system fonts and concise labels, without promotional banners or remote font requests.
 
 ## Commands and verification
 

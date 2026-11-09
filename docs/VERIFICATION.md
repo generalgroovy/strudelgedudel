@@ -1,5 +1,9 @@
 # Verification record
 
+## Desktop navigation and practice · v0.2.1
+
+The packaged UI test starts with a fresh temporary profile, switches between a narrow stacked and split workspace, browses songs and functions, restores each search and returns to the same two-pane player. It runs the full song and drum-only practice, holds source targets across a bar change, returns to the arrangement and undoes the load. It checks a space inside the editor, the transport shortcut outside it, Escape in the workspace menu, edit/apply visibility, opening the event pane, and persistence after restart. Windows and Ubuntu use the same test.
+
 ## Desktop player · 2026-11-10
 
 The packaged Windows executable ran the bundled 199 BPM arrangement with external HTTP requests blocked. The live editor marked simultaneous voices, cleared marks on rests and stop, and selected the correct Unicode-offset source token from the player. The same test changed a running draft, updated it, split the editor, inspected events and relaunched in the same temporary profile. The screenshot in the README shows playback after the breakbeat enters. Source-range and audible deadline unit tests complement the UI checks. The CI workflow runs the packaged interaction check on both platforms. Device-level latency and listening quality are separate from these checks.

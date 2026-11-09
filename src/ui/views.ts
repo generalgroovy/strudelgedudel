@@ -18,7 +18,7 @@ export const esc = (value: unknown) =>
         c
       ]!,
   );
-export const sourceUrl = "https://github.com/generalgroovy/strudel-atlas";
+export const sourceUrl = "https://github.com/generalgroovy/strudel-atlas-handoff";
 export const action = (name: string, label: string, attrs = "") =>
   `<button data-action="${name}" ${attrs}>${label}</button>`;
 const link = (url: string, label: string) =>
@@ -91,10 +91,10 @@ export function detailView(p: Panel) {
     .join("")}</div><p>${link(f.docs, "Official reference")}</p>`;
 }
 export function editorView(bpm: number) {
-  return `<div class="transport actions">${action("play", "Play", 'class="primary play-button"')}${action("stop", "Stop")}${action("inspect", "Inspect events")}<label class="inline-field">BPM <input aria-label="Tempo in beats per minute" data-field="bpm" type="number" min="30" max="240" value="${bpm}"></label></div>
-    <div class="editor-heading"><span>Pattern source</span><label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
-    <div class="editor-mount"></div><div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Enter · Play / update &nbsp; Esc · Stop</span></div>
-    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><div class="actions">${action("save-new-song", "Save draft as song")}${action("undo-code", "Undo load")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
+  return `<div class="editor-heading"><span>Pattern code</span><label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
+    <div class="editor-mount"></div><div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Enter · Play / apply edits</span></div>
+    <div class="editor-secondary">${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}<label class="inline-field" title="The pattern can set its own tempo">Default BPM <input aria-label="Default tempo in beats per minute" data-field="bpm" type="number" min="30" max="240" value="${bpm}"></label></div>
+    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><div class="actions">${action("save-new-song", "Save draft as song")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
 }
 export function lessonState(p: Panel) {
   const [id, index] = (p.subject || "").split(":");
@@ -182,7 +182,7 @@ const docs = [
 ];
 export function researchView(p: Panel) {
   const selected = docs.find((d) => d[0] === p.subject);
-  return `${selected ? action("all-docs", "All documentation topics") : ""}${(selected ? [selected] : docs).map(([id, title, body, url]) => `<article class="doc-card"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="actions">${beside("research", id)}${link(url, "Official documentation")}</div></article>`).join("")}<p>${link(`${sourceUrl}/blob/codex/initial/docs/RESEARCH.md`, "Full research notebook")}</p><p>${link(sourceUrl, "Source repository")} · AGPL-3.0-or-later</p>`;
+  return `${selected ? action("all-docs", "All documentation topics") : ""}${(selected ? [selected] : docs).map(([id, title, body, url]) => `<article class="doc-card"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="actions">${beside("research", id)}${link(url, "Official documentation")}</div></article>`).join("")}<p>${link(`${sourceUrl}/blob/main/docs/RESEARCH.md`, "Full research notebook")}</p><p>${link(sourceUrl, "Source repository")} · AGPL-3.0-or-later</p>`;
 }
 export function replView() {
   return `<p class="help">Official strudel.cc editor with its own audio controls. Load sends the current draft in the URL fragment. Reload it after changing the draft. Close this pane to unload it.</p><div class="actions">${action("load-repl", "Load current draft")}${action("unload-repl", "Unload")}</div><div class="repl-mount"><p>The official editor has not been loaded.</p></div>`;

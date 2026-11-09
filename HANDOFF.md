@@ -1,6 +1,6 @@
 # Strudel Atlas desktop handoff
 
-The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.2.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.2.1 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
 ## Continue on Linux
 
@@ -10,9 +10,13 @@ With Node 24 and a graphical desktop, run these commands in the checkout.
     npm test
     codex "$(cat CONTINUE_PROMPT.md)"
 
-Open **Strudel Atlas** from the desktop or Applications. A fresh profile opens **Player + code** with **Breakbeat 199** loaded at **199 BPM** and the transport stopped. Press Play, watch the source highlights and select a target to navigate to its line. The eight-section original arrangement has six selectable parts and lasts 158 bars. Select **Songs → Breakbeat 199 → Breakbeat entry → Load section loop** for immediate percussion.
+Open **Strudel Atlas** from the desktop or Applications. A fresh profile opens **Player + code** with **Breakbeat 199** loaded at **199 BPM** and the transport stopped. The top toolbar plays or stops the current code from any pane. Under Playing code, Hold list lets you pick a fast-moving word and jump to its line. The eight-section original arrangement has six selectable parts and lasts 158 bars. Choose **Play drum loop** in the player for immediate percussion, then **Play full song** to return.
 
 The earlier browser workspace has its own storage. Use the project and registry JSON exports to transfer user work. Avoid importing or altering a browser profile. The original private [source repository](https://github.com/generalgroovy/strudel-atlas) remains provenance. Push continuation changes to this handoff repository.
+
+## Player and navigation update
+
+Songs, Lessons and Functions share the companion pane in the two-pane studio. Browsing retains the code. Back restores the last search within that pane. Explicit splits still open an additional tool. Playback stays in the top toolbar, and Apply edits appears when the draft differs from the playing source. Workspace contains the layout and project controls. The versioned installer updates the existing shortcut.
 
 ## Desktop implementation
 

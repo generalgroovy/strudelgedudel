@@ -24,7 +24,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let submitted = "";
   const clearLive = () => callbacks.live(null, submitted);
-  const update = () => callbacks.transport(playing, evaluating);
+  const update = () => callbacks.transport(playing, evaluating || !!queued);
   function boot() {
     ready = playing = evaluating = false;
     channel = crypto.randomUUID();
@@ -53,11 +53,13 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       clearTimeout(watchdog);
       boot();
       queued = { code, bpm, play };
+      update();
       callbacks.status("Restarting the pending evaluation…");
       return;
     }
     if (!ready) {
       queued = { code, bpm, play };
+      update();
       callbacks.status("Waiting for the engine…");
       return;
     }

@@ -59,6 +59,7 @@ export function createEditor(parent: HTMLElement, source: string, changed: (code
       view.dispatch({ effects: markTargets.of(ranges) });
       if (follow && ranges.length && !view.hasFocus) reveal(ranges[0], false);
     },
+    focus: () => view.focus(),
     reveal: (range: SourceRange) => reveal(range, true),
     destroy: () => view.destroy(),
   };

@@ -3,13 +3,13 @@ import type { LiveFrame, ScheduledHit, SourceRange } from "../lib/live";
 
 export function playerView() {
   const beats = [1, 2, 3, 4].map(n => '<div class="beat-cell"><b>' + n + '</b><div>' + '<i></i>'.repeat(4) + '</div></div>').join("");
-  return '<div class="player-title"><h2 data-player-title></h2><span class="play-state">Stopped</span></div>' +
-    '<div class="player-buttons">' + action("play", "Play", 'class="primary play-button"') + action("stop", "Stop") + '</div>' +
-    '<div class="clock-head"><h3>Beat clock</h3><span class="meter-label">4 beats / cycle</span></div>' +
-    '<div class="clock-readout"><div><span>Bar</span><strong data-bar>—</strong></div><div><span>Beat</span><strong data-beat>—</strong></div><div><span>BPM</span><strong data-playing-bpm>—</strong></div></div>' +
-    '<div class="beat-grid" aria-label="Current beat and sixteenth">' + beats + '</div>' +
-    '<section class="voice-section"><div class="clock-head"><h3>Voice activity</h3><span class="meter-label">Current bar</span></div><div class="voice-grid"></div></section>' +
-    '<section class="source-section"><div class="clock-head"><h3>Source targets</h3><span class="meter-label">Select to locate</span></div><div class="source-list"></div></section>';
+  return `<div class="player-title"><h2 data-player-title></h2><span class="play-state">Stopped</span></div>
+    <div class="song-context"><span data-song-section></span>${action("practice", "Play drum loop", "hidden")}</div>
+    <div class="clock-head"><h3>Beat clock</h3><span class="meter-label">4 beats / bar</span></div>
+    <div class="clock-readout"><div><span>Bar</span><strong data-bar>—</strong></div><div><span>Beat</span><strong data-beat>—</strong></div><div><span>BPM</span><strong data-playing-bpm>—</strong></div></div>
+    <div class="beat-grid" aria-label="Current beat and sixteenth">${beats}</div>
+    <section class="voice-section"><div class="clock-head"><h3>Sounds in this bar</h3></div><div class="voice-grid"></div></section>
+    <section class="source-section"><div class="clock-head"><h3 data-target-title>Playing code</h3>${action("hold-targets", "Hold list", 'aria-pressed="false" title="Keep these words in place while the music plays" disabled')}</div><div class="source-list"></div></section>`;
 }
 export function uniqueRanges(active: ScheduledHit[], size: number) {
   const ranges = new Map<string, SourceRange>();
@@ -41,9 +41,25 @@ function lineNumber(source: string, position: number) {
   }
   return lo;
 }
-export function paintPlayer(root: HTMLElement, frame: LiveFrame | null, source: string, title: string, bpm: number, playing: boolean, dirty: boolean) {
+interface PlayerDisplay {
+  frame: LiveFrame | null;
+  source: string;
+  title: string;
+  caption: string;
+  practice: "drums" | "full" | "";
+  bpm: number;
+  playing: boolean;
+  dirty: boolean;
+}
+export function paintPlayer(root: HTMLElement, display: PlayerDisplay) {
+  const { frame, source, title, caption, practice, bpm, playing, dirty } = display;
   const at = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
   write(at("[data-player-title]"), title);
+  write(at("[data-song-section]"), caption);
+  const practiceButton = at<HTMLButtonElement>('[data-action="practice"]');
+  practiceButton.hidden = !practice;
+  at(".song-context").hidden = !caption && !practice;
+  if (practice) write(practiceButton, practice === "drums" ? "Play drum loop" : "Play full song");
   const state = at(".play-state");
   write(state, playing ? "Playing" : "Stopped");
   state.classList.toggle("is-playing", playing);
@@ -68,11 +84,18 @@ export function paintPlayer(root: HTMLElement, frame: LiveFrame | null, source: 
     }).join("");
     return '<div class="voice-row"><span>' + esc(voice) + '</span><div class="voice-lane">' + blocks + '<b style="left:' + (frame!.step * 6.25) + '%"></b></div></div>';
   }).join("");
-  markup(at(".voice-grid"), lanes || '<p class="player-hint">' + (playing ? "Rest" : "Play to see each voice enter the bar.") + '</p>');
+  markup(at(".voice-grid"), lanes || '<p class="player-hint">' + (playing ? "Rest" : "Press Play in the toolbar to hear the pattern.") + '</p>');
   const ranges = dirty ? [] : uniqueRanges(active, source.length);
+  const hold = at<HTMLButtonElement>('[data-action="hold-targets"]');
+  if (!playing || dirty || !frame) hold.setAttribute("aria-pressed", "false");
+  const held = hold.getAttribute("aria-pressed") === "true";
+  hold.disabled = !held && ranges.length === 0;
+  write(hold, held ? "Resume list" : "Hold list");
+  write(at("[data-target-title]"), held ? "Held code" : "Playing code");
+  if (held) return;
   const list = ranges.map(r => '<button data-action="locate-token" data-from="' + r.from + '" data-to="' + r.to + '"><span>L' +
     lineNumber(source, r.from) + '</span><code>' + esc(source.slice(r.from, r.to).slice(0, 48)) + '</code></button>').join("");
   const noLocation = [...new Set(active.filter(h => !h.ranges.length).map(h => h.label + " · " + h.voice))];
   markup(at(".source-list"), list + (dirty ? "" : noLocation.map(label => '<span class="unlocated">' + esc(label) + '</span>').join("")) ||
-    '<p class="player-hint">' + (dirty ? "Draft changed. Update sound to reconnect the highlights." : playing ? "Rest" : "Active notes and sounds appear here during playback.") + '</p>');
+    '<p class="player-hint">' + (dirty ? "Choose Apply edits to highlight this version." : playing ? "Rest" : "Select a playing word to find it in the code.") + '</p>');
 }

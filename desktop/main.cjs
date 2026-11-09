@@ -50,7 +50,7 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: "File", submenu: [action("Import project…", "import-project"), action("Export project…", "export-project"), { type: "separator" }, { role: "quit" }] },
     { role: "editMenu" },
-    { label: "Playback", submenu: [action("Play / update", "play"), action("Stop", "stop"), action("Inspect events", "inspect")] },
+    { label: "Playback", submenu: [action("Play / apply edits", "play"), action("Stop", "stop"), action("Inspect events", "inspect")] },
     { label: "View", submenu: [action("Player and code", "studio-layout"), action("Song registry", "show-registry"), { type: "separator" },
       { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "togglefullscreen" }] },
   ]));

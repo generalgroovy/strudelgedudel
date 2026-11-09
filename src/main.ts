@@ -1,5 +1,6 @@
 import "./style.css";
 import "./studio.css";
+import { studioToolbar } from "./ui/toolbar";
 import { createEditor } from "./ui/editor";
 import { paintPlayer, playerView, uniqueRanges } from "./ui/player";
 import type { LiveFrame } from "./lib/live";
@@ -68,6 +69,9 @@ function readStorage(key: string): any {
 const saved = readStorage(STORAGE);
 const nativeStudio = location.protocol === "atlas:";
 const starter = bundledSongs[0];
+const starterSections = sectionTimeline(starter);
+const drumEntry = starterSections[1];
+const drumLoop = studySource(starter, drumEntry.index, "drums");
 const freshStudio = nativeStudio && !Object.keys(saved).length;
 let savedSongs: SongRecord[] = [];
 let registryError = "";
@@ -125,6 +129,10 @@ let referenceUrl = "",
   loopEnabled = false,
   taps: number[] = [];
 const paneElements = new Map<string, HTMLElement>();
+const toolHistory = new Map<string, Partial<Record<PanelView, Panel>>>();
+const navigationGroup: Partial<Record<PanelView, PanelView>> = {
+  player: "player", registry: "registry", recording: "registry", lessons: "lessons", functions: "functions", detail: "functions",
+};
 const dividerElements = new Map<string, HTMLElement>();
 let toastTimer: ReturnType<typeof setTimeout>;
 function toast(message: string) {
@@ -194,39 +202,19 @@ const viewOptions = (selected: PanelView = "functions") =>
         `<option value="${id}" ${id === selected ? "selected" : ""}>${name}</option>`,
     )
     .join("");
-$("#app").innerHTML =
-  `<header class="app-header"><strong class="brand"><img src="./favicon.svg" alt="">Strudel Atlas</strong><div class="header-group"><label class="inline-field"><select id="add-view" aria-label="Content for new pane">${viewOptions("lessons")}</select></label>${action("add-pane", "Add pane")}</div><div class="header-group"><label class="inline-field">Layout<select id="layout-preset"><option value="">Custom</option><option value="studio">Player + code</option><option value="default">Functions + code</option><option value="lessons">Lessons + code</option><option value="song">Song + code</option><option value="reference">Reference + code</option><option value="all">Six tools</option></select></label>${action("layout-help", "Help")}</div><div class="header-group project-actions">${action("import-project", "Import")}${action("export-project", "Export project")}</div><div id="engine-mount"></div></header><div id="layout-help" class="workspace-help" hidden>Choose content in any pane’s menu. Split right or Split below to compare views. Drag a divider, or focus it and use arrow keys to resize (Shift for larger steps). Focus expands one pane; Restore returns to the layout. Browsing keeps your code unchanged until you choose Load code. Layout and project data are saved on this device.</div><main id="workspace" aria-label="Resizable Strudel workspace"></main><footer class="status-bar"><span id="engine-status" role="status">Loading the Strudel engine…</span><button data-action="stop" class="stop-all">Stop audio</button></footer><div id="toast" role="status" hidden></div><input id="project-file" type="file" accept="application/json,.json" hidden>`;
-const workspace = $("#workspace");
-if (nativeStudio) {
-  document.body.classList.add("desktop-studio");
-  if (!Object.keys(storedLayout).length) $<HTMLSelectElement>("#layout-preset").value = "studio";
-}
-$("#layout-preset").insertAdjacentHTML("beforeend", '<option value="registry">Registry + song + code</option>');
-$(".project-actions").insertAdjacentHTML("afterbegin", action("show-registry", "Songs"));
-$("#app").insertAdjacentHTML("beforeend", '<input id="registry-file" type="file" accept="application/json,.json" hidden>');
 const DISPLAY_STORAGE = "strudel-atlas-display-v1";
 const storedDisplay = readStorage(DISPLAY_STORAGE);
-let displayMode = ["auto", "split", "stack"].includes(storedDisplay)
-  ? String(storedDisplay)
-  : "auto";
+let displayMode = ["auto", "split", "stack"].includes(storedDisplay) ? String(storedDisplay) : "auto";
 const narrowViewport = matchMedia("(max-width:760px)");
-const displayLabel = document.createElement("label");
-displayLabel.className = "inline-field";
-displayLabel.innerHTML = `View<select id="workspace-display" aria-label="Workspace view">${[
-  ["auto", "Auto"],
-  ["split", "Split"],
-  ["stack", "Stack"],
-]
-  .map(
-    ([value, label]) =>
-      `<option value="${value}" ${displayMode === value ? "selected" : ""}>${label}</option>`,
-  )
-  .join("")}</select>`;
-$("#layout-preset")
-  .closest(".header-group")!
-  .insertBefore(displayLabel, $('[data-action="layout-help"]'));
-$("#layout-help").textContent +=
-  " View: Auto stacks narrow windows; Split keeps resizable panes at any width; Stack puts every pane in one column. Layout presets replace the current pane selection, so save edits inside the official editor before switching presets.";
+$("#app").innerHTML = studioToolbar(viewOptions("lessons"), displayMode);
+const workspace = $("#workspace");
+const optionsPanel = $("#workspace-options");
+if (nativeStudio) document.body.classList.add("desktop-studio");
+function positionOptions() {
+  optionsPanel.style.top = $("#workspace-button").getBoundingClientRect().bottom + 6 + "px";
+}
+optionsPanel.addEventListener("beforetoggle", positionOptions);
+window.addEventListener("resize", positionOptions);
 function updateDisplay() {
   workspace.classList.toggle(
     "stacked",
@@ -245,7 +233,6 @@ const audio = createAudioClient($("#engine-mount"), {
   transport(isPlaying, isEvaluating) {
     playing = isPlaying;
     evaluating = isEvaluating;
-    updateTransport();
     paintPlayback();
   },
   result(nextEvents, total) {
@@ -263,26 +250,56 @@ const audio = createAudioClient($("#engine-mount"), {
   beforePlay: pauseReferences,
 });
 function updateTransport() {
-  $$(".play-button").forEach((b) => {
-    b.textContent = evaluating
-      ? "Evaluating…"
-      : playing
-        ? "Update sound"
-        : "Play";
-    b.classList.toggle("playing", playing);
-  });
+  const button = $("#main-transport");
+  const text = evaluating ? "Cancel" : playing ? "Stop" : "Play";
+  const label = button.querySelector("[data-transport-label]")!;
+  if (label.textContent !== text) {
+    label.textContent = text;
+    button.querySelector(".transport-symbol")!.textContent = playing || evaluating ? "■" : "▶";
+    button.title = evaluating ? "Cancel the pending evaluation" : playing ? "Stop playback (Esc)" : "Play the current code";
+  }
+  button.classList.toggle("is-running", playing || evaluating);
+  $('[data-action="apply-edits"]').hidden = !playing || evaluating || code === liveSource;
+  $("#undo-load").hidden = previousCode === undefined;
 }
 function paintPlayback() {
   const dirty = playing && code !== liveSource;
   const ranges = !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
   for (const editor of editors.values()) editor.mark(ranges, follow);
+  const sounding = playing ? liveSource : code;
+  const drums = sounding === drumLoop;
+  const full = sounding === starter.code;
+  const title = drums || full ? starter.title : savedSongs.find(s => s.code === sounding)?.title || "Current draft";
+  const bar = liveFrame?.bar ?? 1;
+  const section = full && starterSections.find(s => bar > s.startCycle && bar <= s.startCycle + s.cycles);
+  const caption = drums ? "Drums only · " + drumEntry.name : full ? (
+    !playing ? "Drums enter at bar " + (drumEntry.startCycle + 1) + "." :
+    section ? section.name + " · bars " + (section.startCycle + 1) + "–" + (section.startCycle + section.cycles) : "End of arrangement"
+  ) : "";
   for (const root of $$('[data-view="player"] .pane-body')) {
-    paintPlayer(root, liveFrame, liveSource, code === starter.code ? starter.title : "Current draft", bpm, playing, dirty);
+    paintPlayer(root, { frame: liveFrame, source: liveSource, title, caption, bpm, playing, dirty,
+      practice: !dirty && !evaluating ? (full ? "drums" : drums ? "full" : "") : "" });
   }
   for (const el of $$(".draft-state")) {
-    const label = dirty ? "Edited · update sound to hear changes" : playing ? "Playing this draft" : "Shared draft";
+    const label = dirty ? "Edited · apply edits to hear this version" : playing ? "Playing this version" : "Changes save on this device";
     if (el.textContent !== label) el.textContent = label;
   }
+  updateTransport();
+}
+function stopPlayback() {
+  audio.stop();
+  pauseReferences();
+  status("Stopped.");
+}
+function togglePlayback() {
+  if (playing || evaluating) stopPlayback();
+  else audio.evaluate(code, bpm, true);
+}
+function inspectDraft() {
+  const leaves = panels(layout);
+  if (leaves.some(p => p.view === "events")) openTool("events");
+  else addPane("events", undefined, leaves.find(p => p.view === "editor")?.id || activeId, "rows");
+  audio.evaluate(code, bpm, false);
 }
 function setTempo(value: unknown) {
   bpm = tempo(value);
@@ -307,7 +324,7 @@ function loadCode(value: string, nextBpm?: number) {
   refreshEvents();
   ensureView("editor");
   status(
-    "Code loaded. Play starts sound; Inspect shows events. Undo load restores your previous draft.",
+    "Code loaded. Press Play to hear it.",
   );
 }
 function syncCode(exceptId?: string) {
@@ -356,7 +373,7 @@ function bodyFor(p: Panel): string {
     case "functions":
       return catalogView(p);
     case "detail":
-      return detailView(p);
+      return action("back-functions", "Back to functions", 'class="back-link"') + detailView(p);
     case "editor":
       return editorView(bpm);
     case "player":
@@ -368,7 +385,7 @@ function bodyFor(p: Panel): string {
     case "registry":
       return registryView(p, bundledSongs, savedSongs, !!removedSong);
     case "recording":
-      return recordingView(p, recordFor(p.subject), bundledSongs.some(s => s.id === p.subject));
+      return action("show-registry", "Back to songs", 'class="back-link"') + recordingView(p, recordFor(p.subject), bundledSongs.some(s => s.id === p.subject));
     case "song":
     case "track":
     case "section":
@@ -416,7 +433,7 @@ function renderBody(p: Panel) {
     body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = follow;
     refreshSnapshots();
   }
-  if (p.view === "editor" || p.view === "player") { updateTransport(); paintPlayback(); }
+  if (p.view === "editor" || p.view === "player") paintPlayback();
 }
 function headerFor(p: Panel) {
   return `<div class="pane-header"><label class="pane-selector"><span class="sr-only">Pane content</span><select data-field="pane-view" aria-label="Pane content">${viewOptions(p.view)}</select></label><div class="pane-actions">${action("split-right", "Split right", 'title="Split this pane side by side"')}${action("split-below", "Split below", 'title="Split this pane top and bottom"')}${action("focus-pane", "Focus", 'class="focus-pane"')}${action("close-pane", "×", 'class="close-pane" aria-label="Close pane" title="Close pane"')}</div></div><div class="pane-body"></div>`;
@@ -431,6 +448,7 @@ function renderWorkspace() {
     if (!ids.has(id)) {
       editors.get(id)?.destroy();
       editors.delete(id);
+      toolHistory.delete(id);
       el.querySelector<HTMLAudioElement>("audio")?.pause();
       el.remove();
       paneElements.delete(id);
@@ -460,6 +478,7 @@ function renderWorkspace() {
       focusedId === p.id ? "Restore" : "Focus";
   }
   placePanels();
+  updateToolNavigation();
   saveLayout();
 }
 function placePanels() {
@@ -527,10 +546,50 @@ function changePanel(p: Panel, updates: Partial<Panel>, redraw = true) {
   }
   saveLayout();
 }
+function updateToolNavigation() {
+  const visible = panels(layout).filter(p => (!focusedId || p.id === focusedId) && navigationGroup[p.view]);
+  const selected = visible.find(p => p.id === activeId) || (visible.length === 1 ? visible[0] : undefined);
+  for (const button of $$("[data-tool]")) {
+    if (selected && button.dataset.tool === navigationGroup[selected.view]) button.setAttribute("aria-current", "location");
+    else button.removeAttribute("aria-current");
+  }
+}
+function switchTool(p: Panel, view: PanelView, subject?: string) {
+  const history = toolHistory.get(p.id) || {};
+  history[p.view] = p;
+  toolHistory.set(p.id, history);
+  const next: Panel = (!subject && history[view]) || { type: "panel", id: p.id, view, subject };
+  layout = replaceNode(layout, p.id, next);
+  activeId = p.id;
+  renderWorkspace();
+  paneElements.get(p.id)?.focus();
+}
+function openTool(view: PanelView) {
+  const leaves = panels(layout);
+  const existing = leaves.find(p => p.view === view);
+  if (existing) {
+    if (focusedId && focusedId !== existing.id) focusedId = undefined;
+    activeId = existing.id;
+    renderWorkspace();
+    const pane = paneElements.get(existing.id)!;
+    pane.focus();
+    if (workspace.classList.contains("stacked")) pane.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  // In the two-pane studio the companion tool can change while the shared editor stays put.
+  const companion = leaves.length === 2 && leaves.some(p => p.view === "editor")
+    ? leaves.find(p => navigationGroup[p.view]) : undefined;
+  const target = leaves.find(p => navigationGroup[p.view] === view) || companion;
+  if (target) {
+    if (focusedId && focusedId !== target.id) focusedId = undefined;
+    switchTool(target, view);
+  } else addPane(view);
+}
 function activate(id: string) {
   activeId = id;
   for (const [key, el] of paneElements)
     el.classList.toggle("active-pane", key === id);
+  updateToolNavigation();
 }
 function addPane(
   view: PanelView,
@@ -738,10 +797,13 @@ window.addEventListener("keydown", event => {
     event.preventDefault();
     event.stopPropagation();
     audio.evaluate(code, bpm, true);
-  } else if (event.key === "Escape") {
-    audio.stop();
-    pauseReferences();
-    status("Stopped.");
+  } else if (event.key === "Escape" && !optionsPanel.matches(":popover-open")) {
+    stopPlayback();
+  } else if (event.code === "Space" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+      !optionsPanel.matches(":popover-open") &&
+      !(event.target as Element).closest('input, textarea, select, button, a, summary, audio, [contenteditable]:not([contenteditable="false"]), [role="separator"]')) {
+    event.preventDefault();
+    if (!event.repeat) togglePlayback();
   }
 }, true);
 
@@ -845,6 +907,8 @@ document.addEventListener("change", (event) => {
   }
   if (el.id === "layout-preset" && el.value) {
     replaceLayout(el.value);
+    el.value = "";
+    optionsPanel.hidePopover();
     return;
   }
   if (field === "pane-view" && p) {
@@ -928,8 +992,9 @@ document.addEventListener("click", (event) => {
     name = el.dataset.action;
   if (name === "add-pane")
     addPane($<HTMLSelectElement>("#add-view").value as PanelView);
-  if (name === "layout-help")
-    $("#layout-help").hidden = !$("#layout-help").hidden;
+  if (optionsPanel.contains(el)) optionsPanel.hidePopover();
+  if (name === "back-functions") openTool("functions");
+  if (name === "open-tool") openTool(el.dataset.tool as PanelView);
   if (name === "split-right" || name === "split-below") {
     if (p) {
       const view = ["reference", "repl"].includes(p.view) ? "editor" : p.view;
@@ -961,7 +1026,7 @@ document.addEventListener("click", (event) => {
       focusedId = undefined;
       activate(target.id);
       renderWorkspace();
-    } else addPane("detail", subject, p.id);
+    } else switchTool(p, "detail", subject);
   }
   if (name === "read-here" && p) changePanel(p, { subject });
   if (name === "load-function") {
@@ -969,15 +1034,28 @@ document.addEventListener("click", (event) => {
     if (value) loadCode(value);
   }
   if (name === "locate-token" && event.detail === 0) locateToken(el);
-  if (name === "play") audio.evaluate(code, bpm, true);
-  if (name === "inspect") audio.evaluate(code, bpm, false);
-  if (name === "stop") {
-    audio.stop();
-    pauseReferences();
-    status("Stopped.");
+  if (name === "toggle-play") togglePlayback();
+  if (name === "apply-edits") {
+    audio.evaluate(code, bpm, true);
+    (editors.get(activeId) || editors.values().next().value)?.focus();
+  }
+  if (name === "inspect") inspectDraft();
+  if (name === "practice" && (code === starter.code || code === drumLoop)) {
+    loadCode(code === drumLoop ? starter.code : drumLoop, starter.bpm);
+    audio.evaluate(code, bpm, true);
+  }
+  if (name === "hold-targets") {
+    el.setAttribute("aria-pressed", String(el.getAttribute("aria-pressed") !== "true"));
+    paintPlayback();
   }
   if (name === "undo-code") {
-    if (previousCode !== undefined) loadCode(previousCode, previousBpm);
+    if (previousCode !== undefined) {
+      loadCode(previousCode, previousBpm);
+      previousCode = undefined;
+      previousBpm = undefined;
+      updateTransport();
+      status("Previous code and tempo restored.");
+    }
     else toast("No loaded code to undo.");
   }
   if (name === "snapshot") {
@@ -1153,12 +1231,10 @@ document.addEventListener("click", (event) => {
   }
   if (name === "unload-repl" && p)
     paneElements.get(p.id)!.querySelector(".repl-mount")!.replaceChildren();
-  if (name === "show-registry") {
-    ensureView("registry");
-    const registry = panels(layout).find(p => p.view === "registry");
-    if (registry) { focusedId = undefined; activate(registry.id); renderWorkspace(); }
-  }
-  if (name === "read-song" || name === "song-beside") showRecord(el.dataset.songId!, name === "song-beside");
+  if (name === "show-registry") openTool("registry");
+  if (name === "read-song" && p?.view === "registry" && !panels(layout).some(p => p.view === "recording"))
+    switchTool(p, "recording", el.dataset.songId!);
+  else if (name === "read-song" || name === "song-beside") showRecord(el.dataset.songId!, name === "song-beside");
   if (name === "all-song-sections" && p) changePanel(p, { query: undefined });
   if (name === "save-new-song") {
     try {
@@ -1254,14 +1330,13 @@ $("#project-file").addEventListener("change", async (event) => {
     )
       throw new Error("This is not a valid Atlas v1 project.");
     song = normalizeSong(data.song);
-    setTempo(data.bpm);
     completed = Array.isArray(data.completed)
       ? data.completed
           .filter((v: unknown) => typeof v === "string")
           .slice(0, 100)
       : [];
     snapshots = cleanSnapshots(data.snapshots);
-    loadCode(data.code);
+    loadCode(data.code, tempo(data.bpm));
     save();
     refreshSnapshots();
     refreshSong();
@@ -1283,11 +1358,12 @@ window.addEventListener("pagehide", () => {
 
 declare global { interface Window { atlasDesktop?: { onCommand(callback: (command: string) => void): void } } }
 window.atlasDesktop?.onCommand(command => {
-  if (command === "play" || command === "inspect") audio.evaluate(code, bpm, command === "play");
-  else if (command === "stop") { audio.stop(); pauseReferences(); status("Stopped."); }
+  if (command === "play") audio.evaluate(code, bpm, true);
+  else if (command === "inspect") inspectDraft();
+  else if (command === "stop") stopPlayback();
   else if (command === "studio-layout") {
     replaceLayout("studio");
-    $<HTMLSelectElement>("#layout-preset").value = "studio";
+    $<HTMLSelectElement>("#layout-preset").value = "";
   } else if (["import-project", "export-project", "show-registry"].includes(command)) {
     document.querySelector<HTMLButtonElement>('[data-action="' + command + '"]')?.click();
   }
