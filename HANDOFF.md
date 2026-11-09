@@ -2,6 +2,10 @@
 
 Prepared **2026-10-15** for continuation in the user's Linux Codex CLI.
 
+**2026-11-09 — desktop shortcut.** With Node 24, run `npm run desktop:install` from this checkout to install dependencies, build, and create the current user's Windows desktop shortcut or Linux desktop/menu launcher. An older clone needs `git pull --ff-only` first. The shortcut selects Breakbeat 199 without loading over a draft or automatically playing audio. It reuses the matching build at `127.0.0.1:4173`; `npm run desktop:stop` requests shutdown of this checkout's managed preview. See [desktop instructions](README.md#desktop-shortcut).
+
+The Windows shortcut was installed and its target, arguments, working directory, and icon checked. A clean install/build, 151 application tests, and preview start/reuse/stop/conflict checks passed locally. The selected song and ready engine were observed in the in-app browser. Direct Windows shell activation of the shortcut was not verified. CI also runs `scripts/check-desktop.mjs` on Ubuntu and Windows. The Linux check launches the generated desktop entry via GIO with a test browser opener that records its URL; it does not attest to a user's particular desktop shell or speakers.
+
 ## Baseline and repository
 
 This is a self-contained private source snapshot of [generalgroovy/strudel-atlas](https://github.com/generalgroovy/strudel-atlas) at commit [`eeec177adaf90d5bfebedf2014f8168ebc281880`](https://github.com/generalgroovy/strudel-atlas/commit/eeec177adaf90d5bfebedf2014f8168ebc281880), branch `codex/initial`. The original checkout was clean and matched its remote when copied. This handoff starts its own history on `main`; use this repository's `origin` for continuation.

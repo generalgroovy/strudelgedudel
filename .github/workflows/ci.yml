@@ -37,3 +37,5 @@ jobs:
         run: npm test
       - name: Type-check and build production app
         run: npm run build
+      - name: Verify desktop launcher
+        run: node scripts/check-desktop.mjs

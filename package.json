@@ -5,6 +5,9 @@
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "scripts": {
+    "desktop:install": "npm ci && npm run build && node scripts/install-desktop.mjs",
+    "desktop": "node scripts/desktop.mjs",
+    "desktop:stop": "node scripts/desktop.mjs stop",
     "songs:links": "node scripts/update-song-links.mjs",
     "dev": "npm run build:engine && vite --host 127.0.0.1",
     "build:engine": "vite build --config vite.engine.config.ts",

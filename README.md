@@ -16,6 +16,20 @@ A learning and song workspace built around the real [Strudel](https://strudel.cc
 
 **Song registry:** [Open the registry guide and play Breakbeat 199](songs/README.md). The 199 BPM arrangement contains editable Strudel source, section loops, part isolation, and rhythm notes.
 
+## Desktop shortcut
+
+From this checkout, with Node 24 installed, run once:
+
+```sh
+npm run desktop:install
+```
+
+This installs the locked dependencies, builds Atlas, and adds **Strudel Atlas** to your desktop. On Linux it also adds an Applications menu entry; if desktop icons are disabled, use that menu entry. On Windows PowerShell you can use `npm.cmd` instead of `npm`. An existing Linux checkout needs the launcher revision first (`git pull --ff-only`).
+
+Double-click **Strudel Atlas**. It starts a local preview in the background and opens [Breakbeat 199](http://127.0.0.1:4173/#song=breakbeat-199) in your default browser. Select **Load full song → Play**. Opening the shortcut again reuses the running build. Closing the browser leaves the preview available; `npm run desktop:stop` from this checkout stops its managed preview. If a different application owns port 4173, the launcher reports the conflict.
+
+The shortcut points to this checkout and the installed Node executable. If either moves, rerun the installer. The desktop preview uses the production bundle; after editing the app, rebuild with `npm run build` or use the development server below. To uninstall the shortcut, delete the desktop entry (and the Linux menu entry at the installer’s printed path).
+
 ## Start locally
 
 Use **Node.js 24 LTS** and npm. The minimum supported Node version is **22.15**; the test runtime uses `node:module.registerHooks`. A current browser with Web Audio support is required for playback.
