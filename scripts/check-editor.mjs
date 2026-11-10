@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 
+// CodeMirror tracks each cursor in its own editor state. Select All through the
+// editor before inserting text, including after a multiple-selection command.
+async function replaceDraft(box, source) {
+  await box.press("Control+a");
+  await box.page().keyboard.insertText(source);
+  await box.page().waitForFunction(expected => JSON.parse(localStorage.getItem("strudel-atlas-v1")).code === expected, source);
+}
+
 async function exerciseSuggestions(page, editor, box, current, selection) {
   const menu = page.locator(".atlas-completions [role=listbox]");
   const selected = menu.locator('[aria-selected="true"] .cm-completionLabel');
   async function write(source) {
-    await box.fill(source);
+    await replaceDraft(box, source);
     await box.press("Control+End");
   }
 
@@ -94,14 +102,14 @@ export async function exerciseEditor(page) {
   const draft = await current();
   await exerciseSuggestions(page, editor, box, current, selection);
   const fragment = "c4 e4\ng4";
-  await box.fill("note"); await box.press("End");
+  await replaceDraft(box, "note"); await box.press("End");
   await page.keyboard.type("(");
   assert.equal(await current(), "note()");
   await page.keyboard.type(")");
   assert.equal(await current(), "note()");
   await page.keyboard.press("ArrowLeft"); await page.keyboard.press("Backspace");
   assert.equal(await current(), "note");
-  await box.fill(fragment);
+  await replaceDraft(box, fragment);
   for (const [open, close] of [["[", "]"], ["(", ")"], ["{", "}"], ["<", ">"], ['"', '"'], ["'", "'"], ["`", "`"]]) {
     await box.focus();
     await page.keyboard.press("Control+a");
@@ -113,7 +121,7 @@ export async function exerciseEditor(page) {
   }
 
   const phrase = `note("c4 e4 g4").s('triangle')`;
-  await box.fill(phrase);
+  await replaceDraft(box, phrase);
   async function doubleClickWord(word) {
     const point = await box.evaluate((el, word) => {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -150,7 +158,7 @@ export async function exerciseEditor(page) {
   assert.equal(await find.count(), 0);
   assert.equal(await page.getByRole("button", { name: "Stop", exact: true }).isVisible(), true);
   await page.keyboard.press("Escape");
-  await box.fill("// intro\n" + await current());
+  await replaceDraft(box, "// intro\n" + await current());
   await editor.getByText("Draft tools & snapshots").click();
   await editor.getByRole("button", { name: "Go to line…" }).click();
   await editor.locator('.cm-goto-line input[name="line"]').fill("2");
@@ -159,7 +167,7 @@ export async function exerciseEditor(page) {
   assert.match(await page.evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest(".cm-line")?.textContent), /note\(/);
 
   await editor.getByRole("button", { name: "Split below" }).click();
-  await box.fill('const lead = note("g3")\nstack(\n  lead,\n  lead\n)');
+  await replaceDraft(box, 'const lead = note("g3")\nstack(\n  lead,\n  lead\n)');
   await editor.locator('.cm-foldGutter [title="Fold line"]:visible').first().click();
   const peer = page.locator('[data-view="editor"]').last().getByRole("textbox", { name: "Strudel code" });
   await peer.press("Control+End"); await page.keyboard.type(".gai");
@@ -172,7 +180,7 @@ export async function exerciseEditor(page) {
   assert.equal(await editor.locator(".cm-foldPlaceholder").count(), 1);
   await editor.locator(".cm-foldPlaceholder").click();
   const wrong = '// 🎵 source offsets\nnote("c4")\n  .mistyped(2)';
-  await box.fill(wrong);
+  await replaceDraft(box, wrong);
   await page.keyboard.press("Control+Enter");
   await until(() => document.querySelectorAll(".cm-lintRange-error").length === 2);
   assert.deepEqual(await page.locator(".cm-lintRange-error").allTextContents(), ["mistyped","mistyped"]);
@@ -180,19 +188,19 @@ export async function exerciseEditor(page) {
   await editor.getByRole("button", { name: "Go to error" }).click();
   assert.equal(await selection(), "mistyped");
   const badMini = '// separate voices\nstack(note("c3"), note("g4 [a4 c5"))';
-  await box.fill(badMini);
+  await replaceDraft(box, badMini);
   await until(() => !document.querySelector(".cm-lintRange-error, .compile-problem:not([hidden])"));
   await editor.getByRole("button", { name: "Inspect events" }).click();
   await until(() => document.querySelectorAll(".cm-lintRange-error").length === 2);
   assert.match(await editor.locator("[data-error-message]").innerText(), /Add \]/);
   assert.deepEqual(await page.locator(".cm-lintRange-error").allTextContents(), ["[", "["]);
   const invalid = '// 🎵\nnote("c4")..gain(0.2)';
-  await box.fill(invalid); await page.keyboard.press("Control+Enter");
+  await replaceDraft(box, invalid); await page.keyboard.press("Control+Enter");
   await until(() => document.querySelector(".cm-lintRange-error")?.textContent === ".");
   // Let an older request fail after the editor has moved on.
-  await box.fill("await new Promise(r => setTimeout(r, 1000))\nunknownLater");
+  await replaceDraft(box, "await new Promise(r => setTimeout(r, 1000))\nunknownLater");
   await page.keyboard.press("Control+Enter");
-  await box.fill(phrase);
+  await replaceDraft(box, phrase);
   await until(() => document.querySelector("#engine-status")?.textContent.includes("earlier draft"));
   assert.equal(await page.locator(".compile-problem:visible").count(), 0);
   await page.keyboard.press("Control+Enter");
@@ -222,7 +230,7 @@ export async function exerciseEditor(page) {
   await until(() => document.querySelector(".sounding-token"));
   await page.keyboard.press("Escape");
   await other.getByRole("button", { name: "Close pane" }).click();
-  await box.fill(draft);
+  await replaceDraft(box, draft);
   await nav.getByRole("button", { name: "Build a loop", exact: true }).click();
   console.log("Packaged editor passed scope wrapping and undo, quote selection, find and replace, go to line, precise split-editor errors, stale revision suppression, playable cheat sheets and independent sheet panes.");
 }
