@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { accessSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -43,6 +43,7 @@ try {
     // The shell resolves redirected/OneDrive desktops. Keep paths as data, not shell commands.
     const ps = [
       "$ErrorActionPreference = 'Stop'",
+      "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
       "$dest = $env:ATLAS_LINK_DIR",
       "if (-not $dest) { $dest = [Environment]::GetFolderPath('DesktopDirectory') }",
       "if (-not $dest) { throw 'No desktop directory was found.' }",
@@ -60,17 +61,22 @@ try {
       "$link.WindowStyle = 1",
       "$link.Save()",
       "$previous = Join-Path $dest 'Strudel Atlas.lnk'",
-      "if ((Test-Path -LiteralPath $previous -PathType Leaf) -and $shell.CreateShortcut($path).TargetPath -eq $env:ATLAS_EXE) {",
+      "$ownedPrevious = $false",
+      "if (Test-Path -LiteralPath $previous -PathType Leaf) {",
       "  $oldDescription = $shell.CreateShortcut($previous).Description",
-      "  if ($oldDescription -in @('Strudel Atlas desktop music studio', 'Open Breakbeat 199 in Strudel Atlas (local desktop launcher)')) { Remove-Item -LiteralPath $previous }",
+      "  $ownedPrevious = $oldDescription -in @('Strudel Atlas desktop music studio', 'Open Breakbeat 199 in Strudel Atlas (local desktop launcher)')",
       "}",
-      "Write-Output $path",
+      "[pscustomobject]@{ shortcut = $path; target = $shell.CreateShortcut($path).TargetPath; ownedPrevious = $ownedPrevious } | ConvertTo-Json -Compress",
     ].join('\n');
     const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
       windowsHide: true, encoding: 'utf8', env: { ...process.env, ATLAS_LINK_DIR: directory,
         ATLAS_EXE: executable, STUDIO_PRODUCT: pkg.productName },
     });
-    console.log(output.trim());
+    const { shortcut, target, ownedPrevious } = JSON.parse(output);
+    // The shell can expand a short Windows path (such as RUNNER~1) in the saved shortcut.
+    if (realpathSync.native(target) !== realpathSync.native(executable)) throw new Error('The saved shortcut points to a different application.');
+    if (ownedPrevious) rmSync(join(dirname(shortcut), 'Strudel Atlas.lnk'), { force: true });
+    console.log(shortcut);
   } else if (process.platform === 'linux') {
     const resolver = directory ? null : spawnSync('xdg-user-dir', ['DESKTOP'], { encoding: 'utf8' });
     const location = resolver?.status === 0 ? resolver.stdout.trim() : '';
