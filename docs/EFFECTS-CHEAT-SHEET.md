@@ -1,6 +1,6 @@
 # Shape a sound
 
-Append a dot and the effect to the part you want to change. Load a comparison and press Play. Bar 1 plays the plain bass. Bar 2 plays the same notes with your chosen effect.
+Add an effect after a part. Load an example and press Play. Bars alternate between the plain and changed sound.
 
 ## Compare an effect
 

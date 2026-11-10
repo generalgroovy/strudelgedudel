@@ -6,7 +6,7 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 Open **strudelgedudel** from the desktop or Applications menu. A new profile opens **Build a loop** beside **Code** with a two-hit kick pattern at 120 BPM. Returning users can open **Build a loop** in the top toolbar.
 
-[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `strudelgedudel.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./strudelgedudel-0.5.1-linux-x64.deb` and choose **strudelgedudel** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudelgedudel` executable.
+[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `strudelgedudel.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./strudelgedudel-0.6.0-linux-x64.deb` and choose **strudelgedudel** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudelgedudel` executable.
 
 ## Build your first loop
 
@@ -39,11 +39,19 @@ Suggestions work offline. They use the function atlas, strudelgedudel helpers, b
 - Choose **Find / replace** or press **Ctrl+F** in Code. **F3** finds the next match. **Esc** closes the search panel. **Draft tools & snapshots → Go to line** jumps within longer tracks.
 - Press **Ctrl+Enter** to compile and play, or choose **Inspect events** to compile silently. If the draft fails, the Code pane displays the reason. A gutter marker and underline identify the source when a position is available. **Go to error** selects the relevant text. Editing clears the old diagnostic.
 
-### Keep a cheat sheet beside the track
+### Learn beside the code
 
-Choose **Cheat sheets** in the toolbar. **Track basics** includes a complete kick, snare and bass pattern with explanations of rests, subdivisions, chords, layers and sections. **Effects** groups controls by what you want to hear. Choose **Load comparison** and press **Play** to alternate a plain bass bar with the same notes processed by the selected effect. **Undo load** returns to the previous draft and tempo. Either sheet can be searched, split into another pane or saved as Markdown.
+Open **Learning** and scroll through track basics, effects and lessons. The chapter index jumps to a topic. **Chapters** returns to the index. Search filters explanations and code. Each example has a **Load code** or **Load example** button, and **Undo load** restores your draft.
+
+Click **☆** to save an item, then **Favorites** to find it again. Favorites work in Learning and Functions and travel with project JSON files. Split panes keep separate searches and scroll positions.
+
+**Functions** shows each signature, explanation and code example in the list. Filter by category or search. Related names jump within the reference. **Open beside** keeps a second reference visible.
+
+In **Effects**, load an example and press **Play** to hear alternating plain and processed bars. **Download guide** saves either cheat sheet as Markdown.
 
 [Track basics](docs/TRACK-CHEAT-SHEET.md) · [Effects](docs/EFFECTS-CHEAT-SHEET.md)
+
+![Learning beside the code editor](docs/learning.png)
 
 ### Follow playback
 
@@ -52,7 +60,7 @@ Open **Songs → Breakbeat 199 → Load full song**, then choose **Player** to e
 1. Press **Play** to hear the full song, or **Play drum loop** to hear the percussion immediately. The player shows which section is sounding. **Play full song** returns from practice to the arrangement.
 2. Watch the amber words in the code as the notes play. Choose **Hold list** under **Playing code** to keep the current words available. Select one to jump to its line. **Resume list** follows the music again.
 3. Edit a note in the code. **Apply edits** appears in the toolbar when the playing version differs from your draft. Click it or press **Ctrl+Enter** to play your change from the beginning. **Stop** and **Esc** stop playback. Outside the editor and other controls, **Space** toggles playback.
-4. Browse **Songs**, **Lessons** or **Functions** beside the editor. **Back to songs** and **Back to functions** return to your search. Use **Open beside** for an additional pane. **Undo load** restores the previous code and tempo after explicitly loading a pattern.
+4. Browse **Songs**, **Learning** or **Functions** beside the editor. Use **Open beside** for another pane. **Undo load** restores the previous code and tempo after loading a pattern.
 
 **Inspect events** stops playback and opens the first four cycles below the editor. **Workspace** contains pane layouts, split/stack settings, and project import/export.
 

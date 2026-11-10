@@ -169,14 +169,23 @@ try {
   assert.equal(await page.locator(".pane").count(), 2);
   await page.getByRole("button", { name: "Back to songs" }).click();
   assert.equal(await page.getByRole("searchbox", { name: "Search songs" }).inputValue(), "199");
-  await top.getByRole("button", { name: "Lessons", exact: true }).click();
-  assert.equal(await page.locator('[data-field="lesson"]').isVisible(), true);
+  await top.getByRole("button", { name: "Learning", exact: true }).click();
+  assert.equal(await page.getByRole("navigation", { name: "Chapters" }).isVisible(), true);
   await top.getByRole("button", { name: "Functions" }).click();
   const search = page.getByRole("searchbox", { name: "Search functions" });
   await search.fill("slow");
-  await page.locator('[data-action="read-function"]').first().click();
-  await page.getByRole("button", { name: "Back to functions" }).click();
+  const slow = page.locator('[data-reader-anchor="slow"]');
+  assert.ok((await slow.locator("pre").innerText()).includes("slow"));
+  await slow.getByRole("button", { name: "Favorite slow", exact: true }).click();
+  const reference = page.getByRole("region", { name: "Functions pane" });
+  await reference.getByRole("button", { name: "Favorites", exact: true }).click();
+  assert.equal(await reference.locator(".function-row").count(), 1);
+  await reference.getByRole("button", { name: "All", exact: true }).click();
   assert.equal(await search.inputValue(), "slow");
+  await slow.locator('[data-action="read-here"]').first().click();
+  assert.equal(await search.inputValue(), "");
+  assert.equal(await reference.locator(".function-row:focus").count(), 1);
+  assert.equal((await project()).code, arrangement.code);
   await top.getByRole("button", { name: "Player", exact: true }).click();
   assert.equal(await song.textContent(), "Breakbeat 199");
   assert.equal(await page.locator(".pane").count(), 2);
@@ -250,6 +259,47 @@ try {
   assert.match(await codeBox().innerText(), /b3/);
   assert.equal(await page.locator(".cm-editor").count(), 2);
   assert.equal(await page.locator(".sounding-token").count(), 0);
+  const favorites = ["lesson:first-loop:1", "sheet:effects:delay", "function:slow"];
+  assert.deepEqual(new Set((await project()).favorites), new Set(favorites));
+  const exported = { version: 1, ...await project() };
+  await importProject({ ...exported, favorites: [] });
+  assert.deepEqual((await project()).favorites, []);
+  await importProject(exported);
+  assert.deepEqual(new Set((await project()).favorites), new Set(favorites));
+  // An older sheet pane opens at its corresponding chapter in Learning.
+  await page.evaluate(() => localStorage.setItem("strudel-atlas-layout-v1", JSON.stringify({
+    type: "split", id: "old-sheets", axis: "columns", ratio: .48,
+    a: { type: "panel", id: "sheet", view: "sheets", subject: "effects", query: "delaytime" },
+    b: { type: "panel", id: "code", view: "editor" },
+  })));
+  await app.close(); app = undefined;
+  await launch();
+  const learning = page.getByRole("region", { name: "Learning pane" });
+  assert.equal(await learning.getByRole("searchbox", { name: "Search learning" }).inputValue(), "delaytime");
+  assert.equal(await learning.locator(".sheet-entry").count(), 1);
+  assert.deepEqual(new Set((await project()).favorites), new Set(favorites));
+  assert.equal((await project()).code, exported.code);
+  const readingSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize());
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(760, 590));
+  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  await page.getByLabel("Workspace view").selectOption("split");
+  await page.keyboard.press("Escape");
+  await learning.getByRole("searchbox", { name: "Search learning" }).fill("");
+  await learning.getByRole("button", { name: "Effects", exact: true }).click();
+  assert.equal(await learning.locator(".pane-body").evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  const chapterBelowControls = await learning.evaluate(el => {
+    const chapter = el.querySelector('[data-reader-anchor="sheet:effects"]');
+    const controls = el.querySelector(".reader-controls");
+    return chapter.getBoundingClientRect().top >= controls.getBoundingClientRect().bottom;
+  });
+  assert.ok(chapterBelowControls);
+  if (process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT)
+    await page.screenshot({ path: process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT.replace(".png", "-narrow.png") });
+  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  await page.getByLabel("Workspace view").selectOption("auto");
+  await page.keyboard.press("Escape");
+  await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), readingSize);
+  console.log("Reading passed restart, favorite imports, old sheet recovery and narrow-pane navigation.");
   // An earlier installation could have a persisted layout before its first draft save.
   await page.evaluate(() => {
     localStorage.removeItem("strudel-atlas-v1");

@@ -9,6 +9,7 @@ import {
   type Section,
 } from "../lib/song";
 import type { Panel } from "../lib/workspace";
+import { matchesQuery } from "../lib/library";
 
 export const esc = (value: unknown) =>
   String(value ?? "").replace(
@@ -21,6 +22,9 @@ export const esc = (value: unknown) =>
 export const sourceUrl = "https://github.com/generalgroovy/strudelgedudel";
 export const action = (name: string, label: string, attrs = "") =>
   `<button data-action="${name}" ${attrs}>${label}</button>`;
+export const favoriteButton = (id: string, title: string, favorites: string[]) =>
+  action("favorite", favorites.includes(id) ? "★" : "☆",
+    `class="favorite-button" data-subject="${esc(id)}" aria-label="Favorite ${esc(title)}" aria-pressed="${favorites.includes(id)}" title="Favorite"`);
 const link = (url: string, label: string) =>
   `<a href="${esc(url)}" target="_blank" rel="noreferrer">${label} ↗</a>`;
 const pre = (code: string) =>
@@ -37,49 +41,49 @@ export const categories = [
   "Studio extensions",
 ];
 
-export function catalogResults(p: Panel) {
+export function catalogResults(p: Panel, favorites: string[] = []) {
   const query = (p.query || "").trim().toLowerCase(),
     category = p.category || categories[0];
   const matches = functions.filter(
     (f) =>
       (category === categories[0] || category === f.category) &&
-      `${f.name} ${f.summary} ${f.category} ${f.tags.join(" ")}`
-        .toLowerCase()
-        .includes(query),
+      (!p.favoritesOnly || favorites.includes(`function:${f.id}`)) &&
+      matchesQuery(query, f.name, f.summary, f.explanation, f.example, f.category, ...f.tags),
   );
   const extensions =
     category === categories[0] || category === "Studio extensions"
       ? extensionCards.filter((f) =>
-          `${f.name} ${f.description}`.toLowerCase().includes(query),
+          (!p.favoritesOnly || favorites.includes(`function:extension:${f.id}`)) &&
+          matchesQuery(query, f.name, f.description, f.code),
         )
       : [];
-  const row = (id: string, name: string, description: string, group: string) =>
-    `<article class="function-row"><div class="row-heading">${action("read-function", `<code>${esc(name)}</code>`, `class="text-button" data-subject="${esc(id)}"`)}<span class="muted">${esc(group)}</span></div><p>${esc(description)}</p><div class="row-actions">${beside("detail", id)}${action("load-function", "Load code", `data-subject="${esc(id)}"`)}</div></article>`;
+  const row = (id: string) =>
+    `<article class="function-row" data-reader-anchor="${esc(id)}" tabindex="-1">${detailView({ ...p, subject: id }, favorites)}</article>`;
   return (
-    matches.map((f) => row(f.id, f.name, f.summary, f.category)).join("") +
+    matches.map((f) => row(f.id)).join("") +
       extensions
         .map((f) =>
-          row(`extension:${f.id}`, f.name, f.description, "Studio extension"),
+          row(`extension:${f.id}`),
         )
-        .join("") || "<p>No matches. Change the search or category.</p>"
+        .join("") || `<p role="status">${p.favoritesOnly ? "No favorites match. Star a function in All." : "No matches."}</p>`
   );
 }
-export function catalogView(p: Panel) {
-  return `<div class="catalog-filters"><label>Search functions<input type="search" data-field="search" value="${esc(p.query || "")}" placeholder="Name, effect, or technique"></label><label>Category<select data-field="category">${categories.map((c) => `<option ${c === (p.category || categories[0]) ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label></div><p class="help">Select a name to read its reference. Open beside keeps both visible. Load code replaces the shared draft.</p><div class="catalog-results">${catalogResults(p)}</div>`;
+export function catalogView(p: Panel, favorites: string[] = []) {
+  return `<div class="reader-controls"><div class="catalog-filters"><label>Search functions<input type="search" data-field="search" value="${esc(p.query || "")}" placeholder="Name, sound or effect"></label><label>Category<select data-field="category">${categories.map((c) => `<option ${c === (p.category || categories[0]) ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label></div><div class="reader-tabs">${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}</div></div><div class="catalog-results">${catalogResults(p, favorites)}</div>`;
 }
 export function functionCode(subject?: string) {
   return subject?.startsWith("extension:")
     ? extensionCards.find((x) => x.id === subject.slice(10))?.code
     : functions.find((f) => f.id === subject)?.example;
 }
-export function detailView(p: Panel) {
+export function detailView(p: Panel, favorites: string[] = []) {
   const x = p.subject?.startsWith("extension:")
     ? extensionCards.find((x) => x.id === p.subject!.slice(10))
     : undefined;
   if (x)
-    return `<h2>${esc(x.name)}</h2><p class="muted">Studio extension · supplied by this app</p><code class="signature">${esc(x.signature)}</code><p>${esc(x.description)}</p>${pre(x.code)}<div class="actions">${action("load-function", "Load code", `data-subject="extension:${x.id}"`)}${beside("detail", `extension:${x.id}`, "Compare in another pane")}</div><p class="help">The helper definitions are included when you export code or load the official Strudel pane.</p>${link(x.source, "Underlying Strudel API")}`;
+    return `<div class="row-heading"><h2>${esc(x.name)}</h2>${favoriteButton(`function:extension:${x.id}`, x.name, favorites)}</div><code class="signature">${esc(x.signature)}</code><p>${esc(x.description)}</p>${pre(x.code)}<div class="actions">${action("load-function", "Load code", `data-subject="extension:${x.id}"`)}${beside("detail", `extension:${x.id}`)}${link(x.source, "Docs")}</div>`;
   const f = functions.find((f) => f.id === p.subject) || functions[0];
-  return `<h2>${esc(f.name)}</h2><p class="muted">${esc(f.category)} · ${esc(f.level)}</p><code class="signature">${esc(f.signature)}</code><p>${esc(f.explanation)}</p>${pre(f.example)}<div class="actions">${action("load-function", "Load code", `data-subject="${f.id}"`)}${beside("detail", f.id, "Compare in another pane")}</div><h3>Experiment</h3><p>${esc(f.challenge)}</p><h3>Related functions</h3><div class="actions">${f.related
+  return `<div class="row-heading"><h2>${esc(f.name)}</h2>${favoriteButton(`function:${f.id}`, f.name, favorites)}</div><code class="signature">${esc(f.signature)}</code><p>${esc(f.explanation)}</p>${pre(f.example)}<div class="actions">${action("load-function", "Load code", `data-subject="${f.id}"`)}${beside("detail", f.id)}${link(f.docs, "Docs")}</div><p class="exercise"><strong>Try</strong> ${esc(f.challenge)}</p><div class="actions related-functions"><span>Related</span>${f.related
     .map((r) => {
       const target = functions.find(
         (f) => f.id === r || f.name === r || f.name === `.${r}`,
@@ -88,7 +92,7 @@ export function detailView(p: Panel) {
         ? action("read-here", esc(r), `data-subject="${target.id}"`)
         : "";
     })
-    .join("")}</div><p>${link(f.docs, "Official reference")}</p>`;
+    .join("")}</div>`;
 }
 export function editorView(bpm: number) {
   return `<div class="editor-heading"><span>Pattern code</span><label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
@@ -97,7 +101,7 @@ export function editorView(bpm: number) {
       ${action("go-to-error", "Go to error", "hidden")}<details hidden><summary>Compiler details</summary><code data-error-detail></code></details></aside>
     <div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Space · Suggestions &nbsp; Ctrl+Enter · Play / apply edits</span></div>
     <div class="editor-secondary">${action("suggest-code", "Suggest code", 'title="Show suggestions at the cursor (Ctrl+Space)"')}${action("find-code", "Find / replace", 'title="Find or replace text in this editor (Ctrl+F)"')}${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}<label class="inline-field" title="The pattern can set its own tempo">Default BPM <input aria-label="Default tempo in beats per minute" data-field="bpm" type="number" min="30" max="240" value="${bpm}"></label></div>
-    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><p>Type a name or a dot to see suggestions. Ctrl+Space opens the list. Use ↑ and ↓ to choose, then Enter to insert. Try <code>bassline</code> for a playable snippet and Tab through its fields.</p><p>Hover over a function for help. Gutter arrows fold long calls. Ctrl+D selects the next matching word for editing. Double-click inside quotes to select a phrase, or type an opening bracket around a selection. Ctrl+/ toggles a line comment.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("save-new-song", "Save draft as song")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
+    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("save-new-song", "Save draft as song")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
 }
 export function lessonState(p: Panel) {
   const [id, index] = (p.subject || "").split(":");
@@ -107,10 +111,6 @@ export function lessonState(p: Panel) {
     Math.min(lesson.steps.length - 1, Number(index) || 0),
   );
   return { lesson, stepIndex, step: lesson.steps[stepIndex] };
-}
-export function lessonView(p: Panel, completed: string[]) {
-  const { lesson: l, stepIndex: i, step } = lessonState(p);
-  return `<label>Lesson<select data-field="lesson">${lessons.map((l2) => `<option value="${l2.id}" ${l2.id === l.id ? "selected" : ""}>${esc(l2.title)}${completed.includes(l2.id) ? " · completed" : ""}</option>`).join("")}</select></label><p class="help">${esc(l.subtitle)}</p><nav class="step-nav" aria-label="Lesson steps">${l.steps.map((s, n) => action("lesson-step", `${n + 1}. ${esc(s.title)}`, `data-step="${n}" aria-current="${i === n ? "step" : "false"}"`)).join("")}</nav><h2>${esc(step.title)}</h2><p>${esc(step.body)}</p>${pre(step.code)}<h3>Try it</h3><p>${esc(step.task)}</p><div class="actions">${action("load-lesson", "Load code")}${beside("lessons", `${l.id}:${i}`, "Open step beside")}${action("lesson-next", i === l.steps.length - 1 ? "Mark lesson complete" : "Next step")}</div>`;
 }
 function voiceCard(t: Track, song: Song) {
   return `<article class="song-card"><div class="row-heading"><h3>${esc(t.name)}</h3>${beside("track", t.id)}</div><label>Voice name<input data-track="${t.id}" data-field="name" value="${esc(t.name)}" maxlength="120"></label><label>Note pattern<input class="mono" data-track="${t.id}" data-field="pattern" value="${esc(t.pattern)}" maxlength="2048"></label><div class="field-row"><label>Sound<select data-track="${t.id}" data-field="sound">${SOUND_OPTIONS.map((s) => `<option ${s === t.sound ? "selected" : ""}>${s}</option>`).join("")}</select></label><label>Gain<input data-track="${t.id}" data-field="gain" type="number" min="0" max="1" step=".05" value="${t.gain}"></label></div><div class="actions">${action("mute-track", t.muted ? "Unmute" : "Mute", `data-subject="${t.id}" aria-pressed="${t.muted}"`)}${action("remove-track", "Remove voice", `data-subject="${t.id}"`)}</div><p class="help">${

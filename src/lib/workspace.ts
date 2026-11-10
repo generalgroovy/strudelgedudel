@@ -6,7 +6,7 @@ export const PANEL_VIEWS = {
   player: "Live player",
   editor: "Code",
   events: "Events",
-  lessons: "Lessons",
+  lessons: "Learning",
   registry: "Song registry",
   recording: "Saved song",
   song: "Song builder",
@@ -24,6 +24,7 @@ export type Panel = {
   subject?: string;
   query?: string;
   category?: string;
+  favoritesOnly?: boolean;
 };
 export type Split = {
   type: "split";
@@ -112,7 +113,7 @@ export function presetLayout(name = "default"): Layout {
   if (name === "lessons")
     return split(
       panel("lessons"),
-      split(panel("editor"), panel("events"), "rows", 0.66),
+      panel("editor"),
       "columns",
       0.42,
     );
@@ -143,8 +144,8 @@ export function presetLayout(name = "default"): Layout {
       0.3,
     );
   return split(
-    split(panel("functions"), panel("detail"), "rows", 0.56),
-    split(panel("editor"), panel("events"), "rows", 0.65),
+    panel("functions"),
+    panel("editor"),
     "columns",
     0.4,
   );
@@ -176,6 +177,11 @@ export function normalizeLayout(input: unknown): Layout {
         if (typeof v[key] === "string")
           p[key] = (v[key] as string).slice(0, 200);
       if (p.view === "functions" && p.category === "Atlas extensions") p.category = "Studio extensions";
+      if (typeof v.favoritesOnly === "boolean") p.favoritesOnly = v.favoritesOnly;
+      if (p.view === "sheets") {
+        p.view = "lessons";
+        p.subject = p.subject === "effects" ? "sheet:effects" : "sheet:track";
+      }
       return p;
     }
     if (v.type !== "split" || !["columns", "rows"].includes(v.axis as string))

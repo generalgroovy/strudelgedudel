@@ -29,13 +29,8 @@
 .editor-mount .cm-foldPlaceholder { background: #293733; color: #d1e2d8; border-color: #5c766b; }
 .editor-mount .cm-foldGutter { cursor: pointer; }
 .cheat-sheets { max-width: 65ch; }
-.sheet-nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
-.sheet-nav button { border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 7px 10px; color: var(--muted); background: transparent; }
-.sheet-nav button[aria-current] { border-color: var(--mint); color: var(--mint); }
 .cheat-sheets h2 { margin: 0 0 5px; font-size: 22px; }
 .cheat-sheets p { line-height: 1.5; margin: 5px 0 10px; }
-.sheet-track { display: flex; gap: 8px 15px; align-items: baseline; flex-wrap: wrap; margin: 10px 0 14px; }
-.sheet-track details[open] { flex: 1 1 100%; }
 .cheat-sheets pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111819; padding: 7px 9px; color: #c4e5d2; border-radius: 4px; font: 13px/1.5 Consolas, "Liberation Mono", monospace; margin: 6px 0; }
 .sheet-group { margin-top: 19px; }
 .sheet-group h3 { font-size: 15px; margin: 0; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
@@ -46,3 +41,40 @@
 .sheet-entry button { margin-top: 3px; font-size: 12px; }
 .sheet-footer { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; }
 .sheet-footer p { margin: 13px 0 2px; }
+.reader-controls {
+  position: sticky;
+  top: -14px;
+  z-index: 2;
+  padding: 8px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.reader-controls label { margin: 0; }
+.reader-tabs { display: flex; gap: 5px; margin-top: 7px; }
+.reader-tabs button { padding: 4px 10px; font-size: 12px; }
+.reader-tabs button[aria-pressed="true"] { color: var(--mint); border-color: var(--mint); }
+.chapter-index { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; padding: 14px 0; }
+.chapter-index button { text-align: left; border: 0; padding: 7px 4px; color: var(--mint); background: transparent; font-size: 13px; }
+.chapter-index button:hover { text-decoration: underline; background: #23312d; }
+.reader-chapter { padding: 22px 0; border-top: 1px solid var(--line); }
+.reader-chapter h2 { font-size: 20px; }
+.reader-chapter h3 { font-size: 15px; }
+.lesson-step { padding: 15px 0; }
+.lesson-step + .lesson-step { border-top: 1px solid var(--line); }
+.favorite-button, .sheet-entry .favorite-button { flex: 0 0 auto; min-width: 32px; margin: 0; padding: 2px 6px; border-color: transparent; font-size: 23px; line-height: 1.2; color: var(--muted); }
+.favorite-button[aria-pressed="true"] { color: #f1d397; }
+.function-row { padding: 22px 0; }
+.function-row h2 { font: 600 18px/1.4 Consolas, "Liberation Mono", monospace; }
+.function-row .signature { margin-top: 8px; }
+.function-row .example { white-space: pre-wrap; overflow-wrap: anywhere; }
+.function-row p, .lesson-step p { max-width: 65ch; line-height: 1.55; }
+.exercise { color: #c0cdca; }
+.exercise strong { font-weight: 600; }
+.related-functions { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.related-functions button { padding: 2px 5px; font-size: 12px; }
+.sheet-footer { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+[data-reader-anchor]:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+@container (max-width: 360px) {
+  .chapter-index { grid-template-columns: 1fr; }
+  .reader-controls .catalog-filters { grid-template-columns: 1fr; gap: 6px; }
+}

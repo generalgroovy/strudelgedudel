@@ -1,5 +1,11 @@
 # Verification record
 
+## Learning and reference · v0.6.0
+
+The Windows packaged suite read all chapters without selecting individual steps, jumped through the chapter index, loaded a lesson example and restored the prior draft with Undo. It saved and removed favorites, kept searches independent in split panes, played an effects example and opened related function references within the list.
+
+Favorites survived process restart and project import. A saved sheet pane reopened in Learning at its effects chapter with its search intact. A 760-pixel window kept the split Learning pane free of horizontal overflow and placed the requested chapter below the fixed search controls. All 207 Node tests passed, including imported favorite validation and old layout recovery.
+
 ## Desktop and repository rename · v0.5.1
 
 The installed Windows shortcut opens `strudelgedudel.exe`. The new window displayed the existing handwritten draft from the previous desktop profile. The installer test replaced a shortcut created by an earlier installer, preserved an unrelated shortcut with the same old filename and verified the new shortcut after reinstall.

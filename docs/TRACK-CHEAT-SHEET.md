@@ -1,6 +1,6 @@
 # Build a basic track
 
-Start with one repeating bar. In the example the kick plays on beats 1 and 3, the snare answers on 2 and 4, and two bass notes share beat 3.
+A four-beat loop with kick, snare and bass. Load it to edit and play.
 
 ## Play the example track
 

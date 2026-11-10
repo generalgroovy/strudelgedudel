@@ -581,18 +581,6 @@ ol {
   max-height: 400px;
   overflow: auto;
 }
-.step-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
-  margin: 10px 0;
-}
-.step-nav button {
-  font-size: 12px;
-  text-align: left;
-}
 .field-row {
   align-items: flex-start;
 }

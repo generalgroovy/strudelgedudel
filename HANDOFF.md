@@ -1,6 +1,6 @@
 # strudelgedudel desktop handoff
 
-The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.5.1 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.6.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
 ## Continue on Linux
 
@@ -18,16 +18,19 @@ The earlier browser workspace has its own storage. Use the project and registry 
 
 ## Player and navigation update
 
+**Learning** combines both cheat sheets and all lessons in one scrollable page with a chapter index and search. **Functions** shows full references inline. Star buttons and Favorites filters work in both tools. Favorites save with project v1, and each split retains its own search, filter and scroll. Previous sheet panes migrate to the corresponding Learning chapter. Browsing keeps the shared draft, and examples use explicit load and Undo.
+
 **Suggest code** and **Ctrl+Space** offer Strudel functions, pattern methods, local names, named object properties and editable music snippets. String proposals offer pitches in `note` and bundled sounds in `s` or `sound`. Hover displays the reference, and the parameter strip follows the current call. **F12** jumps to a local declaration, **Alt+Left** returns, and **Ctrl+D** adds the next occurrence to a selection. Fold gutter arrows work on multiline calls as well as JavaScript blocks. Each editor owns its cursor, assistance and folds.
 
-**Code** wraps selected regions, selects quoted phrases on double-click, and offers Find/replace and Go to line. **Play** and **Inspect** deliver diagnostics for the submitted revision to every Code pane. JavaScript offsets, mini-notation groups and unambiguous unknown names can be underlined. Failures without a source position retain their inline message. **Cheat sheets** provides the track-building and effects references offline. Each effects comparison alternates a plain bass bar with its processed counterpart.
+**Code** wraps selected regions, selects quoted phrases on double-click, and offers Find/replace and Go to line. **Play** and **Inspect** deliver diagnostics for the submitted revision to every Code pane. JavaScript offsets, mini-notation groups and unambiguous unknown names can be underlined. Failures without a source position retain their inline message. Track basics and effects are available offline in **Learning**. Each effects example alternates a plain bass bar with its processed counterpart.
 
 **Build a loop** offers eight-step drum rows, four melody beats, tempo, timbre, reverb and a named registry save. Each pane can show a different building step. A matching draft updates in place during playback through the existing Strudel scheduler. Hand editing the code detaches the controls. Loading a loop is explicit and reversible. Project v1 and saved-song JSON can carry the underlying loop data. The packaged tests also reopen a saved loop and undo back to the user's prior working grid.
 
-Songs, Lessons and Functions share the companion pane in the two-pane studio. Browsing retains the code. Back restores the last search within that pane. Explicit splits still open an additional tool. Playback stays in the top toolbar, and Apply edits appears when the draft differs from the playing source. Workspace contains the layout and project controls. The versioned installer updates the existing shortcut.
+Songs, Learning and Functions share the companion pane beside Code. Browsing retains the draft. Each tool remembers its search within the pane. Explicit splits open another tool. Playback stays in the top toolbar, and Apply edits appears when the draft differs from the playing source. Workspace contains the layout and project controls. The versioned installer updates the existing shortcut.
 
 ## Desktop implementation
 
+- Windows v0.6.0 passed 207 Node tests and the packaged desktop suite. Reading checks cover all chapters, favorites across split panes and restart, project import, previous sheet layouts, draft recovery and navigation in a 760-pixel window.
 - Windows v0.5.1 passed all 204 Node tests and the packaged UI and shortcut suites. Opening the new installed executable restored the existing handwritten draft. The [verification record](docs/VERIFICATION.md) covers the shortcut and project upgrade checks.
 - Existing desktop profiles use their original directory and `atlas://studio` storage origin. New installations use a `strudelgedudel` profile. Keep the v1 storage keys, registry JSON format, and callable `atlas*` helpers compatible with exported projects.
 - `desktop/main.cjs` and `desktop/preload.cjs` provide the window, native menus, local asset protocol and user-selected external documentation links. The renderer has context isolation and no Node integration.
@@ -48,7 +51,8 @@ Songs, Lessons and Functions share the companion pane in the two-pane studio. Br
 | Song registry | `src/lib/registry.ts`, `src/ui/registry.ts`, `src/data/registry.ts`: records, import/export, UI, included entries |
 | Current song | `songs/breakbeat-199.strudel` and `.json`; `songs/GUIDE.md`; generated `songs/README.md` |
 | Learning content | `src/data/catalog.ts`, `src/data/lessons.ts` |
-| Cheat sheets | `src/data/cheatsheets.ts` is the source for the split-pane reference, both Markdown downloads and their copies under `docs/`. Tests check the copies and run the examples. |
+| Learning and favorites | `src/ui/learning.ts` combines lessons and sheets. `src/lib/library.ts` validates favorites and matches searches. Previous sheet panes migrate in `src/lib/workspace.ts`. |
+| Cheat sheets | `src/data/cheatsheets.ts` supplies Learning, Markdown downloads and their copies under `docs/`. Tests check the copies and run the examples. |
 | Editor diagnostics | `src/lib/diagnostics.ts` maps compiler reports to the submitted draft. `scripts/check-editor.mjs` exercises the editing gestures, diagnostics and references through the packaged application. |
 | Editor suggestions | `src/data/code-assist.ts` reuses the atlas and defines music snippets. `src/lib/code-assist.ts` and `draft-symbols.ts` read JavaScript syntax and local declarations. `src/ui/code-assist.ts` provides the completion menu, hover, parameter strip and folding. |
 | Portable extensions | `src/lib/extensions.ts`: `atlasScene`, `atlasArrange`, `atlasEuclid`, `atlasGhost`, `atlasDust` |

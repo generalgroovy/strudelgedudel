@@ -18,7 +18,7 @@ export function effectComparison(effect: SheetEntry) {
 export const sheets: Record<SheetId, Sheet> = {
   track: {
     title: "Build a basic track",
-    intro: "Start with one repeating bar. In the example the kick plays on beats 1 and 3, the snare answers on 2 and 4, and two bass notes share beat 3.",
+    intro: "A four-beat loop with kick, snare and bass. Load it to edit and play.",
     groups: [
       { title: "Choose a speed and a sound", entries: [
         entry("tempo", "Set the tempo", "setcpm(120 / 4)", "A cycle is one trip through a pattern. Count four beats per cycle here. At 120 beats per minute, the bar repeats 30 times a minute."),
@@ -44,7 +44,7 @@ export const sheets: Record<SheetId, Sheet> = {
   },
   effects: {
     title: "Shape a sound",
-    intro: "Append a dot and the effect to the part you want to change. Load a comparison and press Play. Bar 1 plays the plain bass. Bar 2 plays the same notes with your chosen effect.",
+    intro: "Add an effect after a part. Load an example and press Play. Bars alternate between the plain and changed sound.",
     groups: [
       { title: "Level and stereo position", entries: [
         entry("gain", "Turn a part down", ".gain(0.08)", "Gain controls level. The plain bass uses 0.16. Setting it to 0.08 halves the signal level and leaves more room for the drums."),

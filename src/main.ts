@@ -4,7 +4,8 @@ import "./reference.css";
 import "./loop.css";
 import type { ChangeSet } from "@codemirror/state";
 import { studioToolbar } from "./ui/toolbar";
-import { cheatSheetsView, sheetEntries, sheetFor } from "./ui/cheatsheets";
+import { learningView, learningResults } from "./ui/learning";
+import { normalizeFavorites } from "./lib/library";
 import { effectComparison, exampleTrack, sheetMarkdown, sheets } from "./data/cheatsheets";
 import { compileLoop, normalizeLoop, DRUMS, pitches, timbres, type Drum, type Loop } from "./lib/loop";
 import { focusDrumPad, loopView, paintLoop } from "./ui/loop";
@@ -52,7 +53,6 @@ import {
   functionCode,
   detailView,
   editorView,
-  lessonView,
   lessonState,
   songView,
   referenceView,
@@ -111,6 +111,7 @@ let bpm = tempo(firstBuild ? loop.bpm : freshStudio ? starter.bpm : saved.bpm);
 let completed: string[] = Array.isArray(saved.completed)
   ? saved.completed.filter((v: unknown) => typeof v === "string").slice(0, 100)
   : [];
+let favorites = normalizeFavorites(saved.favorites);
 type Snapshot = { name: string; code: string };
 const cleanSnapshots = (values: unknown): Snapshot[] =>
   Array.isArray(values)
@@ -149,7 +150,7 @@ let referenceUrl = "",
 const paneElements = new Map<string, HTMLElement>();
 const toolHistory = new Map<string, Partial<Record<PanelView, Panel>>>();
 const navigationGroup: Partial<Record<PanelView, PanelView>> = {
-  sheets: "sheets",
+  sheets: "lessons",
   builder: "builder", player: "player", registry: "registry", recording: "registry", lessons: "lessons", functions: "functions", detail: "functions",
 };
 const dividerElements = new Map<string, HTMLElement>();
@@ -166,7 +167,7 @@ function save() {
   try {
     localStorage.setItem(
       STORAGE,
-      JSON.stringify({ song, loop, code, bpm, completed, snapshots }),
+      JSON.stringify({ song, loop, code, bpm, completed, snapshots, favorites }),
     );
   } catch {
     toast("Local storage is full. Export your project to keep it.");
@@ -216,6 +217,7 @@ function portableSource(source: string) {
 }
 const viewOptions = (selected: PanelView = "functions") =>
   Object.entries(PANEL_VIEWS)
+    .filter(([id]) => id !== "sheets")
     .map(
       ([id, name]) =>
         `<option value="${id}" ${id === selected ? "selected" : ""}>${name}</option>`,
@@ -479,13 +481,13 @@ function refreshEvents() {
 function bodyFor(p: Panel): string {
   switch (p.view) {
     case "sheets":
-      return cheatSheetsView(p);
+      return learningView(p, completed, favorites);
     case "builder":
       return loopView(loop, p.subject, lastDrum, isLoopDraft());
     case "functions":
-      return catalogView(p);
+      return catalogView(p, favorites);
     case "detail":
-      return action("back-functions", "Back to functions", 'class="back-link"') + detailView(p);
+      return action("back-functions", "Back to functions", 'class="back-link"') + detailView(p, favorites);
     case "editor":
       return editorView(bpm);
     case "player":
@@ -493,7 +495,7 @@ function bodyFor(p: Panel): string {
     case "events":
       return eventsHTML();
     case "lessons":
-      return lessonView(p, completed);
+      return learningView(p, completed, favorites);
     case "registry":
       return registryView(p, bundledSongs, savedSongs, !!removedSong);
     case "recording":
@@ -522,12 +524,17 @@ function renderBody(p: Panel) {
   if (!el) return;
   const body = el.querySelector<HTMLElement>(".pane-body")!;
   const scroll = body.scrollTop;
+  const previousSubject = el.dataset.readerSubject;
+  const previousView = el.dataset.view;
   editors.get(p.id)?.destroy();
   editors.delete(p.id);
   body.querySelector<HTMLAudioElement>("audio")?.pause();
   body.innerHTML = bodyFor(p);
   body.scrollTop = scroll;
   el.dataset.view = p.view;
+  el.dataset.readerSubject = p.subject || "";
+  if (["lessons", "functions"].includes(p.view) && p.subject &&
+      (previousSubject !== p.subject || previousView !== p.view)) scrollReader(p, p.subject);
   if (nativeStudio && p.view === "recording") {
     const link = body.querySelector('[data-action="copy-song-link"]');
     if (link) link.textContent = "Copy playable link";
@@ -654,10 +661,24 @@ function changePanel(p: Panel, updates: Partial<Panel>, redraw = true) {
   layout = replaceNode(layout, p.id, next);
   if (redraw) {
     renderBody(next);
-    if (next.subject !== p.subject)
+    if (next.subject !== p.subject && !["lessons", "functions"].includes(next.view))
       paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
   }
   saveLayout();
+}
+function scrollReader(p: Panel, subject: string, focus = false) {
+  const pane = paneElements.get(p.id);
+  const body = pane?.querySelector<HTMLElement>(".pane-body");
+  const target = pane?.querySelector<HTMLElement>(`[data-reader-anchor="${CSS.escape(subject)}"]`);
+  if (!body || !target) return;
+  pane!.dataset.readerSubject = subject;
+  const controls = pane!.querySelector<HTMLElement>(".reader-controls");
+  body.scrollTop = subject === "index" ? 0 :
+    body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top - (controls?.offsetHeight || 0) - 12;
+  if (focus) target.focus({ preventScroll: true });
+}
+function refreshReaders() {
+  panels(layout).filter(p => ["lessons", "sheets", "functions", "detail"].includes(p.view)).forEach(renderBody);
 }
 function updateToolNavigation() {
   const visible = panels(layout).filter(p => (!focusedId || p.id === focusedId) && navigationGroup[p.view]);
@@ -960,11 +981,13 @@ document.addEventListener("input", (event) => {
   if (field === "search" && p) {
     changePanel(p, { query: el.value }, false);
     paneElements.get(p.id)!.querySelector(".catalog-results")!.innerHTML =
-      catalogResults({ ...p, query: el.value });
+      catalogResults({ ...p, query: el.value }, favorites);
+    paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
   }
-  if (field === "sheet-search" && p?.view === "sheets") {
+  if (field === "learning-search" && p) {
     changePanel(p, { query: el.value }, false);
-    paneElements.get(p.id)!.querySelector(".sheet-results")!.innerHTML = sheetEntries(sheetFor(p), el.value);
+    paneElements.get(p.id)!.querySelector(".learning-results")!.innerHTML = learningResults({ ...p, query: el.value }, completed, favorites);
+    paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
   }
   if (field === "registry-search" && p) {
     changePanel(p, { query: el.value }, false);
@@ -1085,9 +1108,12 @@ document.addEventListener("change", (event) => {
     layout = replaceNode(layout, p.id, { ...p, view, subject: undefined });
     renderWorkspace();
   }
-  if (field === "category" && p) changePanel(p, { category: el.value });
+  if (field === "category" && p) {
+    changePanel(p, { category: el.value });
+    paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
+    paneElements.get(p.id)?.querySelector<HTMLElement>('[data-field="category"]')?.focus({ preventScroll: true });
+  }
   if ((field === "registry-origin" || field === "study-part") && p) changePanel(p, { category: el.value });
-  if (field === "lesson" && p) changePanel(p, { subject: `${el.value}:0` });
   if ((field === "voice-choice" || field === "section-choice") && p)
     changePanel(p, { subject: el.value });
   if (field === "song-preset") {
@@ -1157,16 +1183,30 @@ document.addEventListener("click", (event) => {
   if (name === "definition-code" && p) editors.get(p.id)?.definition();
   if (name === "back-code" && p) editors.get(p.id)?.back();
   if (name === "line-code" && p) editors.get(p.id)?.goToLine();
-  if (name === "sheet-page" && p?.view === "sheets") {
-    changePanel(p, { subject: el.dataset.sheet, query: "" });
-    paneElements.get(p.id)?.querySelector<HTMLElement>('.sheet-nav [aria-current="page"]')?.focus({ preventScroll: true });
+  if (name === "reader-jump" && p && subject) {
+    changePanel(p, { subject }, false);
+    scrollReader(p, subject, true);
+  }
+  if (name === "reader-filter" && p) {
+    changePanel(p, { favoritesOnly: el.dataset.favorites === "true" });
+    paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
+    paneElements.get(p.id)?.querySelector<HTMLElement>('.reader-tabs [aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
+  if (name === "favorite" && p && subject && normalizeFavorites([subject]).length) {
+    favorites = favorites.includes(subject) ? favorites.filter(id => id !== subject) : [...favorites, subject];
+    save();
+    refreshReaders();
+    const pane = paneElements.get(p.id)!;
+    (pane.querySelector<HTMLElement>(`[data-action="favorite"][data-subject="${CSS.escape(subject)}"]`) ||
+      pane.querySelector<HTMLElement>('.reader-tabs [aria-pressed="true"]'))?.focus({ preventScroll: true });
   }
   if (name === "sheet-track") loadCode(exampleTrack, 120);
   if (name === "sheet-compare") {
     const effect = sheets.effects.groups.flatMap(group => group.entries).find(row => row.id === el.dataset.effect);
     if (effect) loadCode(effectComparison(effect), 120);
   }
-  if (name === "save-sheet" && p?.view === "sheets") download("strudel-" + sheetFor(p) + ".md", sheetMarkdown(sheetFor(p)), "text/markdown");
+  if (name === "save-sheet" && (el.dataset.sheet === "track" || el.dataset.sheet === "effects"))
+    download("strudel-" + el.dataset.sheet + ".md", sheetMarkdown(el.dataset.sheet), "text/markdown");
   if (name === "go-to-error" && p && failedDraft?.source === code && failedDraft.problem.range)
     editors.get(p.id)?.reveal(failedDraft.problem.range);
   if (name === "loop-stage" && p) {
@@ -1200,7 +1240,7 @@ document.addEventListener("click", (event) => {
       );
       const created = findNode(layout, activeId);
       if (created?.type === "panel" && created.id !== p.id)
-        changePanel(created, { query: p.query, category: p.category });
+        changePanel(created, { query: p.query, category: p.category, favoritesOnly: p.favoritesOnly });
     }
   }
   if (name === "close-pane" && p) {
@@ -1213,16 +1253,10 @@ document.addEventListener("click", (event) => {
   }
   if (name === "open-beside" && p)
     addPane(el.dataset.view as PanelView, subject, p.id);
-  if (name === "read-function" && p) {
-    const target = panels(layout).find((x) => x.view === "detail");
-    if (target) {
-      changePanel(target, { subject });
-      focusedId = undefined;
-      activate(target.id);
-      renderWorkspace();
-    } else switchTool(p, "detail", subject);
+  if (name === "read-here" && p) {
+    changePanel(p, p.view === "functions" ? { subject, query: "", category: undefined, favoritesOnly: false } : { subject });
+    if (subject) scrollReader(p, subject, true);
   }
-  if (name === "read-here" && p) changePanel(p, { subject });
   if (name === "load-function") {
     const value = functionCode(subject);
     if (value) loadCode(value);
@@ -1273,7 +1307,7 @@ document.addEventListener("click", (event) => {
     download(
       "strudelgedudel-project.json",
       JSON.stringify(
-        { version: 1, song, loop, code, bpm, completed, snapshots },
+        { version: 1, song, loop, code, bpm, completed, snapshots, favorites },
         null,
         2,
       ),
@@ -1282,21 +1316,12 @@ document.addEventListener("click", (event) => {
     toast("Project exported. Audio files are not included.");
   }
   if (name === "import-project") $<HTMLInputElement>("#project-file").click();
-  if (name === "load-lesson" && p) loadCode(lessonState(p).step.code);
-  if (name === "lesson-step" && p)
-    changePanel(p, {
-      subject: `${lessonState(p).lesson.id}:${el.dataset.step}`,
-    });
-  if (name === "lesson-next" && p) {
-    const { lesson, stepIndex } = lessonState(p);
-    if (stepIndex < lesson.steps.length - 1)
-      changePanel(p, { subject: `${lesson.id}:${stepIndex + 1}` });
-    else {
-      completed = [...new Set([...completed, lesson.id])];
-      save();
-      renderBody(p);
-      toast("Lesson marked complete.");
-    }
+  if (name === "load-lesson" && p) loadCode(lessonState({ ...p, subject }).step.code);
+  if (name === "lesson-complete" && p && subject) {
+    completed = completed.includes(subject) ? completed.filter(id => id !== subject) : [...completed, subject];
+    save();
+    refreshReaders();
+    paneElements.get(p.id)?.querySelector<HTMLElement>(`[data-action="lesson-complete"][data-subject="${CSS.escape(subject)}"]`)?.focus({ preventScroll: true });
   }
   if (name === "all-docs" && p) changePanel(p, { subject: undefined });
   if (name === "add-track") {
@@ -1535,12 +1560,14 @@ $("#project-file").addEventListener("change", async (event) => {
           .slice(0, 100)
       : [];
     snapshots = cleanSnapshots(data.snapshots);
+    if (data.favorites !== undefined) favorites = normalizeFavorites(data.favorites);
     loadCode(data.code, tempo(data.bpm), normalizeLoop(data.loop));
     save();
     refreshSnapshots();
     refreshSong();
+    refreshReaders();
     panels(layout)
-      .filter((p) => p.view === "lessons" || p.view === "reference" || p.view === "builder")
+      .filter((p) => p.view === "reference" || p.view === "builder")
       .forEach(renderBody);
     toast("Project imported. Playback stays stopped until you press Play.");
   } catch (error) {

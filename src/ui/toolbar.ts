@@ -11,9 +11,8 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       ${action("open-tool", "Build a loop", 'data-tool="builder"')}
       ${action("open-tool", "Player", 'data-tool="player"')}
       ${action("show-registry", "Songs", 'data-tool="registry"')}
-      ${action("open-tool", "Lessons", 'data-tool="lessons"')}
+      ${action("open-tool", "Learning", 'data-tool="lessons"')}
       ${action("open-tool", "Functions", 'data-tool="functions"')}
-      ${action("open-tool", "Cheat sheets", 'data-tool="sheets"')}
     </nav>
     <button id="workspace-button" popovertarget="workspace-options" aria-controls="workspace-options">Workspace <span aria-hidden="true">▾</span></button>
     <div id="engine-mount"></div>
@@ -24,7 +23,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
     <div class="add-tool-row"><select id="add-view">${paneOptions}</select>${action("add-pane", "Add pane")}</div>
     <label>Arrange panes<select id="layout-preset">
       <option value="">Choose a layout…</option><option value="build">Build a loop + code</option><option value="studio">Player + code</option>
-      <option value="default">Functions + code</option><option value="lessons">Lessons + code</option>
+      <option value="default">Functions + code</option><option value="lessons">Learning + code</option>
       <option value="registry">Songs + song details + code</option><option value="song">Song builder + code</option>
       <option value="reference">Reference audio + code</option><option value="all">Six tools</option>
     </select></label>

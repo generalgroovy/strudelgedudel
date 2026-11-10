@@ -73,11 +73,11 @@ test("layout imports reject pathological trees, fix duplicate IDs and bound rati
   ])
     assert.deepEqual(
       panels(normalizeLayout(value)).map((p) => p.view),
-      ["functions", "detail", "editor", "events"],
+      ["functions", "editor"],
     );
   let deep: any = panel("editor");
   for (let i = 0; i < 100; i++) deep = split(deep, panel("events"));
-  assert.equal(panels(normalizeLayout(deep)).length, 4);
+  assert.equal(panels(normalizeLayout(deep)).length, 2);
 });
 test("pane limits and resize bounds prevent an unusable or unbounded saved layout", () => {
   let root = presetLayout();
