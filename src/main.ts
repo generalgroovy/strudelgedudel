@@ -2,6 +2,7 @@ import "./style.css";
 import "./studio.css";
 import "./reference.css";
 import "./loop.css";
+import type { ChangeSet } from "@codemirror/state";
 import { studioToolbar } from "./ui/toolbar";
 import { cheatSheetsView, sheetEntries, sheetFor } from "./ui/cheatsheets";
 import { effectComparison, exampleTrack, sheetMarkdown, sheets } from "./data/cheatsheets";
@@ -390,12 +391,12 @@ function loadCode(value: string, nextBpm?: number, nextLoop?: Loop) {
     "Code loaded. Press Play to hear it.",
   );
 }
-function syncCode(exceptId?: string) {
+function syncCode(exceptId?: string, changes?: ChangeSet) {
   if (failedDraft && failedDraft.source !== code) {
     failedDraft = null;
     queueMicrotask(() => paintProblems());
   }
-  for (const [id, editor] of editors) if (id !== exceptId) editor.replace(code);
+  for (const [id, editor] of editors) if (id !== exceptId) editor.replace(code, changes);
   for (const p of panels(layout).filter(p => p.view === "builder")) {
     const body = paneElements.get(p.id)?.querySelector<HTMLElement>(".loop-builder");
     if (body && (body.dataset.linked === "true") !== isLoopDraft()) renderBody(p);
@@ -434,10 +435,10 @@ function changeLoop(edit: () => void, tempoOnly = false) {
   panels(layout).filter(p => p.view === "builder").forEach(renderBody);
   if (key) pane?.querySelector<HTMLElement>(`[data-loop-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
-function editSource(value: string, id: string) {
+function editSource(value: string, id: string, changes: ChangeSet) {
   if (value === code) return;
   code = value;
-  syncCode(id);
+  syncCode(id, changes);
   if (inspected && !eventsStale) {
     eventsStale = true;
     refreshEvents();
@@ -536,7 +537,7 @@ function renderBody(p: Panel) {
     });
   }
   if (p.view === "editor") {
-    editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, code, value => editSource(value, p.id)));
+    editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, code, (value, changes) => editSource(value, p.id, changes), toast));
     if (failedDraft) paintProblems();
     body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = follow;
     refreshSnapshots();
@@ -911,6 +912,14 @@ document.addEventListener("keydown", (event) => {
 });
 window.addEventListener("keydown", event => {
   const target = event.target as Element;
+  if (event.key === "Escape" && target.closest(".cm-content")) {
+    const pane = getPanel(target as HTMLElement);
+    if (pane && editors.get(pane.id)?.dismissAssist()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+  }
   if (target.closest(".cm-panel, .cm-dialog") ||
       (event.key === "Escape" && target.closest(".cm-editor")?.querySelector(".cm-search, .cm-goto-line"))) return;
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -1140,6 +1149,9 @@ document.addEventListener("click", (event) => {
   if (name === "back-functions") openTool("functions");
   if (name === "open-tool") openTool(el.dataset.tool as PanelView);
   if (name === "find-code" && p) editors.get(p.id)?.find();
+  if (name === "suggest-code" && p) editors.get(p.id)?.suggest();
+  if (name === "definition-code" && p) editors.get(p.id)?.definition();
+  if (name === "back-code" && p) editors.get(p.id)?.back();
   if (name === "line-code" && p) editors.get(p.id)?.goToLine();
   if (name === "sheet-page" && p?.view === "sheets") {
     changePanel(p, { subject: el.dataset.sheet, query: "" });

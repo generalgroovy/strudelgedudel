@@ -1,14 +1,15 @@
-import { EditorSelection, EditorState, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { EditorSelection, EditorState, StateEffect, StateField, Transaction, type ChangeSet, type SelectionRange } from "@codemirror/state";
 import { Decoration, EditorView, keymap, lineNumbers, highlightActiveLineGutter, type DecorationSet } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
 import { setDiagnostics, lintGutter } from "@codemirror/lint";
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { clearSnippet, closeBrackets, closeBracketsKeymap, closeCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { bracketMatching, ensureSyntaxTree, HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
-import { javascript } from "@codemirror/lang-javascript";
+import { codeAssistance } from "./code-assist";
 import { gotoLine, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { SourceRange } from "../lib/live";
 import type { CompileProblem } from "../lib/diagnostics";
+import { definitionAt } from "../lib/draft-symbols";
 
 const delimiters = new Map([["(", ")"], ["[", "]"], ["{", "}"], ["<", ">"], ['"', '"'], ["'", "'"], ["`", "`"]]);
 export function quotedContents(state: EditorState, pos: number, side: -1 | 1): SourceRange | null {
@@ -66,18 +67,39 @@ const syntax = HighlightStyle.define([
   { tag: tags.function(tags.variableName), color: "#a9cbde" },
   { tag: tags.propertyName, color: "#d1c7df" },
 ]);
-export function createEditor(parent: HTMLElement, source: string, changed: (code: string) => void) {
+export function createEditor(parent: HTMLElement, source: string, changed: (code: string, changes: ChangeSet) => void, notify: (message: string) => void) {
   let lastKey = "";
   let lastProblem: CompileProblem | null = null;
+  let previousLocation: SelectionRange | null = null;
+  function goToDefinition(editor: EditorView) {
+    const origin = editor.state.selection.main;
+    const target = definitionAt(editor.state, origin.head);
+    if (!target) { notify("Place the cursor on a variable or object property declared in this draft."); return true; }
+    previousLocation = origin;
+    reveal({ from: target.from, to: target.to }, true);
+    return true;
+  }
+  function goBack(editor: EditorView) {
+    if (!previousLocation) return false;
+    const selection = previousLocation;
+    previousLocation = null;
+    editor.dispatch({ selection, scrollIntoView: true });
+    editor.focus();
+    return true;
+  }
   const view = new EditorView({
     parent,
     state: EditorState.create({ doc: source, extensions: [
-      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, closeBrackets(), bracketMatching(), javascript(), syntaxHighlighting(syntax),
+      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, closeBrackets(), bracketMatching(), codeAssistance(), syntaxHighlighting(syntax),
       EditorView.darkTheme.of(true), targets, EditorView.lineWrapping, lintGutter(), selectQuotedText, search({ top: true }),
       EditorView.contentAttributes.of({ role: "textbox", "aria-label": "Strudel code", "aria-multiline": "true", spellcheck: "false" }),
-      keymap.of([{ key: "Mod-h", run: openSearchPanel }, ...closeBracketsKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
+      keymap.of([{ key: "Mod-h", run: openSearchPanel }, { key: "F12", run: goToDefinition }, { key: "Alt-ArrowLeft", run: goBack },
+        ...closeBracketsKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
       EditorView.updateListener.of(update => {
-        if (update.docChanged) { lastKey = ""; changed(update.state.doc.toString()); }
+        if (update.docChanged) {
+          previousLocation = previousLocation?.map(update.changes) ?? null;
+          lastKey = ""; changed(update.state.doc.toString(), update.changes);
+        }
       }),
     ] }),
   });
@@ -88,6 +110,13 @@ export function createEditor(parent: HTMLElement, source: string, changed: (code
     if (select) view.focus();
   }
   return {
+    suggest() { view.focus(); startCompletion(view); },
+    definition() { view.focus(); goToDefinition(view); },
+    back() { if (!goBack(view)) notify("Use Go to definition first to set a return point."); },
+    dismissAssist() {
+      if (completionStatus(view.state) === "active") return closeCompletion(view);
+      return clearSnippet(view);
+    },
     find: () => openSearchPanel(view),
     goToLine: () => gotoLine(view),
     diagnose(problem: CompileProblem | null, scroll = false) {
@@ -105,9 +134,13 @@ export function createEditor(parent: HTMLElement, source: string, changed: (code
       view.dispatch(setDiagnostics(view.state, [{ ...range, severity: "error", message: problem.message }]));
       if (scroll) reveal(range, false);
     },
-    replace(next: string) {
-      if (view.state.doc.toString() !== next) view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: next }, annotations: Transaction.addToHistory.of(false),
+    replace(next: string, changes?: ChangeSet) {
+      const doc = view.state.doc;
+      if (doc.toString() === next) return;
+      const shared = changes?.length === doc.length && changes.apply(doc).toString() === next;
+      if (!shared) previousLocation = null;
+      view.dispatch({
+        changes: shared ? changes : { from: 0, to: doc.length, insert: next }, annotations: Transaction.addToHistory.of(false),
       });
     },
     mark(ranges: SourceRange[], follow: boolean) {

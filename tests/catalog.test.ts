@@ -3,6 +3,10 @@ import test from "node:test";
 import { registerHooks } from "node:module";
 import { functions, categories } from "../src/data/catalog.ts";
 import { lessons } from "../src/data/lessons.ts";
+import { globals, methods, trackSnippets } from "../src/data/code-assist.ts";
+import { EXTENSION_PRELUDE } from "../src/lib/extensions.ts";
+import { snippet } from "@codemirror/autocomplete";
+import { EditorState } from "@codemirror/state";
 
 // Match Vite's browser ESM selection without changing installed dependencies.
 // These upstream packages have UMD or missing `main` files, but usable `module` entries.
@@ -128,6 +132,24 @@ test("catalog navigation and lesson metadata have unique stable IDs and complete
 for (const entry of functions) {
   test(`catalog ${entry.id}: source evaluates to finite sample-free audio events`, async () => {
     await queryExample(entry.example);
+  });
+}
+
+test("proposed globals and pattern methods exist in the bundled interpreter", async () => {
+  // setcpm/setcps belong to the live scheduler. The package test exercises its tempo.
+  const checks = Array.from(globals.values()).filter(h => !["setcps", "setcpm"].includes(h.name)).map(help =>
+    `typeof ${help.name}${help.signature.includes("(") ? "" : ".queryArc"} === 'function'`);
+  for (const name of methods.keys()) checks.push(`typeof silence.${name} === 'function'`);
+  const guards = checks.map(check => `if (!(${check})) throw new Error('Unavailable proposal: ${check.split(" ")[1]}')`);
+  await evaluate(EXTENSION_PRELUDE + "\n" + guards.join("\n") + '\nnote("c4")');
+});
+
+for (const item of trackSnippets) {
+  test("code proposal plays with its default fields · " + item.label, async () => {
+    let state = EditorState.create({ doc: item.member ? `note("c3 g3").s('sine').gain(0.2).` : "" });
+    snippet(item.template)({ state, dispatch: tr => { state = tr.state; } }, null, state.doc.length, state.doc.length);
+    assert.ok(!state.selection.main.empty);
+    await queryExample(state.doc.toString());
   });
 }
 

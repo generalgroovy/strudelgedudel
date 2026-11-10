@@ -1,5 +1,11 @@
 # Verification record
 
+## Code suggestions and navigation · v0.5.0
+
+The Windows desktop test completed `.lp`, dismissed the menu during playback, reopened it using **Suggest code**, and inserted `lpf()` with the caret at the cutoff. It repaired an existing call in the middle of an identifier while preserving its 900 Hz argument. Mouse selection completed a built-in sound. The test edited each field in the bass snippet and observed real scheduler events from the resulting pattern.
+
+The test also followed a local declaration and returned to its use, folded and unfolded a multiline call, replaced two selected occurrences, and completed a method in a second Code pane while the first retained its fold. The suite includes 203 Node tests, with interpreter checks for all six music snippets and the proposed Strudel names. These checks cover program behavior and playback events. Physical speaker output was not measured.
+
 ## Editor and cheat sheets · v0.4.0
 
 The Windows packaged test typed seven opening delimiters around a multiline selection, checked that the contents stayed selected, and undid each wrap. It double-clicked inside two kinds of quoted strings and on a function name outside them. It exercised automatic closing, Find/replace during playback, Go to line and independent cheat-sheet panes.

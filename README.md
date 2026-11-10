@@ -6,7 +6,7 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 Open **Strudel Atlas** from the desktop or Applications menu. A new profile opens **Build a loop** beside **Code** with a two-hit kick pattern at 120 BPM. Returning users can open **Build a loop** in the top toolbar.
 
-[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.4.0-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
+[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.5.0-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
 
 ## Build your first loop
 
@@ -21,6 +21,19 @@ If Code contains a different draft, the builder keeps its loop separate. **Load 
 ## Use the player
 
 ### Work in Code
+
+Type `bassl` on an empty line and accept **bassline** with **Enter**. The editor inserts a playable bass pattern with the notes selected. Type your own notes or keep the defaults. **Tab** moves through the sound and gain, **Shift+Tab** moves back, and **Ctrl+Enter** plays the draft.
+
+| While writing a track | What to do |
+| --- | --- |
+| Find a function or a snippet | Start typing, press **Ctrl+Space**, or click **Suggest code**. Use the arrow keys and **Enter** to insert. Try `drumloop`, `layers`, or `songform` on an empty line. |
+| Add an effect | Type `.lp` after a pattern and choose `lpf`. Type `650` inside the parentheses to set the filter cutoff in hertz. `filterSweep` and `echoSend` insert editable effect chains. |
+| Pick a sound or pitch | Inside `s("…")` or `.sound('…')`, complete a built-in synth such as `triangle`. Inside `note("…")`, complete a pitch such as `eb4`. The surrounding notes and rhythm marks stay in place. |
+| Understand an unfamiliar call | Hover over a documented name to read its signature and description. Inside a call, the strip below the code underlines the current parameter as you move across commas. |
+| Find a part in a long track | Place the cursor on a local variable or a property of a named object literal. **F12** selects its declaration, and **Alt+Left** returns. Both actions also appear in **Draft tools & snapshots**. |
+| Edit repeated words | Select a word, then press **Ctrl+D** to add each next match. Type to replace the selections together. Click a gutter arrow to fold or unfold a multiline `stack(...)`, arrangement, or block. |
+
+Suggestions work offline. They use the function atlas, Atlas helpers, built-in synths and names in your draft. **Esc** dismisses the suggestion list first during playback.
 
 - Double-click a note inside `"c4 e4 g4"` to select the phrase. Type `[` to turn it into `"[c4 e4 g4]"`. The inner text stays selected. Parentheses, square brackets, braces, angle brackets, both quotes and backticks work on selections, including multiple lines. **Ctrl+Z** unwraps the selection. With an empty selection, typing `note(` supplies the closing parenthesis. Typing the closer moves the cursor past it.
 - Choose **Find / replace** or press **Ctrl+F** in Code. **F3** finds the next match. **Esc** closes the search panel. **Draft tools & snapshots → Go to line** jumps within longer tracks.

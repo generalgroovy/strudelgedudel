@@ -1,5 +1,89 @@
 import assert from "node:assert/strict";
 
+async function exerciseSuggestions(page, editor, box, current, selection) {
+  const menu = page.locator(".atlas-completions [role=listbox]");
+  const selected = menu.locator('[aria-selected="true"] .cm-completionLabel');
+  async function write(source) {
+    await box.fill(source);
+    await box.press("Control+End");
+  }
+
+  await write(`note("c3").s('triangle')`);
+  await box.press("Control+Enter");
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  await stop.waitFor();
+  await page.keyboard.type(".lp");
+  await menu.waitFor();
+  assert.equal(await selected.innerText(), "lpf");
+  await box.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  assert.equal(await stop.isVisible(), true);
+  await editor.getByRole("button", { name: "Suggest code" }).click();
+  await menu.waitFor();
+  await box.press("Enter");
+  assert.equal(await current(), `note("c3").s('triangle').lpf()`);
+  await editor.locator(".cm-call-help strong").getByText("cutoffHz").waitFor();
+  await page.keyboard.type("650");
+  assert.match(await current(), /\.lpf\(650\)$/);
+  await box.press("Escape");
+  await stop.waitFor({ state: "hidden" });
+
+  // Repair a name with the cursor in the middle; keep its original argument.
+  await write('note("c3").lpzzz(900)');
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 'note("c3").lp'.length; i++) await page.keyboard.press("ArrowRight");
+  await box.press("Control+Space");
+  await menu.waitFor();
+  await box.press("Tab");
+  assert.equal(await current(), 'note("c3").lpf(900)');
+  await box.getByText("lpf", { exact: true }).hover();
+  await page.locator(".atlas-symbol-help").getByText("lpf(cutoffHz)", { exact: true }).waitFor();
+
+  // A snippet is one edit. Its fields can be replaced before compiling.
+  await write("bassl");
+  await box.press("Control+Space");
+  await menu.waitFor();
+  await box.press("Enter");
+  assert.equal(await selection(), "c2 ~ g2 ~");
+  await page.keyboard.type("d2 ~ a2 ~");
+  await box.press("Tab");
+  assert.equal(await selection(), "triangle");
+  await box.press("Tab");
+  assert.equal(await selection(), "0.25");
+  await page.keyboard.type("0.19");
+  await box.press("Tab");
+  assert.equal(await current(), `note("d2 ~ a2 ~").s('triangle').gain(0.19)`);
+  await box.press("Control+Enter");
+  await page.locator(".sounding-token").first().waitFor();
+  await box.press("Escape");
+  await stop.waitFor({ state: "hidden" });
+
+  await write("s('tr')");
+  await box.press("ArrowLeft"); await box.press("ArrowLeft");
+  await box.press("Control+Space");
+  await menu.waitFor();
+  assert.equal(await selected.innerText(), "triangle");
+  await selected.click();
+  assert.equal(await current(), "s('triangle')");
+
+  await write('const lead = note("c4")\nstack(\n  lead,\n  lead\n)');
+  const fold = editor.locator('.cm-foldGutter [title="Fold line"]').first();
+  await fold.click();
+  await editor.locator(".cm-foldPlaceholder").waitFor();
+  await editor.locator('.cm-foldGutter [title="Unfold line"]:visible').first().click();
+  await box.press("Control+End"); await box.press("ArrowUp"); await box.press("End");
+  await box.press("F12");
+  assert.equal(await selection(), "lead");
+  assert.match(await page.evaluate(() => getSelection().anchorNode.parentElement.closest(".cm-line").textContent), /^const lead/);
+  await box.press("Alt+ArrowLeft");
+  assert.match(await page.evaluate(() => getSelection().anchorNode.parentElement.closest(".cm-line").textContent), /^\s*lead$/);
+  await write("bass bass bass");
+  await box.press("Home"); await box.press("Control+d"); await box.press("Control+d");
+  await page.keyboard.type("lead");
+  assert.equal(await current(), "lead lead bass");
+  console.log("Packaged IDE passed automatic and manual proposals, existing-call repair, hover and argument help, snippet fields and playback, sound names, fold, local definitions, jump back and multiple selections.");
+}
+
 // Drive the actual packaged CodeMirror surface using the same actions as a desktop user.
 export async function exerciseEditor(page) {
   const editor = page.locator('[data-view="editor"]').first();
@@ -8,6 +92,7 @@ export async function exerciseEditor(page) {
   const selection = () => page.evaluate(() => window.getSelection()?.toString());
   const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 12000 });
   const draft = await current();
+  await exerciseSuggestions(page, editor, box, current, selection);
   const fragment = "c4 e4\ng4";
   await box.fill("note"); await box.press("End");
   await page.keyboard.type("(");
@@ -74,6 +159,18 @@ export async function exerciseEditor(page) {
   assert.match(await page.evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest(".cm-line")?.textContent), /note\(/);
 
   await editor.getByRole("button", { name: "Split below" }).click();
+  await box.fill('const lead = note("g3")\nstack(\n  lead,\n  lead\n)');
+  await editor.locator('.cm-foldGutter [title="Fold line"]:visible').first().click();
+  const peer = page.locator('[data-view="editor"]').last().getByRole("textbox", { name: "Strudel code" });
+  await peer.press("Control+End"); await page.keyboard.type(".gai");
+  await page.locator(".atlas-completions [aria-selected=true]").waitFor();
+  const menuId = await page.locator(".atlas-completions [role=listbox]").getAttribute("id");
+  assert.equal(await peer.getAttribute("aria-controls"), menuId);
+  assert.notEqual(await box.getAttribute("aria-controls"), menuId);
+  await peer.press("Enter"); await page.keyboard.type("0.2");
+  assert.match(await current(), /\.gain\(0\.2\)$/);
+  assert.equal(await editor.locator(".cm-foldPlaceholder").count(), 1);
+  await editor.locator(".cm-foldPlaceholder").click();
   const wrong = '// 🎵 source offsets\nnote("c4")\n  .mistyped(2)';
   await box.fill(wrong);
   await page.keyboard.press("Control+Enter");

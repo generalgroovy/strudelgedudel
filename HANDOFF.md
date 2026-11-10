@@ -1,6 +1,6 @@
 # Strudel Atlas desktop handoff
 
-The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.4.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.5.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
 ## Continue on Linux
 
@@ -15,6 +15,8 @@ Open **Strudel Atlas** from the desktop or Applications. A fresh profile opens a
 The earlier browser workspace has its own storage. Use the project and registry JSON exports to transfer user work. Avoid importing or altering a browser profile. The original private [source repository](https://github.com/generalgroovy/strudel-atlas) remains provenance. Push continuation changes to this handoff repository.
 
 ## Player and navigation update
+
+**Suggest code** and **Ctrl+Space** offer Strudel functions, pattern methods, local names, named object properties and editable music snippets. String proposals offer pitches in `note` and bundled sounds in `s` or `sound`. Hover displays the reference, and the parameter strip follows the current call. **F12** jumps to a local declaration, **Alt+Left** returns, and **Ctrl+D** adds the next occurrence to a selection. Fold gutter arrows work on multiline calls as well as JavaScript blocks. Each editor owns its cursor, assistance and folds.
 
 **Code** wraps selected regions, selects quoted phrases on double-click, and offers Find/replace and Go to line. **Play** and **Inspect** deliver diagnostics for the submitted revision to every Code pane. JavaScript offsets, mini-notation groups and unambiguous unknown names can be underlined. Failures without a source position retain their inline message. **Cheat sheets** provides the track-building and effects references offline. Each effects comparison alternates a plain bass bar with its processed counterpart.
 
@@ -44,6 +46,7 @@ Songs, Lessons and Functions share the companion pane in the two-pane studio. Br
 | Learning content | `src/data/catalog.ts`, `src/data/lessons.ts` |
 | Cheat sheets | `src/data/cheatsheets.ts` is the source for the split-pane reference, both Markdown downloads and their copies under `docs/`. Tests check the copies and run the examples. |
 | Editor diagnostics | `src/lib/diagnostics.ts` maps compiler reports to the submitted draft. `scripts/check-editor.mjs` exercises the editing gestures, diagnostics and references through the packaged application. |
+| Editor suggestions | `src/data/code-assist.ts` reuses the atlas and defines music snippets. `src/lib/code-assist.ts` and `draft-symbols.ts` read JavaScript syntax and local declarations. `src/ui/code-assist.ts` provides the completion menu, hover, parameter strip and folding. |
 | Portable extensions | `src/lib/extensions.ts`: `atlasScene`, `atlasArrange`, `atlasEuclid`, `atlasGhost`, `atlasDust` |
 | Verification | `tests/*.test.ts`, `.github/workflows/ci.yml`, `docs/VERIFICATION.md` |
 | Deeper context | `docs/ARCHITECTURE.md`, `docs/RESEARCH.md`, `docs/ROADMAP.md` |
@@ -53,6 +56,8 @@ The runtime pins `@strudel/web` 1.3.0 and core/mini/tonal/transpiler 1.2.6. Node
 One cycle means four beats in the app's tempo controls. Tempo-setting user code can override the displayed default. Ordinary routing strings in Strudel source must use single quotes; double quotes are patternified by its transpiler. `SECTION = -1` plays the full bundled form, `0..7` loops a section, and `PART` chooses a named voice. Keep the `@atlas-section` and `@atlas-part` marker comments.
 
 ## Verification and continuation
+
+For 0.5.0, 203 Node tests passed locally. They check suggestion contexts, shadowed names, nested arguments, fold ranges, the proposed Strudel vocabulary and real events from all six snippet defaults. The packaged Windows app passed keyboard and mouse completion, existing-call repair, hover, parameter hints, snippet fields through playback, definitions and return, multiple selections, and editing beside a folded peer. The shortcut installation and reinstall check also passed. CI runs the same desktop flows on Windows and the installed Debian package.
 
 For 0.4.0, 191 Node tests passed locally, including the track and effects examples, source mapping and quote boundaries. The packaged Windows interaction test passed scope wrapping and undo, automatic pairs, double-click selection, Find/replace, Go to line, both compilation entry points, split diagnostics, stale failures and the cheat sheets. GitHub Actions runs the same packaged flows on Windows and Ubuntu.
 

@@ -11,6 +11,23 @@
 .editor-mount .cm-searchMatch { background: #496660; outline: 1px solid #8ab6ab; }
 .editor-mount .cm-searchMatch-selected { background: #6b5540; }
 .editor-secondary { flex-wrap: wrap; }
+.cm-tooltip.atlas-completions, .cm-tooltip.cm-completionInfo, .cm-tooltip:has(.atlas-symbol-help) {
+  background: #202b2b; color: #e1eae5; border: 1px solid #60756e; border-radius: 4px;
+  font: 13px/1.45 Consolas, "Liberation Mono", monospace; box-shadow: 0 3px 12px #0005;
+}
+.cm-tooltip.atlas-completions > ul { max-height: min(15rem, 36vh); max-width: min(30rem, 90vw); }
+.cm-tooltip.atlas-completions > ul > li { padding: 3px 9px 3px 5px; }
+.cm-tooltip.atlas-completions > ul > li[aria-selected] { background: #34554c; color: #f3fff8; }
+.atlas-completions .cm-completionDetail { color: #bbcdc3; font-size: 12px; font-style: normal; }
+.cm-tooltip.cm-completionInfo, .atlas-symbol-help { max-width: min(32ch, 75vw); padding: 7px 10px; white-space: normal; font: 13px/1.45 var(--sans, system-ui); }
+.atlas-symbol-help code { display: block; color: #b7e2ca; margin-bottom: 3px; }
+.editor-mount .cm-call-help { padding: 5px 8px; color: #c5d1ca; font: 12px/1.4 var(--sans, system-ui); overflow-wrap: anywhere; }
+.cm-call-help code { margin-right: 0.7em; color: #e2eae4; }
+.cm-call-help strong { color: #f3d18e; text-decoration: underline; text-underline-offset: 2px; }
+.editor-mount .cm-panels:has(> .cm-call-help:only-child[hidden]) { display: none; }
+.editor-mount .cm-selectionMatch { outline: 1px solid #6d9586; }
+.editor-mount .cm-foldPlaceholder { background: #293733; color: #d1e2d8; border-color: #5c766b; }
+.editor-mount .cm-foldGutter { cursor: pointer; }
 .cheat-sheets { max-width: 65ch; }
 .sheet-nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
 .sheet-nav button { border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 7px 10px; color: var(--muted); background: transparent; }
