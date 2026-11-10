@@ -7,16 +7,19 @@ import { _electron as electron } from "playwright-core";
 import { exerciseEditor } from "./check-editor.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const profile = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
+const testRoot = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
+const profile = join(testRoot, "Strudel Atlas");
 const platform = process.platform;
-const executablePath = process.argv[2] || join(root, ".local", "packages", "Strudel Atlas-" + platform + "-" + process.arch,
-  platform === "win32" ? "Strudel Atlas.exe" : "strudel-atlas");
-const args = ["--user-data-dir=" + profile];
+const executablePath = process.argv[2] || join(root, ".local", "packages", "strudelgedudel-" + platform + "-" + process.arch,
+  platform === "win32" ? "strudelgedudel.exe" : "strudelgedudel");
 let app, page;
 const errors = [];
-async function launch() {
-  app = await electron.launch({ executablePath, args, chromiumSandbox: true, timeout: 40000 });
+async function launch(usePreviousProfile = false) {
+  const args = usePreviousProfile ? [] : ["--user-data-dir=" + profile];
+  app = await electron.launch({ executablePath, args, env: { ...process.env, XDG_CONFIG_HOME: testRoot }, chromiumSandbox: true, timeout: 40000 });
   assert.equal(await realpath(await app.evaluate(({ app }) => app.getPath("userData"))), await realpath(profile));
+  assert.equal(await realpath(await app.evaluate(({ app }) => app.getPath("sessionData"))), await realpath(profile));
+  assert.equal(await app.evaluate(({ app }) => app.getName()), "strudelgedudel");
   page = await app.firstWindow();
   page.setDefaultTimeout(12000);
   page.on("pageerror", e => errors.push(String(e)));
@@ -24,6 +27,8 @@ async function launch() {
   await page.context().route(/^https?:/, route => route.abort());
   await page.waitForFunction(() => document.querySelector("#engine-status")?.textContent === "Ready to play.");
   assert.equal(page.url(), "atlas://studio/index.html");
+  assert.equal(await page.title(), "strudelgedudel");
+  assert.equal(await page.locator(".brand").innerText(), "strudelgedudel");
 }
 const codeBox = () => page.getByRole("textbox", { name: "Strudel code" }).first();
 const waitFor = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 12000 });
@@ -121,7 +126,10 @@ async function exerciseBuilder(top, play) {
   assert.deepEqual((await project()).loop, exportedModel);
   assert.equal((await project()).code, handwritten);
   await app.close(); app = undefined;
-  await launch();
+  // Linux can redirect its entire configuration home into the fixture. Restart
+  // without a profile override and recover the old project, registry and layout.
+  await launch(platform === "linux");
+  assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("strudel-atlas-registry-v1")).songs.length > 0));
   assert.deepEqual((await project()).loop, exportedModel);
   assert.equal((await project()).code, handwritten);
   assert.equal(await page.getByRole("button", { name: "Load & play loop" }).isVisible(), true);
@@ -157,6 +165,7 @@ try {
   await page.getByRole("searchbox", { name: "Search songs" }).fill("199");
   await page.getByRole("button", { name: "Breakbeat 199", exact: true }).click();
   await page.getByRole("button", { name: "Load full song" }).click();
+  const arrangement = await project();
   assert.equal(await page.locator(".pane").count(), 2);
   await page.getByRole("button", { name: "Back to songs" }).click();
   assert.equal(await page.getByRole("searchbox", { name: "Search songs" }).inputValue(), "199");
@@ -252,6 +261,13 @@ try {
   assert.equal(await page.locator("[data-player-title]").textContent(), "Breakbeat 199");
   assert.equal(await page.locator('[data-field="bpm"]').inputValue(), "199");
   assert.equal(await page.getByRole("region", { name: "Build a loop pane" }).count(), 0);
+  const previousEdition = arrangement.code.replace("// Breakbeat 199 | strudelgedudel", "// Breakbeat 199 | Strudel Atlas");
+  assert.notEqual(previousEdition, arrangement.code);
+  await importProject({ ...arrangement, version: 1, code: previousEdition });
+  await page.getByRole("button", { name: "Play drum loop" }).click();
+  await waitFor(() => document.querySelector("[data-playing-bpm]")?.textContent === "199");
+  assert.match((await project()).code, /const PART = 'drums'/);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   assert.deepEqual(errors, []);
   console.log("Packaged desktop passed navigation and back, one transport, drum loop and return, undo, holding a live target list, safe shortcuts, edit/apply, split panes, event inspection and restart persistence.");
 } catch (error) {
@@ -262,7 +278,7 @@ try {
   throw error;
 } finally {
   if (app) await app.close();
-  if (dirname(resolve(profile)) === resolve(tmpdir()) && basename(profile).startsWith("atlas-player-test-")) {
-    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  if (dirname(resolve(testRoot)) === resolve(tmpdir()) && basename(testRoot).startsWith("atlas-player-test-")) {
+    await rm(testRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }

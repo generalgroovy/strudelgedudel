@@ -8,8 +8,16 @@ const dist = path.join(__dirname, "..", "dist");
 const contentTypes = { ".html": "text/html; charset=utf-8", ".js": "application/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 protocol.registerSchemesAsPrivileged([{ scheme: "atlas", privileges: { standard: true, secure: true,
   supportFetchAPI: true, corsEnabled: true, stream: true } }]);
-app.setName("Strudel Atlas");
-app.setAppUserModelId("org.strudelatlas.studio");
+// Existing installations store their songs and drafts under this Electron profile.
+// Keep its Chromium origin and on-disk store together, including the instance lock.
+const previousProfile = path.join(app.getPath("appData"), "Strudel Atlas");
+if (!app.commandLine.hasSwitch("user-data-dir") &&
+    !fs.existsSync(path.join(app.getPath("userData"), "Local Storage")) &&
+    fs.existsSync(path.join(previousProfile, "Local Storage"))) {
+  app.setPath("userData", previousProfile);
+  app.setPath("sessionData", previousProfile);
+}
+app.setAppUserModelId("org.strudelgedudel.studio");
 let studio;
 
 function serveAssets() {
@@ -35,8 +43,8 @@ function serveAssets() {
   });
 }
 function openStudio() {
-  studio = new BrowserWindow({ title: "Strudel Atlas", width: 1360, height: 850, minWidth: 740, minHeight: 500,
-    backgroundColor: "#141a1c", show: false, ...(process.platform === "win32" ? { icon: path.join(__dirname, app.isPackaged ? "." : "../scripts", "strudel-atlas.ico") } : {}),
+  studio = new BrowserWindow({ title: app.getName(), width: 1360, height: 850, minWidth: 740, minHeight: 500,
+    backgroundColor: "#141a1c", show: false, ...(process.platform === "win32" ? { icon: path.join(__dirname, app.isPackaged ? "." : "../scripts", "strudelgedudel.ico") } : {}),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false,
       autoplayPolicy: "no-user-gesture-required" } });
   studio.webContents.on("will-navigate", event => event.preventDefault());

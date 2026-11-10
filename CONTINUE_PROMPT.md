@@ -1,4 +1,4 @@
-Continue Strudel Atlas in this Linux checkout. Read AGENTS.md and HANDOFF.md, inspect the current Git state, and use the existing implementation as the baseline. Preserve the functional split-pane design, private repository, saved-draft boundaries, and Breakbeat 199 at 199 BPM.
+Continue strudelgedudel in this Linux checkout. Read AGENTS.md and HANDOFF.md, inspect the current Git state, and use the existing implementation as the baseline. Preserve the functional split-pane design, private repository, saved-draft boundaries, and Breakbeat 199 at 199 BPM.
 
 Start with the Linux desktop installation and packaged player checks described in HANDOFF.md. Fix reproducible setup or runtime problems you find, run the relevant checks, and record the outcome and any remaining verification limits. Preserve existing user work and keep credentials and private application profiles out of the repository.
 

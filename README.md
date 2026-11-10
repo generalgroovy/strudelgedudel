@@ -1,12 +1,12 @@
-# Strudel Atlas
+# strudelgedudel
 
 A standalone Windows and Linux music studio for learning Strudel, playing patterns and building songs. The desktop window contains the editor, interpreter, synthesizers, song registry and resizable workspace. Included songs play offline.
 
 ## Open the desktop app
 
-Open **Strudel Atlas** from the desktop or Applications menu. A new profile opens **Build a loop** beside **Code** with a two-hit kick pattern at 120 BPM. Returning users can open **Build a loop** in the top toolbar.
+Open **strudelgedudel** from the desktop or Applications menu. A new profile opens **Build a loop** beside **Code** with a two-hit kick pattern at 120 BPM. Returning users can open **Build a loop** in the top toolbar.
 
-[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.5.0-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
+[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `strudelgedudel.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./strudelgedudel-0.5.1-linux-x64.deb` and choose **strudelgedudel** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudelgedudel` executable.
 
 ## Build your first loop
 
@@ -33,7 +33,7 @@ Type `bassl` on an empty line and accept **bassline** with **Enter**. The editor
 | Find a part in a long track | Place the cursor on a local variable or a property of a named object literal. **F12** selects its declaration, and **Alt+Left** returns. Both actions also appear in **Draft tools & snapshots**. |
 | Edit repeated words | Select a word, then press **Ctrl+D** to add each next match. Type to replace the selections together. Click a gutter arrow to fold or unfold a multiline `stack(...)`, arrangement, or block. |
 
-Suggestions work offline. They use the function atlas, Atlas helpers, built-in synths and names in your draft. **Esc** dismisses the suggestion list first during playback.
+Suggestions work offline. They use the function atlas, strudelgedudel helpers, built-in synths and names in your draft. **Esc** dismisses the suggestion list first during playback.
 
 - Double-click a note inside `"c4 e4 g4"` to select the phrase. Type `[` to turn it into `"[c4 e4 g4]"`. The inner text stays selected. Parentheses, square brackets, braces, angle brackets, both quotes and backticks work on selections, including multiple lines. **Ctrl+Z** unwraps the selection. With an empty selection, typing `note(` supplies the closing parenthesis. Typing the closer moves the cursor past it.
 - Choose **Find / replace** or press **Ctrl+F** in Code. **F3** finds the next match. **Esc** closes the search panel. **Draft tools & snapshots → Go to line** jumps within longer tracks.
@@ -60,19 +60,21 @@ Open **Songs → Breakbeat 199 → Load full song**, then choose **Player** to e
 
 ## Install a desktop shortcut from source
 
+Upgrading from Strudel Atlas uses the existing desktop profile, including drafts, saved songs and pane layouts. The installer replaces its previous desktop shortcut with **strudelgedudel**. Open the new shortcut after closing the older version.
+
 Use Node 24 in a Windows or Linux checkout. To install or update the application for the current user, run the following command. Windows PowerShell also accepts `npm.cmd`.
 
 ```sh
 npm run desktop:install
 ```
 
-The installer builds and copies an independent executable and its runtime to a per-user application directory. It creates the desktop shortcut, adds a Linux Applications entry and upgrades the earlier Atlas shortcut. Each build has its own directory, so a running version can finish safely. Quit and reopen after upgrading. The installed app works with the checkout closed or moved.
+The installer builds and copies an independent executable and its runtime to a per-user application directory. It creates the desktop shortcut, adds a Linux Applications entry and upgrades the earlier Strudel Atlas shortcut. Each build has its own directory, so a running version can finish safely. Quit and reopen after upgrading. The installed app works with the checkout closed or moved.
 
 For Linux Codex continuation, clone the private repository and follow [HANDOFF.md](HANDOFF.md). The signed-in GitHub account must have repository access.
 
 ```sh
-gh repo clone generalgroovy/strudel-atlas-handoff
-cd strudel-atlas-handoff
+gh repo clone generalgroovy/strudelgedudel
+cd strudelgedudel
 npm run desktop:install
 ```
 
@@ -88,7 +90,7 @@ To bring work over from the earlier browser version, use **Export project** and 
 - **Arrange a song.** Edit note patterns, built-in synths, gains, and mutes; select voices for scenes and set their lengths. Four starter projects include three original studies and a short public-domain *Ode to Joy* melody study. One cycle means four quarter-note beats at the selected BPM. Key and scale are reference metadata; track notes specify the actual pitches.
 - **Extend patterns with five portable helpers.** `atlasScene` and `atlasArrange` reuse named voices and scenes. `.atlasEuclid`, `.atlasGhost`, and `.atlasDust` are registered Pattern methods. Source exports include the helper prelude when needed and can be edited in Strudel's official REPL.
 - **Study a reference by ear.** Open a local audio file, loop a passage, tap its pulse, and keep listening notes beside the code. This is a manual reconstruction workspace; it does not identify songs, separate stems, or transcribe recordings automatically.
-- **Keep your work.** Local drafts, lesson progress, snapshots, project JSON import/export, and `.strudel` source export support iteration. Local reference audio is played through an object URL, never uploaded by Atlas, and is not included in project exports. Export JSON before changing devices or clearing storage.
+- **Keep your work.** Local drafts, lesson progress, snapshots, project JSON import/export, and `.strudel` source export support iteration. Local reference audio is played through an object URL, never uploaded by strudelgedudel, and is not included in project exports. Export JSON before changing devices or clearing storage.
 - **Compare with the official editor.** The optional Official Strudel pane loads strudel.cc with the current source in its URL fragment after you choose **Load current draft**. It has its own interpreter and transport. Resizing and focusing keep it loaded; closing the pane or choosing **Unload** removes it. The Reference audio and Official Strudel players each have one pane to avoid duplicate transports.
 
 The **Workspace → Display** selector offers **Auto**, **Split**, and **Stack**. Auto stacks panes on narrow screens; Split keeps the resizable layout at any width, including a narrow in-app browser; Stack puts every pane in one scrollable column. **Focus** gives one tool the available workspace; **Restore** returns to the layout. Desktop split ratios are retained when changing view modes. The UI uses system fonts and concise labels, without promotional banners or remote font requests.
@@ -109,11 +111,11 @@ GitHub Actions builds both desktop packages on Node 24, tests the shortcuts and 
 
 ## Runtime, privacy, and code trust
 
-Atlas evaluates JavaScript inside an iframe with `sandbox="allow-scripts"` and an opaque origin. Project storage stays in the parent document; messages are checked against the expected frame and a fresh channel identifier. Loading or importing a draft does not execute it.
+strudelgedudel evaluates JavaScript inside an iframe with `sandbox="allow-scripts"` and an opaque origin. Project storage stays in the parent document; messages are checked against the expected frame and a fresh channel identifier. Loading or importing a draft does not execute it.
 
 **Play and Inspect both execute JavaScript. Run code you trust.** The frame prevents ordinary direct access to the host document and its storage, but it is not a complete hostile-code sandbox. Evaluated code can use frame-accessible browser APIs, make network requests, and consume CPU or memory. Recovery timers cannot reliably contain synchronous infinite loops. See [the architecture and isolation limits](docs/ARCHITECTURE.md).
 
-The shipped examples and starters use locally bundled synths and noise sources, so they need no remote sample library. The optional official REPL requires internet access and shares the selected code with that third-party page. The host UI uses system fonts, with no remote font requests. Atlas includes no application analytics or server-side project storage. User-entered JavaScript may introduce its own network behavior.
+The shipped examples and starters use locally bundled synths and noise sources, so they need no remote sample library. The optional official REPL requires internet access and shares the selected code with that third-party page. The host UI uses system fonts, with no remote font requests. strudelgedudel includes no application analytics or server-side project storage. User-entered JavaScript may introduce its own network behavior.
 
 ## Research and development
 
@@ -127,6 +129,6 @@ The browser runtime pins `@strudel/web` to **1.3.0** and the core/mini/tonal/tra
 
 ## Attribution and license
 
-Strudel Atlas builds on the work of the [Strudel contributors](https://codeberg.org/uzu/strudel), including Alex McLean and Felix Roos, and the wider TidalCycles community. Atlas is not affiliated with or endorsed by the upstream project. Its original explanations, exercises, and helper code are provided under **AGPL-3.0-or-later**; see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Dependency licenses remain applicable to their respective components.
+strudelgedudel builds on the work of the [Strudel contributors](https://codeberg.org/uzu/strudel), including Alex McLean and Felix Roos, and the wider TidalCycles community. strudelgedudel is not affiliated with or endorsed by the upstream project. Its original explanations, exercises, and helper code are provided under **AGPL-3.0-or-later**; see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Dependency licenses remain applicable to their respective components.
 
 The Beethoven starter contains newly entered note data from a public-domain composition excerpt and a simple teaching accompaniment; it includes no recording or modern score edition. A reference recording's rights remain separate from the app's source license. Local study does not by itself establish permission to distribute a recreation or source recording.

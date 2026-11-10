@@ -1,5 +1,11 @@
 # Verification record
 
+## Desktop and repository rename · v0.5.1
+
+The installed Windows shortcut opens `strudelgedudel.exe`. The new window displayed the existing handwritten draft from the previous desktop profile. The installer test replaced a shortcut created by an earlier installer, preserved an unrelated shortcut with the same old filename and verified the new shortcut after reinstall.
+
+All 204 Node tests passed on Windows. The packaged desktop suite checked the new application name and title, reopened a saved song and split layout, and switched a previously exported edition of Breakbeat 199 to its 199 BPM drum loop. The Linux suite also relaunches without a profile override to exercise discovery of the previous configuration directory.
+
 ## Code suggestions and navigation · v0.5.0
 
 The Windows desktop test completed `.lp`, dismissed the menu during playback, reopened it using **Suggest code**, and inserted `lpf()` with the caret at the cutoff. It repaired an existing call in the middle of an identifier while preserving its 900 Hz argument. Mouse selection completed a built-in sound. The test edited each field in the bass snippet and observed real scheduler events from the resulting pattern.

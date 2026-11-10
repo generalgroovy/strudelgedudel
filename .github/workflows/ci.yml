@@ -1,4 +1,4 @@
-name: Verify Strudel Atlas
+name: Verify strudelgedudel
 
 on:
   push:
@@ -48,13 +48,13 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo dpkg -i .local/release/*.deb
-          namei -l /opt/strudel-atlas/strudel-atlas
-          test -x /opt/strudel-atlas/strudel-atlas
-          xvfb-run -a node scripts/test-player.mjs /opt/strudel-atlas/strudel-atlas
+          namei -l /opt/strudelgedudel/strudelgedudel
+          test -x /opt/strudelgedudel/strudelgedudel
+          xvfb-run -a node scripts/test-player.mjs /opt/strudelgedudel/strudelgedudel
       - name: Save verified desktop packages
         uses: actions/upload-artifact@v4
         with:
-          name: Strudel-Atlas-${{ runner.os }}
+          name: strudelgedudel-${{ runner.os }}
           path: .local/release/*
           if-no-files-found: error
           include-hidden-files: true

@@ -64,7 +64,7 @@ function miniProblem(source: string, sourceLine: number, detail: string, list: S
   return fallback;
 }
 
-/** Translate a failing evaluation into UTF-16 offsets in the draft, excluding the Atlas prelude. */
+/** Translate a failing evaluation into UTF-16 offsets in the draft, excluding the studio prelude. */
 export function compileProblem(error: unknown, source: string, prefix: string, parseMini: MiniParser): CompileProblem {
   const raw = error && typeof error === "object" ? error as { message?: unknown; pos?: number; loc?: { line: number; column: number } } : {};
   const message = typeof raw.message === "string" ? raw.message : String(error);

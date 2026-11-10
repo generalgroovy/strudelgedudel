@@ -53,6 +53,10 @@ test("layouts survive JSON roundtrip with positions, subjects and searches intac
     original,
   );
 });
+test("reopening a saved extension search after the rename restores the same filter", () => {
+  const previous = { ...panel("functions"), category: "Atlas extensions", query: "ghost" };
+  assert.deepEqual(normalizeLayout(previous), { ...previous, category: "Studio extensions" });
+});
 test("layout imports reject pathological trees, fix duplicate IDs and bound ratios", () => {
   const bad = split(panel("editor"), panel("events"));
   bad.b.id = bad.a.id;

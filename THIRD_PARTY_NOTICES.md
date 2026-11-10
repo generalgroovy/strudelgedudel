@@ -1,6 +1,6 @@
 # Third-party notices
 
-Strudel Atlas incorporates the Strudel pattern interpreter and browser audio runtime. Thanks to the Strudel contributors, including Alex McLean and Felix Roos, and to the authors of the dependencies below. Atlas is an independent project; it does not imply upstream endorsement.
+strudelgedudel incorporates the Strudel pattern interpreter and browser audio runtime. Thanks to the Strudel contributors, including Alex McLean and Felix Roos, and to the authors of the dependencies below. strudelgedudel is an independent project; it does not imply upstream endorsement.
 
 The app source is AGPL-3.0-or-later; see [LICENSE](LICENSE). Individual dependencies retain their own licenses. The Strudel source repository is [codeberg.org/uzu/strudel](https://codeberg.org/uzu/strudel), and its documentation is [strudel.cc](https://strudel.cc/).
 
@@ -89,7 +89,7 @@ The following packages declare a license in their package.json but did not inclu
 
 The stylesheet optionally requests DM Sans, Space Grotesk, and IBM Plex Mono through Google Fonts. Font binaries are not copied into this repository; system fallbacks remain available. Removing the remote font import disables those requests.
 
-Atlas explanations, exercises, and three starter compositions are original project material. The Ode to Joy starter contains a short Beethoven composition excerpt newly entered as note data plus a simple teaching accompaniment; it does not contain a recording or a copied modern score edition. The source reference is retained in the starter project. User-loaded audio is not distributed with Atlas.
+strudelgedudel explanations, exercises, and three starter compositions are original project material. The Ode to Joy starter contains a short Beethoven composition excerpt newly entered as note data plus a simple teaching accompaniment; it does not contain a recording or a copied modern score edition. The source reference is retained in the starter project. User-loaded audio is not distributed with strudelgedudel.
 
 Build and test tools are development dependencies rather than application code: Vite (MIT), TypeScript (Apache-2.0), and tsx (MIT), with their own transitive notices in their package distributions. The complete dependency versions are recorded in package-lock.json.
 

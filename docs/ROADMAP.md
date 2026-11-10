@@ -1,4 +1,4 @@
-# Strudel Atlas roadmap
+# strudelgedudel roadmap
 
 This roadmap describes proposed work after the private v0.1 implementation. Items below are not shipped features or delivery promises. The baseline is a functioning synth-first learning workspace, a curated atlas, manual reference study, scene arrangement, and five portable helpers. [RESEARCH.md](RESEARCH.md) records the upstream capabilities behind these proposals.
 
@@ -14,7 +14,7 @@ This roadmap describes proposed work after the private v0.1 implementation. Item
 
 ## v0.3 — A documented extension API
 
-Provide an Atlas extension contract over Strudel's existing `register`, parameter, and output interfaces. An extension should declare its name, purpose, compatible runtime, examples, and required capabilities. Keep exported patterns usable outside Atlas by supplying their required source prelude.
+Provide a strudelgedudel extension contract over Strudel's existing `register`, parameter, and output interfaces. An extension should declare its name, purpose, compatible runtime, examples, and required capabilities. Keep exported patterns usable outside strudelgedudel by supplying their required source prelude.
 
 Start with reusable arrangement transforms, bounded generative variation, and musical control macros. Test each helper's event timing and parameter patternification. Establish collision handling, lifecycle cleanup, versioned project references, and a way to inspect extension source. Loading arbitrary remote extension code is a separate trust decision and should require a stronger execution model before becoming a sharing feature.
 
@@ -27,7 +27,7 @@ Start with reusable arrangement transforms, bounded generative variation, and mu
 | Local sample slicer | Turn a user-selected sound into playable slices | Local decoding, transient/manual markers, stable slice references, memory limits, import/export policy, and no implicit upload |
 | Synth and effect controls tied to code | Learn a parameter by moving one meaningful control | Changes produce readable source, preserve unrelated code, and remain synchronized after manual editing |
 
-Native Strudel support does not prove an Atlas integration works. Web MIDI and audio APIs differ across browsers, so supported combinations need actual browser and device receipts.
+Native Strudel support does not prove a strudelgedudel integration works. Web MIDI and audio APIs differ across browsers, so supported combinations need actual browser and device receipts.
 
 ## v0.5 — Composition, notation, and reference analysis
 

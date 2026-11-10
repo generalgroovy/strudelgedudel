@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const directory = process.argv[2] === '--directory' && process.argv[3] ? resolve(process.argv[3]) : '';
-const marker = 'X-Strudel-Atlas-Launcher=true';
+const marker = 'X-strudelgedudel-Launcher=true';
+const previousMarker = 'X-Strudel-Atlas-Launcher=true';
 // Desktop Entry escaping happens once for the string and again for the Exec argument.
 const stringValue = s => s.replaceAll('\\', '\\\\').replaceAll('\n', '\\n').replaceAll('\r', '\\r').replaceAll('\t', '\\t');
 const execArg = s => stringValue('"' + s.replace(/["$\\\x60]/g, c => '\\' + c).replaceAll('%', '%%') + '"');
@@ -19,12 +20,12 @@ try {
   const windows = process.platform === 'win32';
   const share = process.env.XDG_DATA_HOME && isAbsolute(process.env.XDG_DATA_HOME)
     ? process.env.XDG_DATA_HOME : join(homedir(), '.local', 'share');
-  const source = join(root, '.local', 'packages', 'Strudel Atlas-' + process.platform + '-' + process.arch);
-  const exe = windows ? 'Strudel Atlas.exe' : 'strudel-atlas';
+  const source = join(root, '.local', 'packages', pkg.productName + '-' + process.platform + '-' + process.arch);
+  const exe = pkg.name + (windows ? '.exe' : '');
   accessSync(join(source, exe));
   const digest = createHash('sha256').update(readFileSync(join(source, 'resources', 'app.asar'))).digest('hex').slice(0, 16);
   const base = directory ? join(directory, 'application') : windows
-    ? join(process.env.LOCALAPPDATA, 'Programs', 'Strudel Atlas') : join(share, 'strudel-atlas');
+    ? join(process.env.LOCALAPPDATA, 'Programs', pkg.productName) : join(share, pkg.name);
   const installed = join(base, pkg.version + '-' + digest);
   mkdirSync(base, { recursive: true });
   if (!existsSync(installed)) {
@@ -46,10 +47,11 @@ try {
       "if (-not $dest) { $dest = [Environment]::GetFolderPath('DesktopDirectory') }",
       "if (-not $dest) { throw 'No desktop directory was found.' }",
       "[IO.Directory]::CreateDirectory($dest) | Out-Null",
-      "$path = Join-Path $dest 'Strudel Atlas.lnk'",
-      "$link = (New-Object -ComObject WScript.Shell).CreateShortcut($path)",
-      "$description = 'Strudel Atlas desktop music studio'",
-      "if ((Test-Path -LiteralPath $path) -and $link.Description -notin @($description, 'Open Breakbeat 199 in Strudel Atlas (local desktop launcher)')) { throw ('An unrelated shortcut already exists: ' + $path) }",
+      "$path = Join-Path $dest ($env:STUDIO_PRODUCT + '.lnk')",
+      "$shell = New-Object -ComObject WScript.Shell",
+      "$link = $shell.CreateShortcut($path)",
+      "$description = $env:STUDIO_PRODUCT + ' desktop music studio'",
+      "if ((Test-Path -LiteralPath $path) -and $link.Description -ne $description) { throw ('An unrelated shortcut already exists: ' + $path) }",
       "$link.TargetPath = $env:ATLAS_EXE",
       "$link.Arguments = ''",
       "$link.WorkingDirectory = [IO.Path]::GetDirectoryName($env:ATLAS_EXE)",
@@ -57,11 +59,16 @@ try {
       "$link.IconLocation = $env:ATLAS_EXE + ',0'",
       "$link.WindowStyle = 1",
       "$link.Save()",
+      "$previous = Join-Path $dest 'Strudel Atlas.lnk'",
+      "if ((Test-Path -LiteralPath $previous -PathType Leaf) -and $shell.CreateShortcut($path).TargetPath -eq $env:ATLAS_EXE) {",
+      "  $oldDescription = $shell.CreateShortcut($previous).Description",
+      "  if ($oldDescription -in @('Strudel Atlas desktop music studio', 'Open Breakbeat 199 in Strudel Atlas (local desktop launcher)')) { Remove-Item -LiteralPath $previous }",
+      "}",
       "Write-Output $path",
     ].join('\n');
     const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
       windowsHide: true, encoding: 'utf8', env: { ...process.env, ATLAS_LINK_DIR: directory,
-        ATLAS_EXE: executable },
+        ATLAS_EXE: executable, STUDIO_PRODUCT: pkg.productName },
     });
     console.log(output.trim());
   } else if (process.platform === 'linux') {
@@ -69,8 +76,8 @@ try {
     const location = resolver?.status === 0 ? resolver.stdout.trim() : '';
     const desktop = location && isAbsolute(location) ? location : join(homedir(), 'Desktop');
     const dirs = directory ? [directory] : [join(share, 'applications'), ...(desktop === homedir() ? [] : [desktop])];
-    const files = [...new Set(dirs)].map(folder => join(folder, 'strudel-atlas.desktop'));
-    const contents = ['[Desktop Entry]', 'Type=Application', 'Version=1.0', 'Name=Strudel Atlas',
+    const files = [...new Set(dirs)].map(folder => join(folder, pkg.name + '.desktop'));
+    const contents = ['[Desktop Entry]', 'Type=Application', 'Version=1.0', 'Name=' + pkg.productName,
       'Comment=Compose and play Strudel patterns', 'Terminal=false',
       'Exec=' + execArg(executable),
       'Icon=' + stringValue(join(installed, 'resources', 'favicon.svg')),
@@ -86,7 +93,11 @@ try {
       chmodSync(file, 0o755);
       console.log(file);
     }
-    if (!directory && desktop === homedir()) console.log('XDG desktop icons are disabled. Open Strudel Atlas from Applications.');
+    for (const file of files) {
+      const previous = join(dirname(file), 'strudel-atlas.desktop');
+      if (existsSync(previous) && readFileSync(previous, 'utf8').split(/\r?\n/).includes(previousMarker)) rmSync(previous);
+    }
+    if (!directory && desktop === homedir()) console.log('XDG desktop icons are disabled. Open ' + pkg.productName + ' from Applications.');
   } else throw new Error('Desktop installation supports Windows and Linux.');
 } catch (error) {
   console.error(error.message || error);

@@ -2,7 +2,7 @@ import { action } from "./views";
 
 export function studioToolbar(paneOptions: string, displayMode: string) {
   return `<header class="app-header">
-    <strong class="brand"><img src="./favicon.svg" alt="">Strudel Atlas</strong>
+    <strong class="brand"><img src="./favicon.svg" alt="">strudelgedudel</strong>
     <div class="main-transport" role="group" aria-label="Playback">
       <button class="primary" id="main-transport" data-action="toggle-play" title="Play the current code" aria-keyshortcuts="Space"><span aria-hidden="true" class="transport-symbol">▶</span><span data-transport-label>Play</span></button>
       ${action("apply-edits", "Apply edits", 'class="apply-edits" title="Play the edited code from the beginning (Ctrl+Enter)" hidden')}

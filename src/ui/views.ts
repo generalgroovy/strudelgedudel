@@ -18,7 +18,7 @@ export const esc = (value: unknown) =>
         c
       ]!,
   );
-export const sourceUrl = "https://github.com/generalgroovy/strudel-atlas-handoff";
+export const sourceUrl = "https://github.com/generalgroovy/strudelgedudel";
 export const action = (name: string, label: string, attrs = "") =>
   `<button data-action="${name}" ${attrs}>${label}</button>`;
 const link = (url: string, label: string) =>
@@ -34,7 +34,7 @@ const beside = (view: string, subject: string, label = "Open beside") =>
 export const categories = [
   "All categories",
   ...new Set(functions.map((f) => f.category)),
-  "Atlas extensions",
+  "Studio extensions",
 ];
 
 export function catalogResults(p: Panel) {
@@ -48,7 +48,7 @@ export function catalogResults(p: Panel) {
         .includes(query),
   );
   const extensions =
-    category === categories[0] || category === "Atlas extensions"
+    category === categories[0] || category === "Studio extensions"
       ? extensionCards.filter((f) =>
           `${f.name} ${f.description}`.toLowerCase().includes(query),
         )
@@ -59,7 +59,7 @@ export function catalogResults(p: Panel) {
     matches.map((f) => row(f.id, f.name, f.summary, f.category)).join("") +
       extensions
         .map((f) =>
-          row(`extension:${f.id}`, f.name, f.description, "Atlas extension"),
+          row(`extension:${f.id}`, f.name, f.description, "Studio extension"),
         )
         .join("") || "<p>No matches. Change the search or category.</p>"
   );
@@ -77,7 +77,7 @@ export function detailView(p: Panel) {
     ? extensionCards.find((x) => x.id === p.subject!.slice(10))
     : undefined;
   if (x)
-    return `<h2>${esc(x.name)}</h2><p class="muted">Atlas extension · supplied by this app</p><code class="signature">${esc(x.signature)}</code><p>${esc(x.description)}</p>${pre(x.code)}<div class="actions">${action("load-function", "Load code", `data-subject="extension:${x.id}"`)}${beside("detail", `extension:${x.id}`, "Compare in another pane")}</div><p class="help">The helper definitions are included when you export code or load the official Strudel pane.</p>${link(x.source, "Underlying Strudel API")}`;
+    return `<h2>${esc(x.name)}</h2><p class="muted">Studio extension · supplied by this app</p><code class="signature">${esc(x.signature)}</code><p>${esc(x.description)}</p>${pre(x.code)}<div class="actions">${action("load-function", "Load code", `data-subject="extension:${x.id}"`)}${beside("detail", `extension:${x.id}`, "Compare in another pane")}</div><p class="help">The helper definitions are included when you export code or load the official Strudel pane.</p>${link(x.source, "Underlying Strudel API")}`;
   const f = functions.find((f) => f.id === p.subject) || functions[0];
   return `<h2>${esc(f.name)}</h2><p class="muted">${esc(f.category)} · ${esc(f.level)}</p><code class="signature">${esc(f.signature)}</code><p>${esc(f.explanation)}</p>${pre(f.example)}<div class="actions">${action("load-function", "Load code", `data-subject="${f.id}"`)}${beside("detail", f.id, "Compare in another pane")}</div><h3>Experiment</h3><p>${esc(f.challenge)}</p><h3>Related functions</h3><div class="actions">${f.related
     .map((r) => {

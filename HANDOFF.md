@@ -1,8 +1,10 @@
-# Strudel Atlas desktop handoff
+# strudelgedudel desktop handoff
 
-The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.5.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.5.1 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
 ## Continue on Linux
+
+For an existing clone, run `git remote set-url origin https://github.com/generalgroovy/strudelgedudel.git` before pulling. The repository was renamed in place.
 
 With Node 24 and a graphical desktop, run these commands in the checkout.
 
@@ -10,7 +12,7 @@ With Node 24 and a graphical desktop, run these commands in the checkout.
     npm test
     codex "$(cat CONTINUE_PROMPT.md)"
 
-Open **Strudel Atlas** from the desktop or Applications. A fresh profile opens a stopped two-hit loop at 120 BPM beside its code. Press **Play** and click the suggested snare pad. Existing profiles keep their draft, tempo and layout. Open **Songs → Breakbeat 199 → Load full song → Player** for the eight-section 199 BPM arrangement. Choose **Play drum loop** for immediate percussion and **Play full song** to return.
+Open **strudelgedudel** from the desktop or Applications. A fresh profile opens a stopped two-hit loop at 120 BPM beside its code. Press **Play** and click the suggested snare pad. Existing profiles keep their draft, tempo and layout. Open **Songs → Breakbeat 199 → Load full song → Player** for the eight-section 199 BPM arrangement. Choose **Play drum loop** for immediate percussion and **Play full song** to return.
 
 The earlier browser workspace has its own storage. Use the project and registry JSON exports to transfer user work. Avoid importing or altering a browser profile. The original private [source repository](https://github.com/generalgroovy/strudel-atlas) remains provenance. Push continuation changes to this handoff repository.
 
@@ -26,6 +28,8 @@ Songs, Lessons and Functions share the companion pane in the two-pane studio. Br
 
 ## Desktop implementation
 
+- Windows v0.5.1 passed all 204 Node tests and the packaged UI and shortcut suites. Opening the new installed executable restored the existing handwritten draft. The [verification record](docs/VERIFICATION.md) covers the shortcut and project upgrade checks.
+- Existing desktop profiles use their original directory and `atlas://studio` storage origin. New installations use a `strudelgedudel` profile. Keep the v1 storage keys, registry JSON format, and callable `atlas*` helpers compatible with exported projects.
 - `desktop/main.cjs` and `desktop/preload.cjs` provide the window, native menus, local asset protocol and user-selected external documentation links. The renderer has context isolation and no Node integration.
 - `src/engine.ts` observes the actual Strudel scheduler. It sends bounded event spans and source locations for the current evaluation. `src/lib/live.ts` aligns them with the audio output clock. `src/ui/editor.ts` and `src/ui/player.ts` present the same event stream in every visible split.
 - `scripts/package-desktop.mjs` stages the renderer and native shell in an Electron archive. `scripts/install-desktop.mjs` installs a versioned application and migrates the previous shortcut. `scripts/archive-desktop.mjs` creates portable archives and a Debian package.

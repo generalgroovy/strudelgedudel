@@ -82,7 +82,7 @@ export function registryDocument(songs: SongRecord[]) {
 export function parseRegistry(value: unknown): SongRecord[] {
   const v = value as Record<string, unknown> | null;
   if (!v || v.format !== REGISTRY_FORMAT || v.version !== 1 || !Array.isArray(v.songs))
-    throw new Error("Choose an Atlas song registry JSON export (version 1).");
+    throw new Error("Choose a strudelgedudel song registry JSON export (version 1).");
   if (v.songs.length > REGISTRY_LIMITS.songs) throw new Error("A registry supports up to 32 saved songs.");
   return v.songs.map((entry) => normalizeRecord(entry));
 }

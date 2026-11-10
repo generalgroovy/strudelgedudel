@@ -1,4 +1,4 @@
-# Strudel Atlas agent instructions
+# strudelgedudel agent instructions
 
 Read `HANDOFF.md` first for the current state, Linux setup, and verification boundaries. This repository is the private continuation workspace. The user's current request takes precedence over these project conventions.
 

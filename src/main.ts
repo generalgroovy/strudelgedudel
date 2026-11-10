@@ -80,6 +80,10 @@ const starter = bundledSongs[0];
 const starterSections = sectionTimeline(starter);
 const drumEntry = starterSections[1];
 const drumLoop = studySource(starter, drumEntry.index, "drums");
+// Recognize previously saved editions without rewriting the editor's source.
+const previousCredit = /^\/\/ Breakbeat 199 \| strudelgedudel$/m;
+const fullEditions = new Set([starter.code, starter.code.replace(previousCredit, "// Breakbeat 199 | Strudel Atlas")]);
+const drumEditions = new Set([drumLoop, drumLoop.replace(previousCredit, "// Breakbeat 199 | Strudel Atlas")]);
 const freshStudio = nativeStudio && !Object.keys(saved).length;
 const storedLayout = readStorage(LAYOUT_STORAGE);
 const firstBuild = freshStudio && !Object.keys(storedLayout).length;
@@ -319,8 +323,8 @@ function paintPlayback() {
   const ranges = !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
   for (const editor of editors.values()) editor.mark(ranges, follow);
   const sounding = playing ? liveSource : code;
-  const drums = sounding === drumLoop;
-  const full = sounding === starter.code;
+  const drums = drumEditions.has(sounding);
+  const full = fullEditions.has(sounding);
   const title = drums || full ? starter.title : savedSongs.find(s => s.code === sounding)?.title ||
     (sounding === loopCode ? loop.title.trim() || "My loop" : "Current draft");
   const bar = liveFrame?.bar ?? 1;
@@ -1230,8 +1234,8 @@ document.addEventListener("click", (event) => {
     (editors.get(activeId) || editors.values().next().value)?.focus();
   }
   if (name === "inspect") inspectDraft();
-  if (name === "practice" && (code === starter.code || code === drumLoop)) {
-    loadCode(code === drumLoop ? starter.code : drumLoop, starter.bpm);
+  if (name === "practice" && (fullEditions.has(code) || drumEditions.has(code))) {
+    loadCode(drumEditions.has(code) ? starter.code : drumLoop, starter.bpm);
     audio.evaluate(code, bpm, true);
   }
   if (name === "hold-targets") {
@@ -1264,10 +1268,10 @@ document.addEventListener("click", (event) => {
     if (snapshot) loadCode(snapshot.code);
   }
   if (name === "export-code")
-    download("atlas-pattern.strudel", portableSource(code));
+    download("strudelgedudel-pattern.strudel", portableSource(code));
   if (name === "export-project") {
     download(
-      "strudel-atlas-project.json",
+      "strudelgedudel-project.json",
       JSON.stringify(
         { version: 1, song, loop, code, bpm, completed, snapshots },
         null,
@@ -1434,7 +1438,7 @@ document.addEventListener("click", (event) => {
         loop: isLoopDraft() ? loop : undefined, createdAt: now, updatedAt: now }));
     } catch (error) { toast((error as Error).message); }
   }
-  if (name === "export-registry") download("atlas-song-registry.json", JSON.stringify(registryDocument(savedSongs), null, 2), "application/json");
+  if (name === "export-registry") download("strudelgedudel-song-registry.json", JSON.stringify(registryDocument(savedSongs), null, 2), "application/json");
   if (name === "import-registry") $<HTMLInputElement>("#registry-file").click();
   if (name === "undo-delete-song" && removedSong) {
     const restore = removedSong;
@@ -1523,7 +1527,7 @@ $("#project-file").addEventListener("change", async (event) => {
       typeof data.code !== "string" ||
       data.code.length > 60000
     )
-      throw new Error("This is not a valid Atlas v1 project.");
+      throw new Error("Choose a strudelgedudel project JSON export (version 1).");
     song = normalizeSong(data.song);
     completed = Array.isArray(data.completed)
       ? data.completed

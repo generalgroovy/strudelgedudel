@@ -1,5 +1,5 @@
 /** Portable source. Paste above a pattern in the official Strudel REPL to use these helpers. */
-export const EXTENSION_PRELUDE = `// Strudel Atlas extensions · AGPL-3.0-or-later
+export const EXTENSION_PRELUDE = `// strudelgedudel extensions · AGPL-3.0-or-later
 // Named voice routing. Missing names are silent.
 const atlasScene = (voices, names = Object.keys(voices)) => {
   const parts = names.map(name => voices[name]).filter(Boolean);

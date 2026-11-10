@@ -317,7 +317,7 @@ export function compileSong(value: Song): string {
     ? `arrange(\n${song.sections.map((section, index) => `  [${section.cycles}, ${stackFor(section.tracks)}]${index < song.sections.length - 1 ? "," : ""} // ${comment(section.name)}`).join("\n")}\n)`
     : stackFor(active.map((track) => track.id));
   return [
-    `// ${comment(song.title)} · Strudel Atlas`,
+    `// ${comment(song.title)} · strudelgedudel`,
     `// ${song.bpm} BPM; 4 beats per cycle. Arrangement repeats after its final scene.`,
     `// Pitch reference: ${song.key} ${song.scale}. Track notes are explicit pitches.`,
     `setcps(${song.bpm} / 60 / 4);`,

@@ -1,4 +1,4 @@
-# Strudel Atlas architecture
+# strudelgedudel architecture
 
 ## Desktop playback
 
@@ -14,11 +14,11 @@ Edits to the playing loop replace the pattern on the running scheduler. The host
 
 Strudel mini-notation atoms carry UTF-16 source locations through pattern operations. The engine observes scheduled onsets through a non-dominant Pattern trigger, preserving the original audio output. Subtracting the exact extension prelude length maps each location to the user's draft. Source ranges come from the interpreter for that revision. [Strudel REPL internals](https://strudel.cc/technical-manual/repl/)
 
-Each onset carries its scheduled Web Audio time and a duration in cycles. Atlas converts that duration using the scheduler's cycles per second at the onset. The player samples the audio device presentation clock and retains the tempo segments spanning the scheduler's lookahead. Source marks span the nominal event interval, and the four-beat ruler keeps moving through rests. Reverb, delay and release tails may continue beyond a source mark. Events without source locations still appear in voice activity. Stopping or switching evaluations clears the visual stream. An edited draft only receives source ranges when it matches the playing revision.
+Each onset carries its scheduled Web Audio time and a duration in cycles. strudelgedudel converts that duration using the scheduler's cycles per second at the onset. The player samples the audio device presentation clock and retains the tempo segments spanning the scheduler's lookahead. Source marks span the nominal event interval, and the four-beat ruler keeps moving through rests. Reverb, delay and release tails may continue beyond a source mark. Events without source locations still appear in voice activity. Stopping or switching evaluations clears the visual stream. An edited draft only receives source ranges when it matches the playing revision.
 
 
 
-Design date: **2026-10-10**. The project is a browser learning and composition workspace built around a pinned Strudel runtime. It uses the real interpreter, adds guided exploration and arrangement tools, and exports ordinary Strudel source. Upstream findings are documented in [RESEARCH.md](./RESEARCH.md); this document describes Atlas's architecture and its deliberate boundaries. Check the repository's verification report for executed tests rather than treating design requirements below as test receipts.
+Design date: **2026-10-10**. The project is a browser learning and composition workspace built around a pinned Strudel runtime. It uses the real interpreter, adds guided exploration and arrangement tools, and exports ordinary Strudel source. Upstream findings are documented in [RESEARCH.md](./RESEARCH.md); this document describes strudelgedudel's architecture and its deliberate boundaries. Check the repository's verification report for executed tests rather than treating design requirements below as test receipts.
 
 ## Song registry (2026-10-13)
 
@@ -52,7 +52,7 @@ Every view can be placed next to another. Function and extension details, lesson
 
 `strudel-atlas-layout-v1` persists layout separately from the existing `strudel-atlas-v1` project storage. Existing projects and exports remain compatible. The Reference audio and Official Strudel players each have one pane. Splitting a player adds a Code pane for comparison; requesting an already open player returns to it. Closing a player unloads its media, while resizing and focusing preserve it.
 
-`src/ui/views.ts` contains escaped view templates. `src/lib/audio.ts` owns the persistent parent-side engine client, request cancellation, tempo messages, recovery, and lifecycle callbacks. Its iframe lives in the application header, outside all workspace panes. The official REPL remains a separate external interpreter with its own transport; Atlas's local stop control cannot control that external transport.
+`src/ui/views.ts` contains escaped view templates. `src/lib/audio.ts` owns the persistent parent-side engine client, request cancellation, tempo messages, recovery, and lifecycle callbacks. Its iframe lives in the application header, outside all workspace panes. The official REPL remains a separate external interpreter with its own transport; strudelgedudel's local stop control cannot control that external transport.
 
 ## Host and engine separation
 
@@ -87,7 +87,7 @@ An iframe is not guaranteed to run on a separate operating-system thread. A sync
 
 ## Runtime lifecycle
 
-The browser engine is initialized once per frame. `initStrudel` supplies the actual transpiler, synth registration, evaluator and scheduler. Atlas prepends its extension definitions to each evaluated program and retains the returned REPL instance for state inspection and transport control.
+The browser engine is initialized once per frame. `initStrudel` supplies the actual transpiler, synth registration, evaluator and scheduler. strudelgedudel prepends its extension definitions to each evaluated program and retains the returned REPL instance for state inspection and transport control.
 
 Evaluation is explicit. Editing or loading a project does not itself execute its JavaScript. Play evaluates with playback enabled; inspection evaluates without starting playback and queries the returned Pattern. This distinction is visible in the UI. Evaluation still executes JavaScript, even when audio playback is disabled, so “Inspect” must not be described as static parsing.
 
@@ -107,7 +107,7 @@ The current message format carries each event's visible `part` span, onset statu
 
 The grid explains rhythm and control values. It is not an audio waveform, spectrum, exact effect tail display, or proof of what was heard from the speakers. Ties, legato, release and samples can extend or shorten audible output relative to structural events. The app should label truncation when its display cap is reached.
 
-Transport rendering is subordinate to Strudel's scheduler. Visual animation must never drive sound timing. Upstream supports replacing a running pattern, but Atlas's initial evaluation path stops and restarts playback for a predictable lesson and inspection origin. UI state tracks the engine's acknowledged state rather than predicting success from a click.
+Transport rendering is subordinate to Strudel's scheduler. Visual animation must never drive sound timing. Upstream supports replacing a running pattern, but strudelgedudel's initial evaluation path stops and restarts playback for a predictable lesson and inspection origin. UI state tracks the engine's acknowledged state rather than predicting success from a click.
 
 ## Song project and persistence
 
@@ -118,9 +118,9 @@ The arranger expresses musical form through sections and tracks. Each section ch
 There are two distinct exports:
 
 - **Project JSON:** preserves the editable app model and project notes for re-import.
-- **Native `.strudel` source:** renders the arrangement using portable Strudel operations, so the music can be inspected and edited outside Atlas.
+- **Native `.strudel` source:** renders the arrangement using portable Strudel operations, so the music can be inspected and edited outside strudelgedudel.
 
-The native export should not require Atlas helper names merely to play the arrangement. Imported custom user code may still depend on functions or samples the user chose; exporting does not magically bundle those assets. The UI should preserve that distinction.
+The native export should not require strudelgedudel helper names merely to play the arrangement. Imported custom user code may still depend on functions or samples the user chose; exporting does not magically bundle those assets. The UI should preserve that distinction.
 
 Pattern lab export and official-editor handoff prepend the selected lab tempo before user source. Tempo instructions in the user source remain later in execution order and can override that default. Snapshots likewise preserve the selected tempo through a source instruction. This avoids a pattern silently changing speed when opened in an editor with a different default.
 
@@ -128,7 +128,7 @@ Local persistence is scoped to this app's browser origin. A JSON export is a use
 
 ## Extension contract
 
-Atlas adds compositional helpers through Strudel's registration API rather than changing the upstream parser. The first extension set is:
+strudelgedudel adds compositional helpers through Strudel's registration API rather than changing the upstream parser. The first extension set is:
 
 | Name | Role |
 | --- | --- |
@@ -138,7 +138,7 @@ Atlas adds compositional helpers through Strudel's registration API rather than 
 | `atlasScene` | A standalone scene-composition helper |
 | `atlasArrange` | A standalone arrangement helper |
 
-The source and tests are authoritative for exact signatures and parameter bounds. These names are intentionally separate from native Strudel vocabulary. Catalog labels must say when an example requires Atlas. Portable exports use expanded native operations where the arranger generates them.
+The source and tests are authoritative for exact signatures and parameter bounds. These names are intentionally separate from native Strudel vocabulary. Catalog labels must say when an example requires strudelgedudel. Portable exports use expanded native operations where the arranger generates them.
 
 Registration occurs against the engine's own Pattern constructor. Mixing a separately bundled core instance with the engine instance can produce confusing prototype and registration behavior, so the integration should import and register coherently within the engine build. Tests should use the same version family as production.
 

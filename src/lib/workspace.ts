@@ -175,6 +175,7 @@ export function normalizeLayout(input: unknown): Layout {
       for (const key of ["subject", "query", "category"] as const)
         if (typeof v[key] === "string")
           p[key] = (v[key] as string).slice(0, 200);
+      if (p.view === "functions" && p.category === "Atlas extensions") p.category = "Studio extensions";
       return p;
     }
     if (v.type !== "split" || !["columns", "rows"].includes(v.axis as string))
