@@ -26,10 +26,117 @@ async function launch() {
 }
 const codeBox = () => page.getByRole("textbox", { name: "Strudel code" }).first();
 const waitFor = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 12000 });
+const project = () => page.evaluate(() => JSON.parse(localStorage.getItem("strudel-atlas-v1")));
+async function importProject(data) {
+  await page.locator("#project-file").setInputFiles({
+    name: "project.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
+  });
+  await waitFor(code => JSON.parse(localStorage.getItem("strudel-atlas-v1")).code === code &&
+    document.querySelector("#toast")?.textContent.startsWith("Project imported"), data.code);
+}
+async function exerciseBuilder(top, play) {
+  const builder = page.getByRole("region", { name: "Build a loop pane" });
+  const stop = top.getByRole("button", { name: "Stop", exact: true });
+  assert.equal(await builder.isVisible(), true);
+  assert.equal(await builder.locator(".drum-pad").count(), 24);
+  assert.equal(await builder.locator('.drum-pad[aria-pressed="true"]').count(), 2);
+  assert.equal((await project()).bpm, 120);
+  const snare = builder.getByRole("button", { name: "Snare, beat 2", exact: true });
+  assert.equal(await snare.getAttribute("data-suggested"), "");
+  await builder.getByRole("button", { name: "Kick, beat 1", exact: true }).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await snare.evaluate(el => document.activeElement === el && el.tabIndex === 0), true);
+  await play.click();
+  await waitFor(() => document.querySelector(".sounding-pad[data-drum=kick]") && document.querySelector(".sounding-token")?.textContent === "c2");
+  await waitFor(() => /Bar [2-9]/.test(document.querySelector("[data-loop-clock]").textContent));
+  await snare.focus();
+  await page.keyboard.press("Space");
+  await waitFor(() => document.querySelector(".sounding-pad[data-drum=snare]") &&
+    [...document.querySelectorAll(".sounding-token")].some(el => el.textContent === "white"));
+  assert.doesNotMatch(await builder.locator("[data-loop-clock]").innerText(), /Bar 1\b/);
+  assert.equal(await snare.getAttribute("aria-pressed"), "true");
+  assert.equal(await snare.evaluate(el => document.activeElement === el), true);
+  await builder.getByRole("button", { name: "Snare, beat 4", exact: true }).click();
+  await builder.getByRole("button", { name: "Hi-hat, after beat 2", exact: true }).click();
+  await waitFor(() => document.querySelector(".sounding-pad[data-drum=hat]") &&
+    [...document.querySelectorAll(".sounding-token")].some(el => el.textContent === "pink"));
+  if (process.env.ATLAS_BUILDER_SCREENSHOT) await page.screenshot({ path: process.env.ATLAS_BUILDER_SCREENSHOT });
+  await builder.getByRole("button", { name: /Add notes/ }).click();
+  await builder.getByLabel("Note on beat 1").selectOption("c4");
+  await builder.getByLabel("Note on beat 3").selectOption("g4");
+  await waitFor(() => document.querySelector('[data-note-beat="2"].at-tick') &&
+    [...document.querySelectorAll(".sounding-token")].some(el => el.textContent === "g4"));
+  await builder.getByRole("button", { name: /Shape the sound/ }).click();
+  const number = builder.getByLabel("Tempo (BPM)");
+  await number.fill("150");
+  await number.press("Enter");
+  await builder.getByLabel("Melody sound").selectOption("sawtooth");
+  await builder.getByRole("checkbox", { name: /Reverb/ }).check();
+  await builder.getByLabel("Song name").fill("Kitchen break");
+  // Check the actual scheduler's tempo and instrument after live edits.
+  await top.getByRole("button", { name: "Player", exact: true }).click();
+  await waitFor(() => document.querySelector("[data-playing-bpm]")?.textContent === "150" &&
+    [...document.querySelectorAll(".voice-row")].some(row => row.textContent.includes("sawtooth")));
+  await top.getByRole("button", { name: "Build a loop", exact: true }).click();
+  const composed = await project();
+  assert.equal(composed.bpm, 150);
+  assert.match(composed.code, /room\(0\.35\)/);
+  assert.match(composed.code, /'sawtooth'/);
+  await builder.getByRole("button", { name: "Save to Songs" }).click();
+  assert.equal(await page.locator(".pane").count(), 2);
+  assert.equal(await page.getByRole("region", { name: "Saved song pane" }).isVisible(), true);
+  await stop.click();
+  await top.getByRole("button", { name: "Songs", exact: true }).click();
+  await page.getByRole("button", { name: "Kitchen break", exact: true }).click();
+  await page.getByRole("button", { name: "Load full song" }).click();
+  assert.equal((await project()).code, composed.code);
+  assert.equal((await project()).bpm, 150);
+  const handwritten = `note("a3").s('sine') // handwritten`;
+  await codeBox().fill(handwritten);
+  const tempoInput = page.locator('[data-view="editor"] [data-field="bpm"]');
+  await tempoInput.fill("137");
+  await tempoInput.press("Tab");
+  await top.getByRole("button", { name: "Build a loop", exact: true }).click();
+  await builder.getByRole("button", { name: "Drums", exact: true }).click();
+  await builder.getByRole("button", { name: "Hi-hat, beat 4", exact: true }).click();
+  assert.equal((await project()).code, handwritten);
+  assert.equal((await project()).bpm, 137);
+  assert.equal(await play.isVisible(), true);
+  await builder.getByRole("button", { name: "Load & play loop" }).click();
+  await waitFor(() => document.querySelector(".sounding-pad") && document.querySelector(".sounding-token"));
+  await page.getByRole("button", { name: "Undo load" }).click();
+  assert.equal((await project()).code, handwritten);
+  assert.equal((await project()).bpm, 137);
+  assert.equal(await play.isVisible(), true);
+  const exportedModel = (await project()).loop;
+  await top.getByRole("button", { name: "Songs", exact: true }).click();
+  await page.getByRole("button", { name: "Kitchen break", exact: true }).click();
+  await page.getByRole("button", { name: "Edit saved loop" }).click();
+  assert.deepEqual((await project()).loop, composed.loop);
+  assert.equal(await builder.getByRole("button", { name: "Hi-hat, beat 4", exact: true }).getAttribute("aria-pressed"), "false");
+  await page.getByRole("button", { name: "Undo load" }).click();
+  assert.deepEqual((await project()).loop, exportedModel);
+  assert.equal((await project()).code, handwritten);
+  await app.close(); app = undefined;
+  await launch();
+  assert.deepEqual((await project()).loop, exportedModel);
+  assert.equal((await project()).code, handwritten);
+  assert.equal(await page.getByRole("button", { name: "Load & play loop" }).isVisible(), true);
+  const beforeImport = await project();
+  await importProject({ version: 1, song: beforeImport.song, code: 'note("d3")', bpm: 94 });
+  assert.deepEqual((await project()).loop.notes, ["~", "~", "~", "~"]);
+  assert.equal((await project()).bpm, 94);
+  await importProject({ version: 1, ...beforeImport });
+  assert.deepEqual((await project()).loop, exportedModel);
+  assert.equal(await page.getByRole("button", { name: "Play", exact: true }).isVisible(), true);
+  console.log("Packaged loop builder passed real pad/source timing, continuous live edits, melody, tempo, sound, saving, draft protection, undo and restart.");
+}
 try {
   await launch();
+  await exerciseBuilder(page.locator(".app-header"), page.getByRole("button", { name: "Play", exact: true }));
   const song = page.locator("[data-player-title]");
-  assert.equal(await song.textContent(), "Breakbeat 199");
   const top = page.locator(".app-header");
   const play = top.getByRole("button", { name: "Play", exact: true });
   assert.equal(await page.getByRole("button", { name: "Play", exact: true }).count(), 1);
@@ -47,6 +154,7 @@ try {
   await top.getByRole("button", { name: "Songs", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search songs" }).fill("199");
   await page.getByRole("button", { name: "Breakbeat 199", exact: true }).click();
+  await page.getByRole("button", { name: "Load full song" }).click();
   assert.equal(await page.locator(".pane").count(), 2);
   await page.getByRole("button", { name: "Back to songs" }).click();
   assert.equal(await page.getByRole("searchbox", { name: "Search songs" }).inputValue(), "199");
@@ -131,6 +239,17 @@ try {
   assert.match(await codeBox().innerText(), /b3/);
   assert.equal(await page.locator(".cm-editor").count(), 2);
   assert.equal(await page.locator(".sounding-token").count(), 0);
+  // An earlier installation could have a persisted layout before its first draft save.
+  await page.evaluate(() => {
+    localStorage.removeItem("strudel-atlas-v1");
+    localStorage.setItem("strudel-atlas-layout-v1", JSON.stringify({ type: "split", id: "old-layout", axis: "columns", ratio: .36,
+      a: { type: "panel", id: "old-player", view: "player" }, b: { type: "panel", id: "old-code", view: "editor" } }));
+  });
+  await app.close(); app = undefined;
+  await launch();
+  assert.equal(await page.locator("[data-player-title]").textContent(), "Breakbeat 199");
+  assert.equal(await page.locator('[data-field="bpm"]').inputValue(), "199");
+  assert.equal(await page.getByRole("region", { name: "Build a loop pane" }).count(), 0);
   assert.deepEqual(errors, []);
   console.log("Packaged desktop passed navigation and back, one transport, drum loop and return, undo, holding a live target list, safe shortcuts, edit/apply, split panes, event inspection and restart persistence.");
 } catch (error) {

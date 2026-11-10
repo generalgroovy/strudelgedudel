@@ -114,9 +114,14 @@ window.addEventListener("message", async (event) => {
     return;
   activeRequest = request;
   sourceSize = code.length;
-  stopMonitor();
+  const keepClock = event.data.keepClock === true && event.data.play && repl.scheduler.started && monitor !== undefined;
+  if (keepClock) {
+    // Already queued hits belong to the previous source offsets.
+    hits = [];
+    last = null;
+  } else stopMonitor();
   try {
-    hush();
+    if (!keepClock) hush();
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
     const pattern = await repl.evaluate(prefix + code, false);
     if (request !== activeRequest) return;
@@ -138,7 +143,7 @@ window.addEventListener("message", async (event) => {
         onset: hap.hasOnset(),
         value: JSON.parse(JSON.stringify(hap.value)),
       }));
-    if (event.data.play) {
+    if (event.data.play && !keepClock) {
       await initAudio();
       await getAudioContext().resume();
       if (request !== activeRequest) return;

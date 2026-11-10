@@ -4,6 +4,10 @@
 
 The desktop executable opens a sandboxed Electron window at `atlas://studio/index.html`. A protocol handler serves assets from the packaged renderer. The engine runs in an opaque-origin child frame with its own content security policy. The window uses its own per-user persistent profile. It needs no loopback port.
 
+The loop builder compiles eight-step drum rows and four pitched beats to ordinary Strudel. Project data holds the controls, draft and BPM. Song records can carry the same controls when their generated source matches the saved song. Loading one restores its editable grid. A hand edit disconnects the grid from the draft until the sources and tempo match again or the user explicitly loads the loop.
+
+Edits to the playing loop replace the pattern on the running scheduler. The host coalesces successive changes during evaluation and cancels them on Stop. The engine discards old source locations at each revision and retains the audio clock. The bar ruler, drum pads and code highlights use the same stream of scheduled events.
+
 Strudel mini-notation atoms carry UTF-16 source locations through pattern operations. The engine observes scheduled onsets through a non-dominant Pattern trigger, preserving the original audio output. Subtracting the exact extension prelude length maps each location to the user's draft. Source ranges come from the interpreter for that revision. [Strudel REPL internals](https://strudel.cc/technical-manual/repl/)
 
 Each onset carries its scheduled Web Audio time and a duration in cycles. Atlas converts that duration using the scheduler's cycles per second at the onset. The player samples the audio device presentation clock and retains the tempo segments spanning the scheduler's lookahead. Source marks span the nominal event interval, and the four-beat ruler keeps moving through rests. Reverb, delay and release tails may continue beyond a source mark. Events without source locations still appear in voice activity. Stopping or switching evaluations clears the visual stream. An edited draft only receives source ranges when it matches the playing revision.

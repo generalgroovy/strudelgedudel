@@ -1,0 +1,47 @@
+.pane[data-view="builder"] .pane-body { padding: clamp(12px, 4cqw, 25px); }
+.loop-builder { max-width: 52rem; }
+.loop-stages { display: flex; gap: 3px; border-bottom: 1px solid var(--line); margin: 0 0 22px; }
+.loop-stages button { background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 11px; }
+.loop-stages button[aria-current="step"] { color: var(--mint); border-bottom-color: var(--mint); }
+.loop-stages button:hover { color: var(--ink); background: #25302e; }
+.loop-builder h2 { font-size: clamp(21px, 6cqw, 28px); font-weight: 620; letter-spacing: -.5px; margin: 0; }
+.loop-cue { color: #c7d3cf; line-height: 1.5; margin: 6px 0 18px; }
+.loop-grid-scroll { overflow-x: auto; padding: 3px; margin: 0 -3px; }
+.loop-meter { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin: 4px 0 10px; }
+.loop-grid { min-width: 245px; }
+.drum-row { display: grid; grid-template-columns: minmax(45px, 1.3fr) repeat(8, minmax(18px, 1fr)); gap: clamp(2px, .9cqw, 6px); align-items: center; margin-bottom: 6px; }
+.drum-row b { font-size: 13px; font-weight: 600; }
+.tick-labels span { text-align: center; font: 12px Consolas, monospace; color: var(--muted); border-radius: 3px; padding: 3px 0; }
+.tick-labels span.at-tick { color: #222018; background: #f0cd89; }
+.drum-pad { position: relative; display: grid; place-items: center; min-width: 0; min-height: 32px; height: clamp(32px, 8cqw, 45px); padding: 0; border: 1px solid #465455; background: #202829; border-radius: 5px; }
+.drum-pad:nth-child(even) { border-left-color: #72827f; }
+.drum-pad[data-suggested] { border: 1px dashed #aac9b4; }
+.drum-pad[data-suggested] span::before { content: "+"; font: 18px/1 Consolas, monospace; color: #c0ddcb; }
+.drum-pad[aria-pressed="true"] { border-color: #80b79a; background: #59886e; }
+.drum-pad[aria-pressed="true"] span { background: #e3f2e9; width: 9px; height: 9px; border-radius: 50%; }
+.drum-pad.at-tick { box-shadow: inset 0 -2px #d9ba7a; }
+.drum-pad.sounding-pad { background: #f0cd89; border-color: #f0cd89; }
+.drum-pad.sounding-pad span { background: #3c3020; }
+.loop-phrase { border-block: 1px solid var(--line); margin: 19px 0; padding: 12px 0; }
+.loop-phrase > code { color: #c4e5d2; overflow-wrap: anywhere; font: 13px/1.6 Consolas, "Liberation Mono", monospace; }
+.loop-phrase p, .loop-melody-hint { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
+.loop-next { color: #cce7d7; border-color: #51695d; }
+.loop-load { padding: 11px 13px; border: 1px solid #6c6650; border-radius: 5px; margin-bottom: 18px; }
+.loop-load p { margin: 0 0 8px; }
+.loop-load small { display: block; color: var(--muted); margin-top: 6px; }
+.melody-row { display: grid; gap: 7px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.loop-builder label { display: grid; gap: 5px; margin: 0; color: #bfccc7; font-size: 13px; }
+.melody-row label { border-top: 2px solid var(--line); padding-top: 7px; }
+.melody-row label.at-tick { border-color: #f0cd89; color: #f0cd89; }
+.loop-builder select, .loop-builder input:not([type="checkbox"]) { width: 100%; min-width: 0; min-height: 32px; }
+.loop-settings { display: grid; grid-template-columns: minmax(75px, 1fr) minmax(120px, 2fr); gap: 12px; }
+.loop-builder .loop-check { display: flex; align-items: center; gap: 8px; margin: 15px 0; }
+.loop-melody-hint button { font-size: inherit; padding: 1px 5px; }
+.loop-save { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; border-top: 1px solid var(--line); padding-top: 17px; margin-top: 19px; }
+.loop-save label { flex: 1 1 140px; }
+.loop-builder :focus-visible { outline: 2px solid #c2decf; outline-offset: 2px; }
+@container (max-width: 280px) {
+  .loop-stages { flex-wrap: wrap; }
+  .loop-stages button { padding: 6px; }
+  .melody-row, .loop-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

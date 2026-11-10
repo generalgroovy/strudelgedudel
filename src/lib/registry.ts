@@ -1,4 +1,5 @@
 /** Portable song records. Importing or selecting a record never evaluates its code. */
+import { compileLoop, normalizeLoop, type Loop } from "./loop";
 export const REGISTRY_FORMAT = "strudel-atlas-registry";
 export const REGISTRY_STORAGE = "strudel-atlas-registry-v1";
 export const REGISTRY_LIMITS = { songs: 32, code: 60000, file: 4000000 };
@@ -15,6 +16,7 @@ export type SongRecord = {
   notes: string;
   tags: string[];
   code: string;
+  loop?: Loop;
   sources: { title: string; url: string; note: string }[];
   sections: { name: string; cycles: number; notes: string }[];
   parts: { id: string; name: string }[];
@@ -40,7 +42,7 @@ export function normalizeRecord(value: unknown, fallbackId = newSongId()): SongR
   const validDate = (date: unknown) => typeof date === "string" && Number.isFinite(Date.parse(date))
     ? new Date(date).toISOString() : "";
   const partIds = new Set<string>();
-  return {
+  const record: SongRecord = {
     id: typeof v.id === "string" && /^[a-z][a-z0-9-]{0,79}$/.test(v.id) ? v.id : fallbackId,
     title: text(v.title, 120, "Untitled song"),
     artist: text(v.artist, 120),
@@ -66,6 +68,12 @@ export function normalizeRecord(value: unknown, fallbackId = newSongId()): SongR
     }),
     createdAt: validDate(v.createdAt), updatedAt: validDate(v.updatedAt),
   };
+  if (v.loop && typeof v.loop === "object" && Number.isInteger(record.bpm)) {
+    const loop = normalizeLoop(v.loop);
+    if (compileLoop(loop) === record.code.replace(/\r\n?/g, "\n"))
+      record.loop = { ...loop, bpm: record.bpm, title: record.title.slice(0, 80) };
+  }
+  return record;
 }
 export function registryDocument(songs: SongRecord[]) {
   return { format: REGISTRY_FORMAT, version: 1, songs };

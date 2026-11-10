@@ -8,6 +8,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       ${action("apply-edits", "Apply edits", 'class="apply-edits" title="Play the edited code from the beginning (Ctrl+Enter)" hidden')}
     </div>
     <nav class="tool-nav" aria-label="Studio tools">
+      ${action("open-tool", "Build a loop", 'data-tool="builder"')}
       ${action("open-tool", "Player", 'data-tool="player"')}
       ${action("show-registry", "Songs", 'data-tool="registry"')}
       ${action("open-tool", "Lessons", 'data-tool="lessons"')}
@@ -21,7 +22,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
     <label for="add-view">Add a tool beside the active pane</label>
     <div class="add-tool-row"><select id="add-view">${paneOptions}</select>${action("add-pane", "Add pane")}</div>
     <label>Arrange panes<select id="layout-preset">
-      <option value="">Choose a layout…</option><option value="studio">Player + code</option>
+      <option value="">Choose a layout…</option><option value="build">Build a loop + code</option><option value="studio">Player + code</option>
       <option value="default">Functions + code</option><option value="lessons">Lessons + code</option>
       <option value="registry">Songs + song details + code</option><option value="song">Song builder + code</option>
       <option value="reference">Reference audio + code</option><option value="all">Six tools</option>

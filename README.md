@@ -4,11 +4,23 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 ## Open the desktop app
 
-On an installed machine, open **Strudel Atlas** from the desktop or Applications menu. On a fresh profile, **Breakbeat 199** is ready at **199 BPM**. Press **Play** in the top toolbar. Your saved draft opens on subsequent launches.
+Open **Strudel Atlas** from the desktop or Applications menu. A new profile opens **Build a loop** beside **Code** with a two-hit kick pattern at 120 BPM. Returning users can open **Build a loop** in the top toolbar.
 
-[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.2.1-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
+[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.3.0-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
+
+## Build your first loop
+
+1. Press **Play**. Click the suggested **+** on the snare row under **2**. The pad and the matching word in Code light up when the snare sounds. Click a filled pad to remove the hit. You can also Tab into the grid, move with the arrow keys and toggle a pad with Space.
+2. Choose **Add notes**. Set beat 1 to **C4** and beat 3 to **G4**. Leave the other two on **Rest** to hear the drums between the notes. Edits take effect while the bar keeps moving.
+3. Open **Sound & save**, change the tempo or melody sound, then name the loop and choose **Save to Songs**. **Edit saved loop** reopens its pads and pitches. Exporting the song as JSON carries those controls to another device.
+
+If Code contains a different draft, the builder keeps its loop separate. **Load & play loop** puts it in Code. **Undo load** brings back the previous draft and tempo.
+
+![Kick, snare and hi-hat pads with their playing Strudel source in the desktop editor](docs/loop-builder.png)
 
 ## Use the player
+
+Open **Songs → Breakbeat 199 → Load full song**, then choose **Player** to explore the original 199 BPM arrangement.
 
 1. Press **Play** to hear the full song, or **Play drum loop** to hear the percussion immediately. The player shows which section is sounding. **Play full song** returns from practice to the arrangement.
 2. Watch the amber words in the code as the notes play. Choose **Hold list** under **Playing code** to keep the current words available. Select one to jump to its line. **Resume list** follows the music again.

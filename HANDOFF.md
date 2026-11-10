@@ -1,6 +1,6 @@
 # Strudel Atlas desktop handoff
 
-The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.2.1 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.3.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
 ## Continue on Linux
 
@@ -10,11 +10,13 @@ With Node 24 and a graphical desktop, run these commands in the checkout.
     npm test
     codex "$(cat CONTINUE_PROMPT.md)"
 
-Open **Strudel Atlas** from the desktop or Applications. A fresh profile opens **Player + code** with **Breakbeat 199** loaded at **199 BPM** and the transport stopped. The top toolbar plays or stops the current code from any pane. Under Playing code, Hold list lets you pick a fast-moving word and jump to its line. The eight-section original arrangement has six selectable parts and lasts 158 bars. Choose **Play drum loop** in the player for immediate percussion, then **Play full song** to return.
+Open **Strudel Atlas** from the desktop or Applications. A fresh profile opens a stopped two-hit loop at 120 BPM beside its code. Press **Play** and click the suggested snare pad. Existing profiles keep their draft, tempo and layout. Open **Songs → Breakbeat 199 → Load full song → Player** for the eight-section 199 BPM arrangement. Choose **Play drum loop** for immediate percussion and **Play full song** to return.
 
 The earlier browser workspace has its own storage. Use the project and registry JSON exports to transfer user work. Avoid importing or altering a browser profile. The original private [source repository](https://github.com/generalgroovy/strudel-atlas) remains provenance. Push continuation changes to this handoff repository.
 
 ## Player and navigation update
+
+**Build a loop** offers eight-step drum rows, four melody beats, tempo, timbre, reverb and a named registry save. Each pane can show a different building step. A matching draft updates in place during playback through the existing Strudel scheduler. Hand editing the code detaches the controls. Loading a loop is explicit and reversible. Project v1 and saved-song JSON can carry the underlying loop data. The packaged tests also reopen a saved loop and undo back to the user's prior working grid.
 
 Songs, Lessons and Functions share the companion pane in the two-pane studio. Browsing retains the code. Back restores the last search within that pane. Explicit splits still open an additional tool. Playback stays in the top toolbar, and Apply edits appears when the draft differs from the playing source. Workspace contains the layout and project controls. The versioned installer updates the existing shortcut.
 
@@ -31,6 +33,7 @@ Songs, Lessons and Functions share the companion pane in the two-pane studio. Br
 | Area | Files and purpose |
 | --- | --- |
 | Host UI and persistence | `src/main.ts`, `src/ui/views.ts`, `src/style.css` |
+| Beginner loop builder | `src/lib/loop.ts` compiles the controls to Strudel. `src/ui/loop.ts` shows suggested hits and marks actual playback. |
 | Split-pane structure | `src/lib/workspace.ts`: bounded binary layout tree, selections, sizing, presets |
 | Audio boundary | `src/lib/audio.ts`: host/frame protocol; `src/engine.ts`: real Strudel evaluation and transport |
 | Song builder | `src/lib/song.ts`: bounded import normalization, voice/section routing, native source generation |
@@ -46,6 +49,8 @@ The runtime pins `@strudel/web` 1.3.0 and core/mini/tonal/transpiler 1.2.6. Node
 One cycle means four beats in the app's tempo controls. Tempo-setting user code can override the displayed default. Ordinary routing strings in Strudel source must use single quotes; double quotes are patternified by its transpiler. `SECTION = -1` plays the full bundled form, `0..7` loops a section, and `PART` chooses a named voice. Keep the `@atlas-section` and `@atlas-part` marker comments.
 
 ## Verification and continuation
+
+The 0.3.0 suite contains 160 passing Node tests. The Windows packaged check exercised the suggested snare with the keyboard, continued past bar one through live edits, changed melody and tempo, and restored a handwritten draft and its separate grid after loading a saved song. The same checks run against the installed Debian package in CI.
 
 The local Windows desktop checks cover clean installation, packaging, real Strudel events during playback, simultaneous voices, rests, clickable source ranges, stale draft suppression, split editors, inspect, stop and restart persistence. The screenshot in the README comes from the packaged application. GitHub Actions runs the same application tests on Ubuntu and Windows. Exact run results are available in the private repository’s Actions history. Physical speaker response and a full-length listening session require a listener.
 

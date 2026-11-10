@@ -21,12 +21,15 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     evaluating = false,
     request = 0;
   let queued: { code: string; bpm: number; play: boolean } | undefined;
+  let revision: { code: string; bpm: number } | undefined;
+  let pendingPlay = false;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let submitted = "";
   const clearLive = () => callbacks.live(null, submitted);
-  const update = () => callbacks.transport(playing, evaluating || !!queued);
+  const update = () => callbacks.transport(playing, (!playing && evaluating) || !!queued);
   function boot() {
     ready = playing = evaluating = false;
+    revision = undefined;
     channel = crypto.randomUUID();
     frame = document.createElement("iframe");
     frame.title = "Isolated Strudel audio controls";
@@ -40,6 +43,8 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   function stop() {
     clearTimeout(watchdog);
     queued = undefined;
+    revision = undefined;
+    pendingPlay = false;
     request++;
     if (evaluating) boot();
     else frame?.contentWindow?.postMessage({ channel, type: "stop", request }, "*");
@@ -48,6 +53,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     update();
   }
   function evaluate(code: string, bpm: number, play: boolean) {
+    revision = undefined;
     if (play) callbacks.beforePlay();
     if (evaluating) {
       clearTimeout(watchdog);
@@ -67,17 +73,21 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       callbacks.status("Keep a pattern under 60,000 characters.", true);
       return;
     }
+    submit(code, bpm, play, false);
+  }
+  function submit(code: string, bpm: number, play: boolean, keepClock: boolean) {
     request++;
     submitted = code;
+    pendingPlay = play;
+    playing = keepClock;
     clearLive();
-    playing = false;
     evaluating = true;
     update();
-    callbacks.status(
+    if (!keepClock) callbacks.status(
       play ? "Evaluating and starting sound…" : "Querying cycles 0–4…",
     );
     frame.contentWindow?.postMessage(
-      { channel, type: "evaluate", code, bpm, play, request },
+      { channel, type: "evaluate", code, bpm, play, request, keepClock },
       "*",
     );
     watchdog = setTimeout(() => {
@@ -111,6 +121,12 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       clearTimeout(watchdog);
       evaluating = false;
       playing = data.playing;
+      if (playing && revision) {
+        const next = revision;
+        revision = undefined;
+        submit(next.code, next.bpm, true, true);
+        return;
+      }
       callbacks.result(data.events, data.total);
       callbacks.status(
         playing
@@ -127,6 +143,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     ) {
       clearTimeout(watchdog);
       evaluating = playing = false;
+      revision = undefined;
       clearLive();
       callbacks.status(data.message, true);
       update();
@@ -142,6 +159,13 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   return {
     stop,
     evaluate,
+    reviseLoop(previous: string, code: string, bpm: number) {
+      // Only replace a playing or explicitly starting version of this same loop.
+      if (previous !== (revision?.code ?? queued?.code ?? submitted)) return;
+      if (queued?.play) queued = { code, bpm, play: true };
+      else if (evaluating && pendingPlay) revision = { code, bpm };
+      else if (playing) submit(code, bpm, true, true);
+    },
     setTempo(bpm: number) {
       frame.contentWindow?.postMessage({ channel, type: "tempo", bpm }, "*");
     },

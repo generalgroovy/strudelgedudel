@@ -1,5 +1,11 @@
 # Verification record
 
+## Live loop builder · v0.3.0
+
+The interpreter tests query the generated Strudel for exact kick and snare beats, offbeat hats, melody pitches, timbre, reverb and silence. They check source locations, bounded project imports and the optional editable grid in song JSON.
+
+The packaged desktop test starts offline in Build a loop, listens to the scheduler through the visible pad and code highlights, adds a snare after bar one, and checks that the bar advances through live edits. It changes pitches, instrument and tempo, saves and reloads a loop, and checks that loading and undoing preserve a separate handwritten draft and its BPM. The same run exercises the full 199 BPM player afterward. The README images come from the packaged Windows application.
+
 ## Desktop navigation and practice · v0.2.1
 
 The packaged UI test starts with a fresh temporary profile, switches between a narrow stacked and split workspace, browses songs and functions, restores each search and returns to the same two-pane player. It runs the full song and drum-only practice, holds source targets across a bar change, returns to the arrangement and undoes the load. It checks a space inside the editor, the transport shortcut outside it, Escape in the workspace menu, edit/apply visibility, opening the event pane, and persistence after restart. Windows and Ubuntu use the same test.
