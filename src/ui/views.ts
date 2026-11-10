@@ -92,9 +92,12 @@ export function detailView(p: Panel) {
 }
 export function editorView(bpm: number) {
   return `<div class="editor-heading"><span>Pattern code</span><label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
-    <div class="editor-mount"></div><div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Enter · Play / apply edits</span></div>
-    <div class="editor-secondary">${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}<label class="inline-field" title="The pattern can set its own tempo">Default BPM <input aria-label="Default tempo in beats per minute" data-field="bpm" type="number" min="30" max="240" value="${bpm}"></label></div>
-    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><div class="actions">${action("save-new-song", "Save draft as song")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
+    <div class="editor-mount"></div>
+    <aside class="compile-problem" aria-label="Compilation error" hidden><div><strong data-error-location></strong> <span data-error-message></span></div>
+      ${action("go-to-error", "Go to error", "hidden")}<details hidden><summary>Compiler details</summary><code data-error-detail></code></details></aside>
+    <div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Enter · Play / apply edits</span></div>
+    <div class="editor-secondary">${action("find-code", "Find / replace", 'title="Find or replace text in this editor (Ctrl+F)"')}${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}<label class="inline-field" title="The pattern can set its own tempo">Default BPM <input aria-label="Default tempo in beats per minute" data-field="bpm" type="number" min="30" max="240" value="${bpm}"></label></div>
+    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><p>Double-click a note inside quotes to select the whole phrase. Type an opening bracket around a selection to group it. Ctrl+/ toggles a line comment.</p><div class="actions">${action("line-code", "Go to line…")}${action("save-new-song", "Save draft as song")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
 }
 export function lessonState(p: Panel) {
   const [id, index] = (p.subject || "").split(":");

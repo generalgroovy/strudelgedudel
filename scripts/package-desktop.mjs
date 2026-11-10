@@ -16,7 +16,7 @@ try {
   await mkdir(join(stage, "licenses"));
   for (const file of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) await cp(join(root, file), join(stage, "licenses", file));
   for (const name of ["electron", "@codemirror/state", "@codemirror/view", "@codemirror/language", "@codemirror/commands",
-    "@codemirror/lang-javascript", "@codemirror/autocomplete", "@codemirror/lint", "@lezer/common", "@lezer/highlight",
+    "@codemirror/lang-javascript", "@codemirror/autocomplete", "@codemirror/lint", "@codemirror/search", "@lezer/common", "@lezer/highlight",
     "@lezer/javascript", "@lezer/lr", "crelt", "style-mod", "w3c-keyname", "@marijn/find-cluster-break"]) {
     await cp(join(root, "node_modules", name, "LICENSE"), join(stage, "licenses", name.replaceAll("/", "-") + ".txt"));
   }

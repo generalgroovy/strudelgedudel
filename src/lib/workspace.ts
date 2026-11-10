@@ -1,5 +1,6 @@
 export const PANEL_VIEWS = {
   builder: "Build a loop",
+  sheets: "Cheat sheets",
   functions: "Functions",
   detail: "Function reference",
   player: "Live player",

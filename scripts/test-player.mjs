@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
+import { exerciseEditor } from "./check-editor.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const profile = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
@@ -136,6 +137,7 @@ async function exerciseBuilder(top, play) {
 try {
   await launch();
   await exerciseBuilder(page.locator(".app-header"), page.getByRole("button", { name: "Play", exact: true }));
+  await exerciseEditor(page);
   const song = page.locator("[data-player-title]");
   const top = page.locator(".app-header");
   const play = top.getByRole("button", { name: "Play", exact: true });

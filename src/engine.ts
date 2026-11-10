@@ -1,5 +1,6 @@
-import { initStrudel, getAudioContext, initAudio, hush } from "@strudel/web";
+import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini } from "@strudel/web";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
+import { compileProblem } from "./lib/diagnostics";
 
 import { audibleTime, playbackFrame, scheduledHit, type ScheduledHit, type LiveFrame } from "./lib/live";
 
@@ -11,6 +12,8 @@ const send = (type: string, payload: Record<string, unknown> = {}) =>
   parent.postMessage({ channel, type, ...payload }, "*");
 let repl: any;
 let activeRequest = 0;
+let compilingRequest: number | undefined;
+let compilationLog = "";
 let sourceSize = 0;
 let hits: ScheduledHit[] = [];
 let clockSegments: { at: number; cycle: number; cps: number }[] = [];
@@ -54,6 +57,10 @@ document.addEventListener("strudel.log", ((event: CustomEvent) => {
     detail &&
     (detail.type === "error" || /\berror:/i.test(String(detail.message)))
   ) {
+    if (compilingRequest === activeRequest) {
+      compilationLog = String(detail.message);
+      return;
+    }
     stopMonitor();
     if (repl) hush();
     send("error", { message: String(detail.message), request: activeRequest });
@@ -83,10 +90,8 @@ async function boot() {
         }
       }, false);
     },
-    onEvalError: (error: Error) =>
-      send("error", { message: error.message, request: activeRequest }),
     onUpdateState: (state: any) => {
-      if (state.schedulerError)
+      if (state.schedulerError && compilingRequest !== activeRequest)
         send("error", {
           message: String(state.schedulerError),
           request: activeRequest,
@@ -101,6 +106,7 @@ window.addEventListener("message", async (event) => {
   const { type, code, bpm, request } = event.data;
   if (type === "stop") {
     activeRequest = request;
+    compilingRequest = undefined;
     stopMonitor();
     hush();
     send("stopped", { request });
@@ -113,6 +119,8 @@ window.addEventListener("message", async (event) => {
   if (type !== "evaluate" || typeof code !== "string" || code.length > 60000)
     return;
   activeRequest = request;
+  compilingRequest = request;
+  compilationLog = "";
   sourceSize = code.length;
   const keepClock = event.data.keepClock === true && event.data.play && repl.scheduler.started && monitor !== undefined;
   if (keepClock) {
@@ -126,13 +134,7 @@ window.addEventListener("message", async (event) => {
     const pattern = await repl.evaluate(prefix + code, false);
     if (request !== activeRequest) return;
     if (!pattern || repl.state.evalError) {
-      send("error", {
-        message:
-          repl.state.evalError?.message ||
-          "End your code with a Strudel pattern.",
-        request,
-      });
-      return;
+      throw repl.state.evalError || new Error("End your code with a Strudel pattern.");
     }
     const haps = pattern.queryArc(0, 4, { _cps: repl.scheduler.cps });
     const events = haps
@@ -143,6 +145,8 @@ window.addEventListener("message", async (event) => {
         onset: hap.hasOnset(),
         value: JSON.parse(JSON.stringify(hap.value)),
       }));
+    if (compilationLog) throw new Error(compilationLog);
+    compilingRequest = undefined;
     if (event.data.play && !keepClock) {
       await initAudio();
       await getAudioContext().resume();
@@ -160,10 +164,13 @@ window.addEventListener("message", async (event) => {
     });
   } catch (e) {
     if (request !== activeRequest) return;
+    const problem = compilingRequest === request ? compileProblem(e, code, prefix, parseMini) : undefined;
+    compilingRequest = undefined;
     stopMonitor();
     hush();
     send("error", {
-      message: e instanceof Error ? e.message : String(e),
+      message: problem?.message ?? (e instanceof Error ? e.message : String(e)),
+      problem,
       request,
     });
   }

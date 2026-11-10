@@ -2,6 +2,10 @@
 
 ## Desktop playback
 
+CodeMirror handles selection wrapping and quote-aware double clicks in each Code pane. A single editor transaction wraps the selection and preserves its direction. The JavaScript syntax tree provides string boundaries for double clicks, including escaped quotes and multiline templates.
+
+The engine sends compilation problems with their request ID. It subtracts the extension prelude from parser offsets and reuses Strudel’s mini parser when a mini-notation report supplies only a line. An unknown name can be marked when there is one matching identifier in the source. Other failures keep an inline explanation. The host applies the diagnostic to the submitted draft and clears it from all Code panes when the draft changes.
+
 The desktop executable opens a sandboxed Electron window at `atlas://studio/index.html`. A protocol handler serves assets from the packaged renderer. The engine runs in an opaque-origin child frame with its own content security policy. The window uses its own per-user persistent profile. It needs no loopback port.
 
 The loop builder compiles eight-step drum rows and four pitched beats to ordinary Strudel. Project data holds the controls, draft and BPM. Song records can carry the same controls when their generated source matches the saved song. Loading one restores its editable grid. A hand edit disconnects the grid from the draft until the sources and tempo match again or the user explicitly loads the loop.

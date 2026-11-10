@@ -1,4 +1,5 @@
 import type { LiveFrame } from "./live";
+import type { CompileProblem } from "./diagnostics";
 export type Hap = {
   begin: number;
   end: number;
@@ -6,6 +7,7 @@ export type Hap = {
   value: Record<string, unknown>;
 };
 type Callbacks = {
+  diagnostic: (source: string, problem: CompileProblem | null) => void;
   status: (message: string, error?: boolean) => void;
   transport: (playing: boolean, evaluating: boolean) => void;
   result: (events: Hap[], total: number) => void;
@@ -53,6 +55,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     update();
   }
   function evaluate(code: string, bpm: number, play: boolean) {
+    callbacks.diagnostic(code, null);
     revision = undefined;
     if (play) callbacks.beforePlay();
     if (evaluating) {
@@ -145,7 +148,8 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       evaluating = playing = false;
       revision = undefined;
       clearLive();
-      callbacks.status(data.message, true);
+      if (data.problem && data.request === request) callbacks.diagnostic(submitted, data.problem);
+      else callbacks.status(data.message, true);
       update();
     }
     if (data.type === "stopped" && data.request === request) {

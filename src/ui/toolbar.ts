@@ -13,6 +13,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       ${action("show-registry", "Songs", 'data-tool="registry"')}
       ${action("open-tool", "Lessons", 'data-tool="lessons"')}
       ${action("open-tool", "Functions", 'data-tool="functions"')}
+      ${action("open-tool", "Cheat sheets", 'data-tool="sheets"')}
     </nav>
     <button id="workspace-button" popovertarget="workspace-options" aria-controls="workspace-options">Workspace <span aria-hidden="true">▾</span></button>
     <div id="engine-mount"></div>

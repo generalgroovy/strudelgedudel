@@ -1,5 +1,11 @@
 # Verification record
 
+## Editor and cheat sheets · v0.4.0
+
+The Windows packaged test typed seven opening delimiters around a multiline selection, checked that the contents stayed selected, and undid each wrap. It double-clicked inside two kinds of quoted strings and on a function name outside them. It exercised automatic closing, Find/replace during playback, Go to line and independent cheat-sheet panes.
+
+Invalid JavaScript, malformed mini-notation and an unknown method produced editor underlines in both Code panes after Play or Inspect. A delayed failure from an older draft left the new draft clear. The test loaded the example track, undid the load and played an effect comparison offline. The 191 Node tests include executable checks for the reference examples and checks that the downloadable Markdown matches the repository editions.
+
 ## Live loop builder · v0.3.0
 
 The interpreter tests query the generated Strudel for exact kick and snare beats, offbeat hats, melody pitches, timbre, reverb and silence. They check source locations, bounded project imports and the optional editable grid in song JSON.

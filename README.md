@@ -6,7 +6,7 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 Open **Strudel Atlas** from the desktop or Applications menu. A new profile opens **Build a loop** beside **Code** with a two-hit kick pattern at 120 BPM. Returning users can open **Build a loop** in the top toolbar.
 
-[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.3.0-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
+[Desktop downloads](https://github.com/generalgroovy/strudel-atlas-handoff/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `Strudel Atlas.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./Strudel-Atlas-0.4.0-linux-x64.deb` and choose **Strudel Atlas** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudel-atlas` executable.
 
 ## Build your first loop
 
@@ -19,6 +19,20 @@ If Code contains a different draft, the builder keeps its loop separate. **Load 
 ![Kick, snare and hi-hat pads with their playing Strudel source in the desktop editor](docs/loop-builder.png)
 
 ## Use the player
+
+### Work in Code
+
+- Double-click a note inside `"c4 e4 g4"` to select the phrase. Type `[` to turn it into `"[c4 e4 g4]"`. The inner text stays selected. Parentheses, square brackets, braces, angle brackets, both quotes and backticks work on selections, including multiple lines. **Ctrl+Z** unwraps the selection. With an empty selection, typing `note(` supplies the closing parenthesis. Typing the closer moves the cursor past it.
+- Choose **Find / replace** or press **Ctrl+F** in Code. **F3** finds the next match. **Esc** closes the search panel. **Draft tools & snapshots → Go to line** jumps within longer tracks.
+- Press **Ctrl+Enter** to compile and play, or choose **Inspect events** to compile silently. If the draft fails, the Code pane displays the reason. A gutter marker and underline identify the source when a position is available. **Go to error** selects the relevant text. Editing clears the old diagnostic.
+
+### Keep a cheat sheet beside the track
+
+Choose **Cheat sheets** in the toolbar. **Track basics** includes a complete kick, snare and bass pattern with explanations of rests, subdivisions, chords, layers and sections. **Effects** groups controls by what you want to hear. Choose **Load comparison** and press **Play** to alternate a plain bass bar with the same notes processed by the selected effect. **Undo load** returns to the previous draft and tempo. Either sheet can be searched, split into another pane or saved as Markdown.
+
+[Track basics](docs/TRACK-CHEAT-SHEET.md) · [Effects](docs/EFFECTS-CHEAT-SHEET.md)
+
+### Follow playback
 
 Open **Songs → Breakbeat 199 → Load full song**, then choose **Player** to explore the original 199 BPM arrangement.
 

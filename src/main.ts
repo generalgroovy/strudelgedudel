@@ -1,10 +1,14 @@
 import "./style.css";
 import "./studio.css";
+import "./reference.css";
 import "./loop.css";
 import { studioToolbar } from "./ui/toolbar";
+import { cheatSheetsView, sheetEntries, sheetFor } from "./ui/cheatsheets";
+import { effectComparison, exampleTrack, sheetMarkdown, sheets } from "./data/cheatsheets";
 import { compileLoop, normalizeLoop, DRUMS, pitches, timbres, type Drum, type Loop } from "./lib/loop";
 import { focusDrumPad, loopView, paintLoop } from "./ui/loop";
 import { createEditor } from "./ui/editor";
+import type { CompileProblem } from "./lib/diagnostics";
 import { paintPlayer, playerView, uniqueRanges } from "./ui/player";
 import type { LiveFrame } from "./lib/live";
 import {
@@ -92,7 +96,7 @@ try {
 let removedSong: SongRecord | undefined;
 let previousRecord: SongRecord | undefined;
 let song: Song = saved.song ? normalizeSong(saved.song) : defaultSong();
-let code =
+let code: string =
   typeof saved.code === "string" && saved.code.length <= 60000
     ? saved.code.replace(/\r\n?/g, "\n")
     : firstBuild ? loopCode : freshStudio ? starter.code : 'note("c3 [eb3 g3] bb3 g3")\n  .s("triangle")\n  .lpf(sine.range(400, 2400).slow(4))\n  .room(0.35)\n  .gain(0.45)';
@@ -117,6 +121,7 @@ const cleanSnapshots = (values: unknown): Snapshot[] =>
 let snapshots = cleanSnapshots(saved.snapshots);
 let layout = nativeStudio && !Object.keys(storedLayout).length ? presetLayout(firstBuild ? "build" : "studio") : normalizeLayout(storedLayout);
 const editors = new Map<string, ReturnType<typeof createEditor>>();
+let failedDraft: { source: string; problem: CompileProblem; label: string } | null = null;
 let liveFrame: LiveFrame | null = null, liveSource = "";
 let follow = readStorage("strudel-atlas-follow").enabled !== false;
 let focusedId: string | undefined,
@@ -139,6 +144,7 @@ let referenceUrl = "",
 const paneElements = new Map<string, HTMLElement>();
 const toolHistory = new Map<string, Partial<Record<PanelView, Panel>>>();
 const navigationGroup: Partial<Record<PanelView, PanelView>> = {
+  sheets: "sheets",
   builder: "builder", player: "player", registry: "registry", recording: "registry", lessons: "lessons", functions: "functions", detail: "functions",
 };
 const dividerElements = new Map<string, HTMLElement>();
@@ -239,6 +245,26 @@ function pauseReferences() {
 }
 const audio = createAudioClient($("#engine-mount"), {
   status,
+  diagnostic(source, problem) {
+    if (source !== code) {
+      if (problem) status("The earlier draft failed. Compile the current edit to check it.", true);
+      return;
+    }
+    failedDraft = null;
+    if (problem) {
+      const { range } = problem;
+      if (range && (!Number.isInteger(range.from) || !Number.isInteger(range.to) || range.from < 0 || range.to < range.from || range.to > code.length)) delete problem.range;
+      let label = "Compile error";
+      if (problem.range) {
+        const before = code.slice(0, problem.range.from);
+        label = `Line ${before.split("\n").length}, column ${before.length - before.lastIndexOf("\n")}`;
+      }
+      failedDraft = { source, problem, label };
+      ensureView("editor");
+      status(`${label} · ${problem.message}`, true);
+    }
+    paintProblems(!!problem);
+  },
   transport(isPlaying, isEvaluating) {
     playing = isPlaying;
     evaluating = isEvaluating;
@@ -270,6 +296,22 @@ function updateTransport() {
   button.classList.toggle("is-running", playing || evaluating);
   $('[data-action="apply-edits"]').hidden = !playing || evaluating || code === liveSource;
   $("#undo-load").hidden = previousCode === undefined;
+}
+function paintProblems(scroll = false) {
+  for (const [id, editor] of editors) {
+    const panel = paneElements.get(id)?.querySelector<HTMLElement>(".compile-problem");
+    if (!panel) continue;
+    const failure = failedDraft?.source === code ? failedDraft : null;
+    editor.diagnose(failure?.problem ?? null, scroll);
+    panel.hidden = !failure;
+    if (!failure) continue;
+    panel.querySelector("[data-error-location]")!.textContent = failure.label;
+    panel.querySelector("[data-error-message]")!.textContent = failure.problem.message;
+    panel.querySelector<HTMLElement>('[data-action="go-to-error"]')!.hidden = !failure.problem.range;
+    const detail = panel.querySelector("details")!;
+    detail.hidden = !failure.problem.detail;
+    panel.querySelector("[data-error-detail]")!.textContent = failure.problem.detail ?? "";
+  }
 }
 function paintPlayback() {
   const dirty = playing && code !== liveSource;
@@ -349,6 +391,10 @@ function loadCode(value: string, nextBpm?: number, nextLoop?: Loop) {
   );
 }
 function syncCode(exceptId?: string) {
+  if (failedDraft && failedDraft.source !== code) {
+    failedDraft = null;
+    queueMicrotask(() => paintProblems());
+  }
   for (const [id, editor] of editors) if (id !== exceptId) editor.replace(code);
   for (const p of panels(layout).filter(p => p.view === "builder")) {
     const body = paneElements.get(p.id)?.querySelector<HTMLElement>(".loop-builder");
@@ -427,6 +473,8 @@ function refreshEvents() {
 
 function bodyFor(p: Panel): string {
   switch (p.view) {
+    case "sheets":
+      return cheatSheetsView(p);
     case "builder":
       return loopView(loop, p.subject, lastDrum, isLoopDraft());
     case "functions":
@@ -489,6 +537,7 @@ function renderBody(p: Panel) {
   }
   if (p.view === "editor") {
     editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, code, value => editSource(value, p.id)));
+    if (failedDraft) paintProblems();
     body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = follow;
     refreshSnapshots();
   }
@@ -861,6 +910,9 @@ document.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("keydown", event => {
+  const target = event.target as Element;
+  if (target.closest(".cm-panel, .cm-dialog") ||
+      (event.key === "Escape" && target.closest(".cm-editor")?.querySelector(".cm-search, .cm-goto-line"))) return;
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
     event.stopPropagation();
@@ -896,6 +948,10 @@ document.addEventListener("input", (event) => {
     changePanel(p, { query: el.value }, false);
     paneElements.get(p.id)!.querySelector(".catalog-results")!.innerHTML =
       catalogResults({ ...p, query: el.value });
+  }
+  if (field === "sheet-search" && p?.view === "sheets") {
+    changePanel(p, { query: el.value }, false);
+    paneElements.get(p.id)!.querySelector(".sheet-results")!.innerHTML = sheetEntries(sheetFor(p), el.value);
   }
   if (field === "registry-search" && p) {
     changePanel(p, { query: el.value }, false);
@@ -1083,6 +1139,20 @@ document.addEventListener("click", (event) => {
   if (optionsPanel.contains(el)) optionsPanel.hidePopover();
   if (name === "back-functions") openTool("functions");
   if (name === "open-tool") openTool(el.dataset.tool as PanelView);
+  if (name === "find-code" && p) editors.get(p.id)?.find();
+  if (name === "line-code" && p) editors.get(p.id)?.goToLine();
+  if (name === "sheet-page" && p?.view === "sheets") {
+    changePanel(p, { subject: el.dataset.sheet, query: "" });
+    paneElements.get(p.id)?.querySelector<HTMLElement>('.sheet-nav [aria-current="page"]')?.focus({ preventScroll: true });
+  }
+  if (name === "sheet-track") loadCode(exampleTrack, 120);
+  if (name === "sheet-compare") {
+    const effect = sheets.effects.groups.flatMap(group => group.entries).find(row => row.id === el.dataset.effect);
+    if (effect) loadCode(effectComparison(effect), 120);
+  }
+  if (name === "save-sheet" && p?.view === "sheets") download("strudel-" + sheetFor(p) + ".md", sheetMarkdown(sheetFor(p)), "text/markdown");
+  if (name === "go-to-error" && p && failedDraft?.source === code && failedDraft.problem.range)
+    editors.get(p.id)?.reveal(failedDraft.problem.range);
   if (name === "loop-stage" && p) {
     changePanel(p, { subject: el.dataset.stage });
     paneElements.get(p.id)?.querySelector<HTMLElement>('.loop-stages [aria-current="step"]')?.focus({ preventScroll: true });

@@ -1,0 +1,31 @@
+.compile-problem { flex: 0 0 auto; max-height: 9rem; overflow: auto; margin-top: 6px; border-left: 3px solid #e79e97; padding: 8px 10px; background: #332625; color: #f2d0c9; font-size: 13px; overflow-wrap: anywhere; }
+.compile-problem strong { color: #ffe5dc; margin-right: 5px; }
+.compile-problem button, .compile-problem details { margin-top: 6px; font-size: 12px; }
+.compile-problem code { color: #f0cdc6; white-space: pre-wrap; }
+.editor-mount .cm-lintRange-error { text-decoration: underline wavy #ff9a87; text-decoration-skip-ink: none; text-underline-offset: 3px; background: #663e3855; }
+.editor-mount .cm-tooltip-lint { background: #302826; color: #ffe0d8; max-width: min(75vw, 430px); }
+.editor-mount .cm-panels { background: #222c2c; color: var(--ink); border-color: var(--line); }
+.editor-mount .cm-panel.cm-search { padding: 6px 22px 6px 6px; }
+.editor-mount .cm-panel .cm-textfield, .editor-mount .cm-panel .cm-button { color: var(--ink); background: #182021; border: 1px solid #536461; border-radius: 3px; }
+.editor-mount .cm-panel label { display: inline-flex; align-items: center; gap: 3px; }
+.editor-mount .cm-searchMatch { background: #496660; outline: 1px solid #8ab6ab; }
+.editor-mount .cm-searchMatch-selected { background: #6b5540; }
+.editor-secondary { flex-wrap: wrap; }
+.cheat-sheets { max-width: 65ch; }
+.sheet-nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.sheet-nav button { border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 7px 10px; color: var(--muted); background: transparent; }
+.sheet-nav button[aria-current] { border-color: var(--mint); color: var(--mint); }
+.cheat-sheets h2 { margin: 0 0 5px; font-size: 22px; }
+.cheat-sheets p { line-height: 1.5; margin: 5px 0 10px; }
+.sheet-track { display: flex; gap: 8px 15px; align-items: baseline; flex-wrap: wrap; margin: 10px 0 14px; }
+.sheet-track details[open] { flex: 1 1 100%; }
+.cheat-sheets pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111819; padding: 7px 9px; color: #c4e5d2; border-radius: 4px; font: 13px/1.5 Consolas, "Liberation Mono", monospace; margin: 6px 0; }
+.sheet-group { margin-top: 19px; }
+.sheet-group h3 { font-size: 15px; margin: 0; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.sheet-entry { padding: 11px 0; }
+.sheet-entry + .sheet-entry { border-top: 1px solid #2c3638; }
+.sheet-entry h4 { margin: 0; font-size: 14px; }
+.sheet-entry p { margin-bottom: 4px; color: #c3cfcb; }
+.sheet-entry button { margin-top: 3px; font-size: 12px; }
+.sheet-footer { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; }
+.sheet-footer p { margin: 13px 0 2px; }

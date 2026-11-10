@@ -1,6 +1,6 @@
 # Strudel Atlas desktop handoff
 
-The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.3.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The private continuation repository is [generalgroovy/strudel-atlas-handoff](https://github.com/generalgroovy/strudel-atlas-handoff). Version 0.4.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
 ## Continue on Linux
 
@@ -15,6 +15,8 @@ Open **Strudel Atlas** from the desktop or Applications. A fresh profile opens a
 The earlier browser workspace has its own storage. Use the project and registry JSON exports to transfer user work. Avoid importing or altering a browser profile. The original private [source repository](https://github.com/generalgroovy/strudel-atlas) remains provenance. Push continuation changes to this handoff repository.
 
 ## Player and navigation update
+
+**Code** wraps selected regions, selects quoted phrases on double-click, and offers Find/replace and Go to line. **Play** and **Inspect** deliver diagnostics for the submitted revision to every Code pane. JavaScript offsets, mini-notation groups and unambiguous unknown names can be underlined. Failures without a source position retain their inline message. **Cheat sheets** provides the track-building and effects references offline. Each effects comparison alternates a plain bass bar with its processed counterpart.
 
 **Build a loop** offers eight-step drum rows, four melody beats, tempo, timbre, reverb and a named registry save. Each pane can show a different building step. A matching draft updates in place during playback through the existing Strudel scheduler. Hand editing the code detaches the controls. Loading a loop is explicit and reversible. Project v1 and saved-song JSON can carry the underlying loop data. The packaged tests also reopen a saved loop and undo back to the user's prior working grid.
 
@@ -40,6 +42,8 @@ Songs, Lessons and Functions share the companion pane in the two-pane studio. Br
 | Song registry | `src/lib/registry.ts`, `src/ui/registry.ts`, `src/data/registry.ts`: records, import/export, UI, included entries |
 | Current song | `songs/breakbeat-199.strudel` and `.json`; `songs/GUIDE.md`; generated `songs/README.md` |
 | Learning content | `src/data/catalog.ts`, `src/data/lessons.ts` |
+| Cheat sheets | `src/data/cheatsheets.ts` is the source for the split-pane reference, both Markdown downloads and their copies under `docs/`. Tests check the copies and run the examples. |
+| Editor diagnostics | `src/lib/diagnostics.ts` maps compiler reports to the submitted draft. `scripts/check-editor.mjs` exercises the editing gestures, diagnostics and references through the packaged application. |
 | Portable extensions | `src/lib/extensions.ts`: `atlasScene`, `atlasArrange`, `atlasEuclid`, `atlasGhost`, `atlasDust` |
 | Verification | `tests/*.test.ts`, `.github/workflows/ci.yml`, `docs/VERIFICATION.md` |
 | Deeper context | `docs/ARCHITECTURE.md`, `docs/RESEARCH.md`, `docs/ROADMAP.md` |
@@ -49,6 +53,8 @@ The runtime pins `@strudel/web` 1.3.0 and core/mini/tonal/transpiler 1.2.6. Node
 One cycle means four beats in the app's tempo controls. Tempo-setting user code can override the displayed default. Ordinary routing strings in Strudel source must use single quotes; double quotes are patternified by its transpiler. `SECTION = -1` plays the full bundled form, `0..7` loops a section, and `PART` chooses a named voice. Keep the `@atlas-section` and `@atlas-part` marker comments.
 
 ## Verification and continuation
+
+For 0.4.0, 191 Node tests passed locally, including the track and effects examples, source mapping and quote boundaries. The packaged Windows interaction test passed scope wrapping and undo, automatic pairs, double-click selection, Find/replace, Go to line, both compilation entry points, split diagnostics, stale failures and the cheat sheets. GitHub Actions runs the same packaged flows on Windows and Ubuntu.
 
 The 0.3.0 suite contains 160 passing Node tests. The Windows packaged check exercised the suggested snare with the keyboard, continued past bar one through live edits, changed melody and tempo, and restored a handwritten draft and its separate grid after loading a saved song. The same checks run against the installed Debian package in CI.
 
