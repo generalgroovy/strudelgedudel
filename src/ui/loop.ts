@@ -68,7 +68,7 @@ export function loopView(loop: Loop, prefs: LoopView | undefined, id: string, li
       ${Object.entries(grooves).map(([key, groove]) => action("loop-groove", groove.label, `data-groove="${key}" data-loop-key="groove-${key}" title="Fill the loop with this groove"`)).join("")}
       ${action("loop-vary", "Vary beat", 'data-loop-key="vary"')}
     </div>
-    <div class="loop-meter"><span>${loop.beats} beats · ${loop.beats / 4} bars</span><span data-loop-clock>${loop.bpm} BPM</span></div>
+    <div class="loop-meter"><span>${loop.beats} beats · ${loop.beats / 4} ${loop.beats === 4 ? "bar" : "bars"}</span><span data-loop-clock>${loop.bpm} BPM</span></div>
     ${overview(loop)}
     <div class="loop-navigation"${loop.beats <= 4 ? " hidden" : ""}>
       ${action("loop-page", "←", 'data-direction="-1" aria-label="Previous beats"')}
