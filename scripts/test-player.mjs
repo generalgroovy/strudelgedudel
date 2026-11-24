@@ -39,7 +39,7 @@ async function importProject(data) {
   await page.locator("#project-file").setInputFiles({
     name: "project.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
   });
-  await waitFor(code => JSON.parse(localStorage.getItem("strudel-atlas-v1")).code === code &&
+  await waitFor(code => JSON.parse(localStorage.getItem("strudel-atlas-v1"))?.code === code &&
     document.querySelector("#toast")?.textContent.startsWith("Project imported"), data.code);
 }
 async function exerciseBuilder(top, play) {
