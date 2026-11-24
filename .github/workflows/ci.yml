@@ -51,12 +51,3 @@ jobs:
           namei -l /opt/strudelgedudel/strudelgedudel
           test -x /opt/strudelgedudel/strudelgedudel
           xvfb-run -a node scripts/test-player.mjs /opt/strudelgedudel/strudelgedudel
-      - name: Save verified desktop packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: strudelgedudel-${{ runner.os }}
-          path: .local/release/*
-          if-no-files-found: error
-          include-hidden-files: true
-          compression-level: 0
-          retention-days: 14

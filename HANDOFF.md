@@ -73,6 +73,10 @@ The runtime pins `@strudel/web` 1.3.0 and core/mini/tonal/transpiler 1.2.6. Node
 
 One cycle means four beats in the app's tempo controls. Tempo-setting user code can override the displayed default. Ordinary routing strings in Strudel source must use single quotes; double quotes are patternified by its transpiler. `SECTION = -1` plays the full bundled form, `0..7` loops a section, and `PART` chooses a named voice. Keep the `@atlas-section` and `@atlas-part` marker comments.
 
+## Release delivery
+
+Routine CI checks both platforms without retaining large Actions artifacts. To prepare a release, create a private draft for the package version targeting the exact main commit, then dispatch `.github/workflows/release.yml`. It repeats the checks and uploads packages plus checksum manifests directly to that draft. `scripts/upload-release.mjs` rejects public repositories, published releases and commit mismatches, verifies the archive payload, and records the tested application hash. Publish only after both jobs pass and the manifests match. This avoids the Actions artifact storage quota encountered during v0.7.0 delivery without deleting prior evidence.
+
 ## Verification and continuation
 
 For 0.5.0, 203 Node tests passed locally. They check suggestion contexts, shadowed names, nested arguments, fold ranges, the proposed Strudel vocabulary and real events from all six snippet defaults. The packaged Windows app passed keyboard and mouse completion, existing-call repair, hover, parameter hints, snippet fields through playback, definitions and return, multiple selections, and editing beside a folded peer. The shortcut installation and reinstall check also passed. CI runs the same desktop flows on Windows and the installed Debian package.
