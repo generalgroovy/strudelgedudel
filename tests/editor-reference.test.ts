@@ -4,6 +4,7 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 import { EditorState } from "@codemirror/state";
 import { javascript } from "@codemirror/lang-javascript";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { quotedContents } from "../src/ui/editor.ts";
 import { compileProblem } from "../src/lib/diagnostics.ts";
 import { EXTENSION_PRELUDE } from "../src/lib/extensions.ts";
@@ -64,6 +65,8 @@ test("a final declaration has an actionable location and an explanation", async 
 test("double-click ranges use JavaScript string boundaries, with escaped quotes, adjacent strings and template expressions", () => {
   const source = "// \"comment\"\nstack(note(\"c4 e4 g4\"), s('saw\\'tooth'), note(`a3\nb3`), `d3 ${answer}`)";
   const state = EditorState.create({ doc: source, extensions: [javascript()] });
+  // Check range semantics against a complete tree, independent of CI scheduling.
+  assert.ok(ensureSyntaxTree(state, state.doc.length, 1000));
   for (const [word, expected] of [["e4","c4 e4 g4"], ["tooth","saw\\'tooth"], ["b3","a3\nb3"]]) {
     const range = quotedContents(state, source.indexOf(word) + 1, 1)!;
     assert.equal(source.slice(range.from, range.to), expected);

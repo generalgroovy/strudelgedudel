@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
-import { compileLoop, normalizeLoop } from "../src/lib/loop.ts";
+import { compileLoop, normalizeLoop, resizeLoop, setLoopGrid, copyLoopRange, pasteLoopRange, clearLoopRange, loopWindow, normalizeLoopView } from "../src/lib/loop.ts";
+import { loopPosition } from "../src/ui/loop.ts";
 import { normalizeLayout, panels, presetLayout, splitPanel } from "../src/lib/workspace.ts";
 import { normalizeRecord, parseRegistry, registryDocument } from "../src/lib/registry.ts";
 
@@ -83,4 +84,106 @@ test("saved loops reopen with their pads, while an edited song keeps its own sou
   const [copy] = parseRegistry(JSON.parse(JSON.stringify(registryDocument([record]))));
   assert.deepEqual(copy.loop, { ...loop, title: "Drum variation", bpm: 160 });
   assert.equal(normalizeRecord({ ...copy, code: 'note("g3")' }).loop, undefined);
+});
+
+test("long loops keep beat duration and play their last notes before repeating", async () => {
+  const loop = normalizeLoop();
+  resizeLoop(loop, 128, "empty");
+  loop.drums.kick[254] = true;
+  loop.notes[127] = "f#5";
+  const source = compileLoop(loop), { pattern } = await evaluate(source);
+  const haps = pattern.queryArc(31, 33, { _cps: 1 });
+  const starts = haps.filter((h: any) => h.value.note === "f#5");
+  assert.equal(starts.length, 1);
+  assert.equal(Number(starts[0].whole.begin), 31.75);
+  assert.equal(Number(starts[0].duration), .25);
+  assert.ok(haps.some((h: any) => Number(h.whole.begin) === 32 && h.value.note === "c2"));
+  assert.ok(starts[0].context.locations.some((l: any) => source.slice(l.start, l.end) === "f#5"));
+});
+
+test("shortening preserves later music through serialization, registry save and regrowth", () => {
+  const loop = normalizeLoop();
+  resizeLoop(loop, 128);
+  loop.notes[127] = "g7";
+  loop.drums.snare[255] = true;
+  resizeLoop(loop, 4);
+  assert.doesNotMatch(compileLoop(loop), /g7/);
+  const record = normalizeRecord({ title: "Long draft", code: compileLoop(loop), loop, bpm: 120 });
+  const [copy] = parseRegistry(JSON.parse(JSON.stringify(registryDocument([record]))));
+  const restored = copy.loop!;
+  assert.equal(restored.storedBeats, 128);
+  resizeLoop(restored, 128, "empty");
+  assert.equal(restored.notes[127], "g7");
+  assert.equal(restored.drums.snare[255], true);
+});
+
+test("repeat and empty growth, odd beat lengths and bounded maximum lengths", async () => {
+  const loop = normalizeLoop(); loop.notes[0] = "c#4";
+  resizeLoop(loop, 5);
+  assert.equal(loop.notes[4], "c#4");
+  const { pattern } = await evaluate(compileLoop(loop));
+  assert.ok(pattern.queryArc(1.25, 1.5).some((h: any) => Number(h.whole.begin) === 1.25));
+  resizeLoop(loop, 8, "empty");
+  assert.deepEqual(loop.notes.slice(5), ["~", "~", "~"]);
+  resizeLoop(loop, 9999);
+  assert.equal(loop.beats, 512);
+  setLoopGrid(loop, 4);
+  for (const row of Object.values(loop.drums)) row.fill(true);
+  loop.notes.fill("c#7");
+  assert.ok(compileLoop(loop).length < 60000);
+  const restored = normalizeLoop({ ...loop, beats: 100000, storedBeats: Infinity });
+  assert.equal(restored.drums.kick.length, 2048);
+  assert.equal(restored.notes.length, 512);
+});
+
+test("grid changes keep beat positions and quantize coarse steps without changing loop length", async () => {
+  const loop = normalizeLoop();
+  resizeLoop(loop, 8, "empty");
+  loop.drums.snare[15] = true;
+  setLoopGrid(loop, 4);
+  assert.equal(loop.drums.snare[30], true);
+  const { pattern } = await evaluate(compileLoop(loop));
+  assert.ok(pattern.queryArc(1, 2).some((h: any) => h.value.s === "white" && Number(h.whole.begin) === 1.875));
+  resizeLoop(loop, 128, "empty");
+  resizeLoop(loop, 8);
+  setLoopGrid(loop, 1);
+  assert.equal(loop.drums.snare[7], true);
+  assert.equal(loop.beats, 8);
+  assert.equal(loop.drums.snare[8], false, "rounding an active hit must not push it into the hidden tail");
+});
+
+test("copy, clear and paste affect only the chosen beats, with cross-grid placement", () => {
+  const loop = normalizeLoop(); loop.notes[0] = "d#3";
+  const clip = copyLoopRange(loop, 0, 4);
+  resizeLoop(loop, 16, "empty"); setLoopGrid(loop, 4);
+  pasteLoopRange(loop, clip, 12);
+  assert.equal(loop.notes[12], "d#3");
+  assert.equal(loop.drums.kick[48], true);
+  assert.equal(loop.drums.kick[56], true);
+  clearLoopRange(loop, 12, 16);
+  assert.equal(loop.notes[12], "~");
+  assert.equal(loop.drums.kick[48], false);
+  assert.equal(loop.drums.kick[0], true);
+  assert.equal(loop.notes[0], "d#3");
+});
+
+test("voice volume is audible data and default levels preserve legacy source", async () => {
+  const loop = normalizeLoop(); loop.levels.kick = 25;
+  const [hit] = await firstBar(compileLoop(loop));
+  assert.equal(hit.value.gain, .175);
+  assert.equal(normalizeLoop({ levels: { kick: -1, hat: 999 } }).levels.hat, 100);
+  assert.equal(normalizeLoop({ levels: { kick: -1 } }).levels.kick, 0);
+});
+
+test("view windows scale independently of the music and playhead wraps at the true beat length", () => {
+  const loop = normalizeLoop(); resizeLoop(loop, 128);
+  const view = normalizeLoopView({ start: 127 });
+  assert.deepEqual(loopWindow(loop, view, 400), {start: 124, end: 128, span: 4});
+  assert.deepEqual(loopWindow(loop, view, 1200), {start: 112, end: 128, span: 16});
+  const frame = {bar: 32, step: 12, bpm: 120, active: [], history: []};
+  assert.deepEqual(loopPosition(frame, loop), {beat: 127, tick: 254});
+  assert.deepEqual(loopPosition({...frame, bar: 33, step: 0}, loop), {beat: 0, tick: 0});
+  const layout = presetLayout("build");
+  panels(layout)[0].loopView = {start: 120, zoom: 8, follow: false, extend: "empty"};
+  assert.deepEqual(panels(normalizeLayout(JSON.parse(JSON.stringify(layout))))[0].loopView, panels(layout)[0].loopView);
 });

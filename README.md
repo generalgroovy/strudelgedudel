@@ -6,7 +6,7 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 Open **strudelgedudel** from the desktop or Applications menu. New profiles open **Jam** at 120 BPM. Existing drafts and layouts are preserved.
 
-[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `strudelgedudel.exe`. On Debian or Ubuntu, install the `.deb` with `sudo apt install ./strudelgedudel-0.7.0-linux-x64.deb`. On other Linux desktops with Chromium user namespaces, extract the tarball and run `strudelgedudel`.
+[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `strudelgedudel.exe`. On Debian or Ubuntu, install the `.deb` with `sudo apt install ./strudelgedudel-0.8.0-linux-x64.deb`. On other Linux desktops with Chromium user namespaces, extract the tarball and run `strudelgedudel`.
 
 ## Jam
 
@@ -14,11 +14,21 @@ Open **strudelgedudel** from the desktop or Applications menu. New profiles open
 2. Pick melody notes and a sound. Add **Reverb** or **Echo**. All controls are on the same page; edits take effect during playback.
 3. Change **BPM** in the toolbar. **Undo** reverses the last control change or load. **Save version** stores a named copy in Songs.
 
-The amber pads follow the actual playing notes. Arrow keys move around the grid; Space toggles a pad. **More → Code** shows the generated Strudel code with the same live highlights.
+**Beats** accepts any whole number from **4 to 512**. Common lengths appear in its dropdown; **×2** doubles the loop. **New beats → Repeat** extends the existing pattern; **Empty** adds space for new parts. Shortening keeps later notes: extend again to restore them.
+
+**Steps per beat** offers 1, 2 or 4 drum steps. More steps keep existing hits at the same time; fewer steps round hits to the nearest step. **Undo** restores the previous grid.
+
+The overview shows the whole loop. Click a beat group to edit it. **Zoom → Auto** fits the pane; 4, 8 and 16 show fixed beat ranges. **Follow** tracks playback while you are not editing the grid. Zoom and navigation only change the view.
+
+**Copy beats**, **Paste beats** and **Clear beats** work on the shown range. Melody pitches cover C1–B7, including sharps. **Volume** adjusts each voice separately. Each split keeps its own view, so you can edit different parts side by side.
+
+The amber pads follow the actual playing notes. Arrow keys move around the grid; Space toggles a pad. Home and End jump to the first and last step. **More → Code** shows the generated Strudel code with the same live highlights.
 
 If another draft is active, **Load & play loop** loads the Jam loop explicitly. **Undo** restores the previous code, tempo and controls.
 
 ![Jam with drums, melody and effects beside the code editor](docs/loop-builder.png)
+
+![Editing the last eight beats of a 128-beat loop](docs/long-loop.png)
 
 ## Rework a song
 

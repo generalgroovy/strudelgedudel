@@ -1,6 +1,6 @@
 # strudelgedudel desktop handoff
 
-The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.7.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.8.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
 ## Continue on Linux
 
@@ -15,6 +15,14 @@ With Node 24 and a graphical desktop, run these commands in the checkout.
 Open **strudelgedudel** from the desktop or Applications. A fresh profile opens a stopped two-hit loop at 120 BPM in Jam. More → Code opens the editor beside it. Press **Play** and click the suggested snare pad. Existing profiles keep their draft, tempo and layout. Open **More → Songs → Breakbeat 199 → Load full song → Player** for the eight-section 199 BPM arrangement. Choose **Play drum loop** for immediate percussion and **Play full song** to return.
 
 The earlier browser workspace has its own storage. Use the project and registry JSON exports to transfer user work. Avoid importing or altering a browser profile. The original private [source repository](https://github.com/generalgroovy/strudel-atlas) remains provenance. Push continuation changes to this handoff repository.
+
+## Configurable loops (0.8.0)
+
+Jam supports 4–512 beats, 1/2/4 drum steps per beat, repeat/empty growth, copy/paste/clear of the shown range, C1–B7 melody pitches and per-voice volume. The overview shows the complete loop, with bounded editing windows and Auto/4/8/16-beat zoom. Follow advances with the real scheduler but pauses while the pane owns keyboard focus. Each split persists its own view in layout data.
+
+The loop model stores `beats`, `storedBeats` and `stepsPerBeat`. Shortening limits playback without deleting the stored tail. Grid changes resample the stored data; decreasing precision rounds hits and Undo restores the previous model. Compilation uses `.slow(beats / 4)` to preserve beat duration. Legacy four-beat source remains unchanged at default controls, retaining saved-loop linkage. Source stays below the existing 60,000-character bound even at the densest supported length.
+
+`tests/loop.test.ts` checks late events, odd lengths, loop wrap, storage/registry recovery, grid quantization, copy/paste and levels against the interpreter. `scripts/check-loop-length.mjs` exercises the actual desktop controls and narrow-pane scaling. The engine protocol still uses four beats per Strudel cycle; the UI converts absolute cycles into positions within the configured loop.
 
 ## Jam and Rework (0.7.0)
 
@@ -37,6 +45,8 @@ Jam shows the drum grid, four melody beats, instrument, mute buttons, groove pre
 Songs, Learning and Functions share the companion pane beside Code. Browsing retains the draft. Each tool remembers its search within the pane. Explicit splits open another tool. Playback, BPM, Undo and Save version stay in the top toolbar, and Apply edits appears when the draft differs from the playing source. Workspace contains the layout and project controls. The versioned installer updates the existing shortcut.
 
 ## Desktop implementation
+
+- Windows v0.8.0 passed 220 Node tests, the production build, full packaged UI suite (including 4–512-beat edits, true late-beat/wrap highlighting, copy/paste, volume, narrow-pane scaling and restart), and shortcut migration/reinstall checks on 2026-11-24. Wide and narrow screenshots were inspected.
 
 - Windows v0.7.0 passed 213 Node tests, the production build, the full packaged player/editor/learning/Jam/Rework suite, and shortcut migration/reinstall checks on 2026-11-24. README screenshots were inspected from the packaged app. The suite uses temporary profiles and checks legacy profile recovery; physical speaker quality was not assessed.
 

@@ -1,3 +1,4 @@
+import { normalizeLoopView, type LoopView } from "./loop";
 export const PANEL_VIEWS = {
   builder: "Jam",
   rework: "Rework a song",
@@ -26,6 +27,7 @@ export type Panel = {
   query?: string;
   category?: string;
   favoritesOnly?: boolean;
+  loopView?: LoopView;
 };
 export type Split = {
   type: "split";
@@ -180,6 +182,7 @@ export function normalizeLayout(input: unknown): Layout {
           p[key] = (v[key] as string).slice(0, 200);
       if (p.view === "functions" && p.category === "Atlas extensions") p.category = "Studio extensions";
       if (typeof v.favoritesOnly === "boolean") p.favoritesOnly = v.favoritesOnly;
+      if (v.loopView && typeof v.loopView === "object") p.loopView = normalizeLoopView(v.loopView);
       if (p.view === "sheets") {
         p.view = "lessons";
         p.subject = p.subject === "effects" ? "sheet:effects" : "sheet:track";

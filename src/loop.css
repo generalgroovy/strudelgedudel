@@ -1,5 +1,5 @@
 .pane[data-view="builder"] .pane-body { padding: clamp(12px, 3cqw, 18px); }
-.loop-builder { max-width: 52rem; }
+.loop-builder { max-width: 80rem; }
 .jam-section { padding: 12px 0; border-top: 1px solid var(--line); }
 .jam-section h2 { font-size: 17px; letter-spacing: 0; margin-bottom: 10px; }
 .jam-section-heading, .loop-effects { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
@@ -33,15 +33,15 @@
 .loop-stages button:hover { color: var(--ink); background: #25302e; }
 .loop-builder h2 { font-size: 17px; font-weight: 620; margin: 0 0 8px; }
 .loop-cue { color: #c7d3cf; line-height: 1.5; margin: 0 0 10px; }
-.loop-grid-scroll { overflow-x: auto; padding: 3px; margin: 0 -3px; }
+.loop-grid-scroll { overflow-x: auto; padding: 3px; margin: 0; }
 .loop-meter { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin: 4px 0 10px; }
 .loop-grid { min-width: 245px; }
-.drum-row { display: grid; grid-template-columns: minmax(45px, 1.3fr) repeat(8, minmax(18px, 1fr)); gap: clamp(2px, .9cqw, 6px); align-items: center; margin-bottom: 6px; }
+.drum-row { display: grid; grid-template-columns: 64px repeat(var(--steps, 8), minmax(var(--pad-min, 24px), 1fr)); gap: 3px; align-items: center; margin-bottom: 6px; }
 .drum-row b { font-size: 13px; font-weight: 600; }
 .tick-labels span { text-align: center; font: 12px Consolas, monospace; color: var(--muted); border-radius: 3px; padding: 3px 0; }
 .tick-labels span.at-tick { color: #222018; background: #f0cd89; }
 .drum-pad { position: relative; display: grid; place-items: center; min-width: 0; min-height: 32px; height: clamp(32px, 8cqw, 38px); padding: 0; border: 1px solid #465455; background: #202829; border-radius: 5px; }
-.drum-pad:nth-child(even) { border-left-color: #72827f; }
+.drum-pad.bar-start { border-left: 2px solid #a3beb2; }
 .drum-pad[data-suggested] { border: 1px dashed #aac9b4; }
 .drum-pad[data-suggested] span::before { content: "+"; font: 18px/1 Consolas, monospace; color: #c0ddcb; }
 .drum-pad[aria-pressed="true"] { border-color: #80b79a; background: #59886e; }
@@ -56,7 +56,7 @@
 .loop-load { padding: 11px 13px; border: 1px solid #6c6650; border-radius: 5px; margin-bottom: 18px; }
 .loop-load p { margin: 0 0 8px; }
 .loop-load small { display: block; color: var(--muted); margin-top: 6px; }
-.melody-row { display: grid; gap: 7px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.melody-row { display: grid; gap: 7px; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
 .loop-builder label { display: grid; gap: 5px; margin: 0; color: #bfccc7; font-size: 13px; }
 .melody-row label { border-top: 2px solid var(--line); padding-top: 7px; }
 .melody-row label.at-tick { border-color: #f0cd89; color: #f0cd89; }
@@ -72,3 +72,23 @@
   .loop-stages button { padding: 6px; }
   .melody-row, .loop-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.loop-length-controls { display: flex; align-items: flex-end; gap: 9px; flex-wrap: wrap; margin-bottom: 12px; }
+.loop-length-controls label { flex: 1 1 85px; max-width: 160px; }
+.loop-length-controls button { min-height: 32px; }
+.loop-navigation { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.loop-navigation > span { font: 12px Consolas, monospace; min-width: 75px; text-align: center; }
+.loop-navigation > label:not(.loop-check) { display: flex; flex-direction: row; align-items: center; margin-left: auto; }
+.loop-navigation select { width: auto; min-width: 75px; }
+.loop-navigation button { padding: 4px 9px; }
+.loop-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(25px, 1fr)); gap: 3px; }
+.loop-overview button { padding: 5px 1px; font: 10px Consolas, monospace; min-height: 28px; border-color: #40504c; background: linear-gradient(to top, #3d6251 var(--density), #202a29 var(--density)); }
+.loop-overview button.in-view { border-color: #a7d5bc; box-shadow: inset 0 2px #a7d5bc; }
+.loop-overview button.at-tick { color: #211b12; background: #edce94; border-color: #edce94; }
+.loop-edit-actions { margin: 4px 0 10px; }
+.loop-edit-actions button { font-size: 12px; }
+.loop-effects { margin-top: 12px; }
+.loop-mix { margin-top: 8px; }
+.loop-mix > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 12px; padding-top: 8px; }
+.loop-mix label { grid-template-columns: 1fr auto; align-items: center; }
+.loop-mix label input { grid-column: 1 / -1; grid-row: 2; min-height: 20px !important; margin: 0; }
+.loop-mix output { color: var(--muted); font-size: 11px; }

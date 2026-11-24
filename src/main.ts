@@ -7,7 +7,9 @@ import { studioToolbar } from "./ui/toolbar";
 import { learningView, learningResults } from "./ui/learning";
 import { normalizeFavorites } from "./lib/library";
 import { effectComparison, exampleTrack, sheetMarkdown, sheets } from "./data/cheatsheets";
-import { compileLoop, normalizeLoop, applyGroove, varyGroove, grooves, DRUMS, pitches, timbres, type Drum, type Loop } from "./lib/loop";
+import { compileLoop, normalizeLoop, applyGroove, varyGroove, grooves, DRUMS, pitches, timbres,
+  resizeLoop, setLoopGrid, normalizeLoopView, copyLoopRange, pasteLoopRange, clearLoopRange,
+  type LoopClip, type Drum, type Loop } from "./lib/loop";
 import { normalizeRework, reworkDefaults, reworkCode, type Rework } from "./lib/rework";
 import { reworkView } from "./ui/rework";
 import { focusDrumPad, loopView, paintLoop } from "./ui/loop";
@@ -93,6 +95,7 @@ let loop = normalizeLoop(saved.loop);
 let loopCode = compileLoop(loop);
 let rework = normalizeRework(saved.rework);
 let lastDrum: Drum = "kick";
+let loopClip: LoopClip | undefined;
 let savedSongs: SongRecord[] = [];
 let registryError = "";
 try {
@@ -152,6 +155,7 @@ let referenceUrl = "",
   loopEnabled = false,
   taps: number[] = [];
 const paneElements = new Map<string, HTMLElement>();
+const paneResize = new ResizeObserver(() => paintPlayback());
 const toolHistory = new Map<string, Partial<Record<PanelView, Panel>>>();
 const navigationGroup: Partial<Record<PanelView, PanelView>> = {
   sheets: "lessons",
@@ -347,7 +351,9 @@ function paintPlayback() {
   }
   for (const root of $$(".loop-builder")) {
     const linked = isLoopDraft() && !dirty;
-    paintLoop(root, linked && playing ? liveFrame : null, linked && playing, loop.bpm);
+    const p = getPanel(root), view = normalizeLoopView(p?.loopView);
+    const start = paintLoop(root, linked && playing ? liveFrame : null, linked && playing, loop, view);
+    if (p) p.loopView = { ...view, start };
   }
   for (const el of $$(".draft-state")) {
     const label = dirty ? "Edited · apply edits to hear this version" : playing ? "Playing this version" : "Changes save on this device";
@@ -531,7 +537,7 @@ function bodyFor(p: Panel): string {
     case "sheets":
       return learningView(p, completed, favorites);
     case "builder":
-      return loopView(loop, p.subject, lastDrum, isLoopDraft());
+      return loopView(loop, p.loopView, p.id, isLoopDraft(), !!loopClip);
     case "rework":
       return reworkView(rework, [...bundledSongs, ...savedSongs], p.subject, code);
     case "functions":
@@ -574,12 +580,14 @@ function renderBody(p: Panel) {
   if (!el) return;
   const body = el.querySelector<HTMLElement>(".pane-body")!;
   const scroll = body.scrollTop;
+  const mixOpen = body.querySelector<HTMLDetailsElement>(".loop-mix")?.open;
   const previousSubject = el.dataset.readerSubject;
   const previousView = el.dataset.view;
   editors.get(p.id)?.destroy();
   editors.delete(p.id);
   body.querySelector<HTMLAudioElement>("audio")?.pause();
   body.innerHTML = bodyFor(p);
+  if (mixOpen && p.view === "builder") body.querySelector<HTMLDetailsElement>(".loop-mix")!.open = true;
   body.scrollTop = scroll;
   el.dataset.view = p.view;
   el.dataset.readerSubject = p.subject || "";
@@ -620,6 +628,7 @@ function renderWorkspace() {
       editors.delete(id);
       toolHistory.delete(id);
       el.querySelector<HTMLAudioElement>("audio")?.pause();
+      paneResize.unobserve(el);
       el.remove();
       paneElements.delete(id);
     }
@@ -633,6 +642,7 @@ function renderWorkspace() {
       el.innerHTML = headerFor(p);
       workspace.append(el);
       paneElements.set(p.id, el);
+      paneResize.observe(el);
       renderBody(p);
     } else if (el.dataset.view !== p.view) {
       el.querySelector<HTMLAudioElement>("audio")?.pause();
@@ -960,7 +970,12 @@ workspace.addEventListener("focusin", (event) => {
 document.addEventListener("keydown", (event) => {
   const el = event.target as HTMLElement,
     id = el.dataset.dividerId;
-  if (el.matches(".drum-pad") && !event.ctrlKey && !event.altKey && !event.metaKey && focusDrumPad(el, event.key))
+  if (el.matches(".drum-pad") && !event.ctrlKey && !event.altKey && !event.metaKey && focusDrumPad(el, event.key, (drum, index) => {
+    const p = getPanel(el);
+    if (!p) return;
+    changePanel(p, { loopView: { ...normalizeLoopView(p.loopView), start: Math.floor(index / loop.stepsPerBeat), follow: false } });
+    paneElements.get(p.id)?.querySelector<HTMLElement>(`[data-loop-key="${drum}-${index}"]`)?.focus();
+  }))
     event.preventDefault();
   if (id) {
     const node = findNode(layout, id);
@@ -1111,6 +1126,16 @@ document.addEventListener("change", (event) => {
   const el = event.target as HTMLInputElement,
     field = el.dataset.field,
     p = getPanel(el);
+  if (field === "loop-beats") changeLoop(() => resizeLoop(loop, Number(el.value), normalizeLoopView(p?.loopView).extend));
+  if (field === "loop-grid") changeLoop(() => setLoopGrid(loop, Number(el.value)));
+  if (el.dataset.loopView && p) {
+    const key = el.dataset.loopView, view = normalizeLoopView(p.loopView);
+    changePanel(p, { loopView: normalizeLoopView({ ...view, [key]: key === "follow" ? el.checked : key === "zoom" ? Number(el.value) : el.value }) });
+  }
+  if (el.dataset.loopLevel && Object.hasOwn(loop.levels, el.dataset.loopLevel)) {
+    const voice = el.dataset.loopLevel as keyof Loop["levels"];
+    changeLoop(() => { loop.levels[voice] = Math.min(100, Math.max(0, Math.round(Number(el.value) || 0))); });
+  }
   if (field === "bpm" || field === "loop-bpm") {
     const active = findNode(layout, activeId);
     const reworking = isReworkDraft() && active?.type === "panel" && active.view === "rework";
@@ -1138,7 +1163,7 @@ document.addEventListener("change", (event) => {
   }
   if (field === "loop-note" && pitches.some(note => note === el.value)) {
     const i = Number(el.dataset.index);
-    if (Number.isInteger(i) && i >= 0 && i < loop.notes.length) changeLoop(() => { loop.notes[i] = el.value; });
+    if (Number.isInteger(i) && i >= 0 && i < loop.beats) changeLoop(() => { loop.notes[i] = el.value; });
   }
   if (field === "loop-sound" && Object.hasOwn(timbres, el.value))
     changeLoop(() => { loop.sound = el.value as keyof typeof timbres; });
@@ -1270,6 +1295,25 @@ document.addEventListener("click", (event) => {
   if (name === "loop-groove" && el.dataset.groove && Object.hasOwn(grooves, el.dataset.groove))
     changeLoop(() => applyGroove(loop, el.dataset.groove as keyof typeof grooves));
   if (name === "loop-vary") changeLoop(() => varyGroove(loop));
+  if (name === "loop-double") changeLoop(() => resizeLoop(loop, loop.beats * 2, normalizeLoopView(p?.loopView).extend));
+  if (p?.view === "builder") {
+    const root = paneElements.get(p.id)!.querySelector<HTMLElement>(".loop-builder")!;
+    const start = Number(root.dataset.start), span = Number(root.dataset.span), end = Math.min(loop.beats, start + span);
+    if (name === "loop-seek" || name === "loop-page") changePanel(p, { loopView: {
+      ...normalizeLoopView(p.loopView), follow: false,
+      start: Math.max(0, Math.min(loop.beats - 1, name === "loop-seek" ? Number(el.dataset.beat) : start + Number(el.dataset.direction) * span)),
+    } });
+    if (name === "loop-copy") {
+      loopClip = copyLoopRange(loop, start, end);
+      $$<HTMLButtonElement>('[data-action="loop-paste"]').forEach(button => { button.disabled = false; });
+      toast(`Copied beats ${start + 1}–${end}.`);
+    }
+    if (name === "loop-paste" && loopClip) {
+      changeLoop(() => pasteLoopRange(loop, loopClip!, start));
+      toast(`Pasted beats ${start + 1}–${Math.min(loop.beats, start + loopClip.beats)}.`);
+    }
+    if (name === "loop-clear") changeLoop(() => clearLoopRange(loop, start, end));
+  }
   if (name === "loop-mute" && el.dataset.voice && Object.hasOwn(loop.muted, el.dataset.voice))
     changeLoop(() => { const voice = el.dataset.voice as keyof Loop["muted"]; loop.muted[voice] = !loop.muted[voice]; });
   if (name === "find-code" && p) editors.get(p.id)?.find();
@@ -1309,7 +1353,7 @@ document.addEventListener("click", (event) => {
   }
   if (name === "loop-hit" && el.dataset.drum && Object.hasOwn(DRUMS, el.dataset.drum)) {
     const drum = el.dataset.drum as Drum, i = Number(el.dataset.index);
-    if (Number.isInteger(i) && i >= 0 && i < 8) changeLoop(() => {
+    if (Number.isInteger(i) && i >= 0 && i < loop.beats * loop.stepsPerBeat) changeLoop(() => {
       loop.drums[drum][i] = !loop.drums[drum][i];
       lastDrum = drum;
     });
@@ -1334,7 +1378,8 @@ document.addEventListener("click", (event) => {
       );
       const created = findNode(layout, activeId);
       if (created?.type === "panel" && created.id !== p.id)
-        changePanel(created, { query: p.query, category: p.category, favoritesOnly: p.favoritesOnly });
+        changePanel(created, { query: p.query, category: p.category, favoritesOnly: p.favoritesOnly,
+          ...(p.loopView ? { loopView: { ...p.loopView } } : {}) });
     }
   }
   if (name === "close-pane" && p) {

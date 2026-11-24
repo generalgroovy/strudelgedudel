@@ -1,5 +1,11 @@
 # Verification record
 
+## Configurable loops · v0.8.0
+
+On 2026-11-24, all 220 Node tests passed on Windows. New interpreter checks verify the final note of a 128-beat pattern at cycle 31.75, the repeat at cycle 32, odd-length timing, safe maximum source length, hidden-tail recovery through registry serialization, grid quantization, range copy/paste and volume. View tests cover independent persisted zoom/ranges and absolute playhead wrap.
+
+The packaged desktop suite exercised lengths from 4 to 512 beats, Home/End navigation, late-beat edits, coarse/fine grids, repeat/empty extension, copy/paste/clear and Undo, actual beat-eight highlights and wrap, per-voice volume, project import, registry save and restart. In a 760-pixel window, Auto zoom reduced the editing range and the Jam pane had no horizontal overflow. The full editor, Learning, Rework, player and shortcut suites also passed. Screenshots were inspected at wide and narrow widths. Electron reported active audio output; physical listening quality was not assessed.
+
 ## Jam and Rework · v0.7.0
 
 On 2026-11-24, all 213 Node tests passed on Windows. Rework tests query the real Strudel interpreter for rhythm speed, transposition, source locations, global-effect precedence (including trailing `all()`), tempo overrides, unchanged reset source, bounded imports and serialization. Jam tests cover groove events, mute preserving stored pads, variation and echo.

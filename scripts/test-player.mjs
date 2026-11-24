@@ -7,6 +7,7 @@ import { _electron as electron } from "playwright-core";
 import { exerciseEditor } from "./check-editor.mjs";
 import { openStudioTool } from "./studio-navigation.mjs";
 import { exerciseRework } from "./check-rework.mjs";
+import { exerciseLengths } from "./check-loop-length.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const testRoot = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
@@ -27,7 +28,7 @@ async function launch(usePreviousProfile = false) {
   page.on("pageerror", e => errors.push(String(e)));
   page.on("console", msg => { if (msg.type() === "error") console.error("Renderer:", msg.text().slice(0, 320)); });
   await page.context().route(/^https?:/, route => route.abort());
-  await page.waitForFunction(() => document.querySelector("#engine-status")?.textContent === "Ready to play.");
+  await page.waitForFunction(() => document.querySelector("#engine-status")?.textContent === "Ready to play.", undefined, { timeout: 40000 });
   assert.equal(page.url(), "atlas://studio/index.html");
   assert.equal(await page.title(), "strudelgedudel");
   assert.equal(await page.locator(".brand").innerText(), "strudelgedudel");
@@ -148,6 +149,7 @@ async function exerciseBuilder(top, play) {
 try {
   await launch();
   await exerciseBuilder(page.locator(".app-header"), page.getByRole("button", { name: "Play", exact: true }));
+  await exerciseLengths(page, app, project, importProject);
   await exerciseRework(page, project, importProject);
   await exerciseEditor(page);
   const song = page.locator("[data-player-title]");
