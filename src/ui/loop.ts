@@ -1,11 +1,10 @@
-import { DRUMS, drumNames, drumPhrase, notePhrase, pitches, timbres, type Drum, type Loop } from "../lib/loop";
+import { DRUMS, drumNames, grooves, pitches, timbres, type Drum, type Loop } from "../lib/loop";
 import type { LiveFrame } from "../lib/live";
 import { action, esc } from "./views";
 
-const stages = { drums: "Drums", notes: "Notes", sound: "Sound & save" } as const;
-type Stage = keyof typeof stages;
 const count = (i: number) => i % 2 ? "after beat " + ((i + 1) / 2) : "beat " + (i / 2 + 1);
-const next = (stage: Stage, label: string) => action("loop-stage", label, `data-stage="${stage}" class="loop-next"`);
+const mute = (loop: Loop, voice: keyof Loop["muted"], label: string) => action("loop-mute", label,
+  `class="mute-voice" data-voice="${voice}" data-loop-key="mute-${voice}" aria-pressed="${loop.muted[voice]}" title="${loop.muted[voice] ? "Unmute" : "Mute"} ${label}" aria-label="Mute ${label}"`);
 
 function suggestHit(loop: Loop): { drum: Drum; index: number; cue: string } | undefined {
   if (!loop.drums.kick.some(Boolean)) return { drum: "kick", index: 0, cue: "Put a kick on beat 1." };
@@ -20,7 +19,7 @@ function drumGrid(loop: Loop, suggested: ReturnType<typeof suggestHit>) {
       `class="drum-pad" data-drum="${drum}" data-index="${i}" data-loop-key="${drum}-${i}" data-tick="${i}" tabindex="${drum === "kick" && i === 0 ? 0 : -1}"
       ${suggested?.drum === drum && suggested.index === i ? 'data-suggested aria-description="Suggested next hit"' : ""}
       aria-label="${DRUMS[drum].label}, ${count(i)}" aria-pressed="${on}" title="${DRUMS[drum].label}, ${count(i)}"`)).join("");
-    return `<div class="drum-row" role="group" aria-label="${DRUMS[drum].label}"><b>${DRUMS[drum].label}</b>${cells}</div>`;
+    return `<div class="drum-row${loop.muted[drum] ? " muted-row" : ""}" role="group" aria-label="${DRUMS[drum].label}">${mute(loop, drum, DRUMS[drum].label)}${cells}</div>`;
   }).join("");
   return `<div class="loop-grid-scroll"><div class="loop-grid" role="group" aria-label="Drum steps" aria-description="Use arrow keys to choose a pad and Space to toggle it."><div class="drum-row tick-labels" aria-hidden="true"><span></span>${ticks}</div>${rows}</div></div>`;
 }
@@ -40,43 +39,30 @@ function notesGrid(loop: Loop) {
     <select aria-label="Note on beat ${i + 1}" data-field="loop-note" data-index="${i}" data-loop-key="note-${i}">${pitches.map(key => `<option value="${key}"${note === key ? " selected" : ""}>${key === "~" ? "Rest" : key.toUpperCase()}</option>`).join("")}</select></label>`).join("")}</div>`;
 }
 
-function phrase(source: string, explanation: string) {
-  return `<div class="loop-phrase"><code>${esc(source)}</code><p>${explanation}</p></div>`;
-}
 function meter(loop: Loop) {
   return `<div class="loop-meter"><span>One bar · four beats</span><span data-loop-clock>${loop.bpm} BPM</span></div>`;
 }
 
 export function loopView(loop: Loop, subject: string | undefined, lastDrum: Drum, linked: boolean): string {
-  const stage: Stage = subject && Object.hasOwn(stages, subject) ? subject as Stage : "drums";
-  const steps = Object.entries(stages).map(([key, label]) => action("loop-stage", label,
-    `data-stage="${key}" data-loop-key="stage-${key}"${stage === key ? ' aria-current="step"' : ""}`)).join("");
-  let content: string;
-  if (stage === "drums") {
-    const suggested = suggestHit(loop);
-    const hint = suggested?.cue || "Click a filled pad to remove a hit, or add some notes.";
-    content = `<h2>Make a drum beat</h2><p class="loop-cue"><span data-listen-cue${linked ? "" : " hidden"}>Press Play. </span>${hint}</p>
-      ${meter(loop)}${drumGrid(loop, suggested)}
-      ${phrase(drumPhrase(loop, lastDrum), `${DRUMS[lastDrum].label} has eight steps. Each <code>~</code> leaves a step quiet.`)}
-      ${next("notes", "Add notes →")}`;
-  } else if (stage === "notes") {
-    const hasNotes = loop.notes.some(note => note !== "~");
-    content = `<h2>Add a melody</h2><p class="loop-cue">${hasNotes ? "Change a pitch or choose Rest to leave a beat quiet." : "Choose C4 on beat 1, then G4 on beat 3."}</p>
-      ${meter(loop)}${notesGrid(loop)}
-      ${phrase(notePhrase(loop), `One note per beat. <code>note()</code> sets its pitch.`)}
-      ${next("sound", "Shape the sound →")}`;
-  } else {
-    content = `<h2>Shape the sound</h2><p class="loop-cue">Change the tempo, or switch reverb on to hear a tail after each hit.</p>
-      <div class="loop-settings"><label>Tempo (BPM)<input type="number" min="30" max="240" step="1" data-field="loop-bpm" data-loop-key="bpm" value="${loop.bpm}"></label>
-      <label>Melody sound<select data-field="loop-sound" data-loop-key="sound">${Object.entries(timbres).map(([key, name]) => `<option value="${key}"${loop.sound === key ? " selected" : ""}>${name}</option>`).join("")}</select></label></div>
-      ${loop.notes.every(note => note === "~") ? `<p class="loop-melody-hint">${next("notes", "Add a note")} to hear the melody sound.</p>` : ""}
-      <label class="loop-check"><input type="checkbox" data-field="loop-reverb" data-loop-key="reverb" ${loop.reverb ? "checked" : ""}> Reverb on the whole loop</label>
-      <div class="loop-save"><label>Song name<input data-field="loop-title" maxlength="80" value="${esc(loop.title)}" placeholder="My loop"></label>
-      ${action("save-loop", "Save to Songs", 'title="Save a copy of this loop in your song registry"')}</div>`;
-  }
-  return `<div class="loop-builder" data-linked="${linked}"><nav class="loop-stages" aria-label="Loop building tools">${steps}</nav>
-    ${linked ? "" : `<div class="loop-load"><p>Code contains another draft. Load this loop when you’re ready to hear it.</p>${action("load-loop", "Load &amp; play loop")}<small>Undo load returns to your draft.</small></div>`}
-    ${content}</div>`;
+  return `<div class="loop-builder" data-linked="${linked}">
+    ${linked ? "" : `<div class="loop-load"><p>Another draft is active.</p>${action("load-loop", "Load &amp; play loop")}</div>`}
+    <p class="loop-cue"><span data-listen-cue${linked ? "" : " hidden"}>Press Play. </span>Click pads to change the beat. Click a voice name to mute it.</p>
+    <div class="actions groove-actions" role="group" aria-label="Drum grooves">
+      ${Object.entries(grooves).map(([key, groove]) => action("loop-groove", groove.label, `data-groove="${key}" data-loop-key="groove-${key}"`)).join("")}
+      ${action("loop-vary", "Vary beat", 'data-loop-key="vary"')}
+    </div>
+    <section class="jam-section"><h2>Drums</h2>${meter(loop)}${drumGrid(loop, suggestHit(loop))}</section>
+    <section class="jam-section"><div class="jam-section-heading"><h2>Melody</h2>${mute(loop, "melody", "Melody")}</div>
+      ${notesGrid(loop)}
+      <label class="melody-sound">Melody sound<select data-field="loop-sound" data-loop-key="sound">${Object.entries(timbres).map(([key, name]) => `<option value="${key}"${loop.sound === key ? " selected" : ""}>${name}</option>`).join("")}</select></label>
+    </section>
+    <section class="jam-section"><div class="loop-effects">
+      <label class="loop-check"><input type="checkbox" data-field="loop-reverb" data-loop-key="reverb" ${loop.reverb ? "checked" : ""}> Reverb</label>
+      <label class="loop-check"><input type="checkbox" data-field="loop-echo" data-loop-key="echo" ${loop.echo ? "checked" : ""}> Echo</label>
+      ${!linked ? `<label>Loop BPM<input type="number" min="30" max="240" data-field="loop-bpm" data-loop-key="bpm" value="${loop.bpm}"></label>` : ""}
+    </div></section>
+    <div class="actions">${action("rework-current", "Rework this loop", linked ? "" : "disabled")}${action("open-tool", "Learn", 'data-tool="lessons"')}</div>
+  </div>`;
 }
 
 export function paintLoop(root: HTMLElement, frame: LiveFrame | null, playing: boolean, bpm: number) {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openStudioTool } from "./studio-navigation.mjs";
 
 // CodeMirror tracks each cursor in its own editor state. Select All through the
 // editor before inserting text, including after a multiple-selection command.
@@ -44,6 +45,7 @@ async function exerciseSuggestions(page, editor, box, current, selection) {
   await menu.waitFor();
   await box.press("Tab");
   assert.equal(await current(), 'note("c3").lpf(900)');
+  await page.mouse.move(0, 0);
   await box.getByText("lpf", { exact: true }).hover();
   await page.locator(".atlas-symbol-help").getByText("lpf(cutoffHz)", { exact: true }).waitFor();
 
@@ -211,7 +213,7 @@ export async function exerciseEditor(page) {
   await page.locator('[data-view="editor"] [data-action="close-pane"]').last().click();
 
   const nav = page.getByRole("navigation", { name: "Studio tools" });
-  await nav.getByRole("button", { name: "Learning", exact: true }).click();
+  await openStudioTool(page, "Learning");
   const sheet = page.getByRole("region", { name: "Learning pane" }).first();
   assert.equal(await current(), phrase);
   assert.equal(await sheet.getByRole("navigation", { name: "Chapters" }).getByRole("button").count(), 10);
@@ -221,7 +223,7 @@ export async function exerciseEditor(page) {
   const rest = sheet.locator('[data-reader-anchor="first-loop:1"]');
   await rest.getByRole("button", { name: "Load code", exact: true }).click();
   assert.match(await current(), /d4 ~ a4 f4/);
-  await page.getByRole("button", { name: "Undo load" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   assert.equal(await current(), phrase);
   await rest.getByRole("button", { name: "Favorite Insert rests", exact: true }).click();
   assert.equal(await rest.getByRole("button", { name: "Favorite Insert rests" }).getAttribute("aria-pressed"), "true");
@@ -229,7 +231,7 @@ export async function exerciseEditor(page) {
   assert.equal(await sheet.locator(".pane-body").evaluate(el => el.scrollTop), 0);
   await sheet.getByRole("button", { name: "Load example track" }).click();
   assert.match(await current(), /stack\(kick, snare, bass\)/);
-  await page.getByRole("button", { name: "Undo load" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   assert.equal(await current(), phrase);
   await sheet.getByRole("button", { name: "Split right" }).click();
   const other = page.getByRole("region", { name: "Learning pane" }).last();
@@ -256,6 +258,6 @@ export async function exerciseEditor(page) {
   if (process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT)
     await page.screenshot({ path: process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT });
   await replaceDraft(box, draft);
-  await nav.getByRole("button", { name: "Build a loop", exact: true }).click();
+  await nav.getByRole("button", { name: "Jam", exact: true }).click();
   console.log("Packaged editor and Learning passed editing, diagnostics, continuous chapters, favorites, independent searches, explicit loading and undo, and playable effects.");
 }

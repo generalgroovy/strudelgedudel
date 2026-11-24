@@ -7,7 +7,9 @@ import { studioToolbar } from "./ui/toolbar";
 import { learningView, learningResults } from "./ui/learning";
 import { normalizeFavorites } from "./lib/library";
 import { effectComparison, exampleTrack, sheetMarkdown, sheets } from "./data/cheatsheets";
-import { compileLoop, normalizeLoop, DRUMS, pitches, timbres, type Drum, type Loop } from "./lib/loop";
+import { compileLoop, normalizeLoop, applyGroove, varyGroove, grooves, DRUMS, pitches, timbres, type Drum, type Loop } from "./lib/loop";
+import { normalizeRework, reworkDefaults, reworkCode, type Rework } from "./lib/rework";
+import { reworkView } from "./ui/rework";
 import { focusDrumPad, loopView, paintLoop } from "./ui/loop";
 import { createEditor } from "./ui/editor";
 import type { CompileProblem } from "./lib/diagnostics";
@@ -89,6 +91,7 @@ const storedLayout = readStorage(LAYOUT_STORAGE);
 const firstBuild = freshStudio && !Object.keys(storedLayout).length;
 let loop = normalizeLoop(saved.loop);
 let loopCode = compileLoop(loop);
+let rework = normalizeRework(saved.rework);
 let lastDrum: Drum = "kick";
 let savedSongs: SongRecord[] = [];
 let registryError = "";
@@ -125,7 +128,7 @@ const cleanSnapshots = (values: unknown): Snapshot[] =>
         .slice(0, 8)
     : [];
 let snapshots = cleanSnapshots(saved.snapshots);
-let layout = nativeStudio && !Object.keys(storedLayout).length ? presetLayout(firstBuild ? "build" : "studio") : normalizeLayout(storedLayout);
+let layout = nativeStudio && !Object.keys(storedLayout).length ? presetLayout(firstBuild ? "jam" : "studio") : normalizeLayout(storedLayout);
 const editors = new Map<string, ReturnType<typeof createEditor>>();
 let failedDraft: { source: string; problem: CompileProblem; label: string } | null = null;
 let liveFrame: LiveFrame | null = null, liveSource = "";
@@ -137,6 +140,7 @@ let previousCode: string | undefined,
   evaluating = false;
 let previousBpm: number | undefined;
 let previousLoop: Loop | undefined;
+let previousRework: Rework | undefined;
 let events: Hap[] = [],
   totalEvents = 0,
   inspected = false,
@@ -151,7 +155,7 @@ const paneElements = new Map<string, HTMLElement>();
 const toolHistory = new Map<string, Partial<Record<PanelView, Panel>>>();
 const navigationGroup: Partial<Record<PanelView, PanelView>> = {
   sheets: "lessons",
-  builder: "builder", player: "player", registry: "registry", recording: "registry", lessons: "lessons", functions: "functions", detail: "functions",
+  builder: "builder", rework: "rework", player: "player", registry: "registry", recording: "registry", lessons: "lessons", functions: "functions", detail: "functions",
 };
 const dividerElements = new Map<string, HTMLElement>();
 let toastTimer: ReturnType<typeof setTimeout>;
@@ -167,7 +171,7 @@ function save() {
   try {
     localStorage.setItem(
       STORAGE,
-      JSON.stringify({ song, loop, code, bpm, completed, snapshots, favorites }),
+      JSON.stringify({ song, loop, rework, code, bpm, completed, snapshots, favorites }),
     );
   } catch {
     toast("Local storage is full. Export your project to keep it.");
@@ -194,7 +198,7 @@ function saveRegistry(next: SongRecord[]) {
   }
 }
 function refreshRegistry(exceptId?: string) {
-  panels(layout).filter(p => ["registry", "recording"].includes(p.view) && p.id !== exceptId).forEach(renderBody);
+  panels(layout).filter(p => ["registry", "recording", "rework"].includes(p.view) && p.id !== exceptId).forEach(renderBody);
 }
 function status(message: string, error = false) {
   $("#engine-status").textContent = message;
@@ -228,12 +232,14 @@ const storedDisplay = readStorage(DISPLAY_STORAGE);
 let displayMode = ["auto", "split", "stack"].includes(storedDisplay) ? String(storedDisplay) : "auto";
 const narrowViewport = matchMedia("(max-width:760px)");
 $("#app").innerHTML = studioToolbar(viewOptions("lessons"), displayMode);
+$<HTMLInputElement>('.global-tempo input').value = String(bpm);
 const workspace = $("#workspace");
 if (firstBuild) save();
 const optionsPanel = $("#workspace-options");
+$("#workspace-button").addEventListener("click", () => $("#more-tools").hidePopover());
 if (nativeStudio) document.body.classList.add("desktop-studio");
 function positionOptions() {
-  optionsPanel.style.top = $("#workspace-button").getBoundingClientRect().bottom + 6 + "px";
+  optionsPanel.style.top = $(".app-header").getBoundingClientRect().bottom + 6 + "px";
 }
 optionsPanel.addEventListener("beforetoggle", positionOptions);
 window.addEventListener("resize", positionOptions);
@@ -302,7 +308,7 @@ function updateTransport() {
   }
   button.classList.toggle("is-running", playing || evaluating);
   $('[data-action="apply-edits"]').hidden = !playing || evaluating || code === liveSource;
-  $("#undo-load").hidden = previousCode === undefined;
+  $<HTMLButtonElement>("#undo-load").disabled = previousCode === undefined;
 }
 function paintProblems(scroll = false) {
   for (const [id, editor] of editors) {
@@ -373,11 +379,16 @@ function setTempo(value: unknown) {
   audio.setTempo(bpm);
   paintPlayback();
 }
-function loadCode(value: string, nextBpm?: number, nextLoop?: Loop) {
-  audio.stop();
+function rememberDraft() {
   previousCode = code;
   previousBpm = bpm;
-  previousLoop = nextLoop ? normalizeLoop(loop) : undefined;
+  previousLoop = normalizeLoop(loop);
+  previousRework = normalizeRework(rework);
+  updateTransport();
+}
+function loadCode(value: string, nextBpm?: number, nextLoop?: Loop, showEditor = true) {
+  rememberDraft();
+  audio.stop();
   if (nextLoop) {
     loop = normalizeLoop(nextLoop);
     loopCode = compileLoop(loop);
@@ -392,7 +403,7 @@ function loadCode(value: string, nextBpm?: number, nextLoop?: Loop) {
   inspected = false;
   eventsStale = false;
   refreshEvents();
-  ensureView("editor");
+  if (showEditor) ensureView("editor");
   status(
     "Code loaded. Press Play to hear it.",
   );
@@ -407,13 +418,50 @@ function syncCode(exceptId?: string, changes?: ChangeSet) {
     const body = paneElements.get(p.id)?.querySelector<HTMLElement>(".loop-builder");
     if (body && (body.dataset.linked === "true") !== isLoopDraft()) renderBody(p);
   }
+  for (const p of panels(layout).filter(p => p.view === "rework")) {
+    const body = paneElements.get(p.id)?.querySelector<HTMLElement>(".rework");
+    if (body && (body.dataset.linked === "true") !== isReworkDraft()) renderBody(p);
+  }
   queueMicrotask(paintPlayback);
+}
+function isReworkDraft() {
+  try { return !!rework && code === reworkCode(rework); } catch { return false; }
+}
+function changeRework(edit: (draft: Rework) => void) {
+  if (!rework || !isReworkDraft()) return;
+  const next = normalizeRework(rework)!;
+  edit(next);
+  let source: string;
+  try { source = reworkCode(next); } catch (error) { toast("Fix this draft in Code first: " + (error as Error).message); return; }
+  rememberDraft();
+  const previous = code;
+  rework = next;
+  code = source;
+  setTempo(rework.original ? rework.bpm : rework.tempo);
+  audio.reviseLoop(previous, code, bpm);
+  save();
+  syncCode();
+  if (inspected) { eventsStale = true; refreshEvents(); }
+  const focused = document.activeElement as HTMLElement | null, key = focused?.dataset.rework;
+  const pane = focused?.closest("[data-panel-id]");
+  panels(layout).filter(p => p.view === "rework").forEach(renderBody);
+  if (key) pane?.querySelector<HTMLElement>(`[data-rework="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+}
+function startRework(source: string, title: string, nextBpm: number) {
+  const next = normalizeRework({ source, title, bpm: nextBpm, tempo: nextBpm });
+  if (!next) { toast("This draft is too long to rework."); return; }
+  loadCode(source, nextBpm, undefined, false);
+  rework = next;
+  save();
+  openTool("rework");
+  panels(layout).filter(p => p.view === "rework").forEach(renderBody);
 }
 function isLoopDraft() {
   return code === loopCode && bpm === loop.bpm;
 }
 function changeLoop(edit: () => void, tempoOnly = false) {
   const linked = isLoopDraft(), previous = loopCode, oldTempo = loop.bpm;
+  rememberDraft();
   edit();
   loopCode = compileLoop(loop);
   if (linked) {
@@ -484,6 +532,8 @@ function bodyFor(p: Panel): string {
       return learningView(p, completed, favorites);
     case "builder":
       return loopView(loop, p.subject, lastDrum, isLoopDraft());
+    case "rework":
+      return reworkView(rework, [...bundledSongs, ...savedSongs], p.subject, code);
     case "functions":
       return catalogView(p, favorites);
     case "detail":
@@ -699,6 +749,7 @@ function switchTool(p: Panel, view: PanelView, subject?: string) {
   paneElements.get(p.id)?.focus();
 }
 function openTool(view: PanelView) {
+  $("#more-tools").hidePopover();
   const leaves = panels(layout);
   const existing = leaves.find(p => p.view === view);
   if (existing) {
@@ -713,7 +764,8 @@ function openTool(view: PanelView) {
   // In the two-pane studio the companion tool can change while the shared editor stays put.
   const companion = leaves.length === 2 && leaves.some(p => p.view === "editor")
     ? leaves.find(p => navigationGroup[p.view]) : undefined;
-  const target = leaves.find(p => navigationGroup[p.view] === view) || companion;
+  const primary = leaves.length === 1 && ["builder", "rework"].includes(view) && navigationGroup[leaves[0].view] ? leaves[0] : undefined;
+  const target = leaves.find(p => navigationGroup[p.view] === view) || primary || companion;
   if (target) {
     if (focusedId && focusedId !== target.id) focusedId = undefined;
     switchTool(target, view);
@@ -970,9 +1022,6 @@ document.addEventListener("input", (event) => {
     try { localStorage.setItem("strudel-atlas-follow", JSON.stringify({ enabled: follow })); } catch { /* Session setting still works. */ }
     $$<HTMLInputElement>('[data-field="follow"]').forEach(box => { box.checked = follow; });
   }
-  if (field === "bpm") {
-    if (!isLoopDraft()) setTempo(el.value);
-  }
   if (field === "loop-title") {
     loop.title = el.value.slice(0, 80);
     for (const peer of $$<HTMLInputElement>('[data-field="loop-title"]')) if (peer !== el) peer.value = loop.title;
@@ -1062,11 +1111,30 @@ document.addEventListener("change", (event) => {
   const el = event.target as HTMLInputElement,
     field = el.dataset.field,
     p = getPanel(el);
-  if (field === "loop-bpm" || (field === "bpm" && isLoopDraft())) {
-    const value = Number(el.value);
-    const next = el.value && Number.isFinite(value) ? Math.round(tempo(value)) : loop.bpm;
-    el.value = String(next);
-    changeLoop(() => { loop.bpm = next; }, true);
+  if (field === "bpm" || field === "loop-bpm") {
+    const active = findNode(layout, activeId);
+    const reworking = isReworkDraft() && active?.type === "panel" && active.view === "rework";
+    if (field === "loop-bpm" || (isLoopDraft() && !reworking)) {
+      const value = Number(el.value);
+      const next = el.value && Number.isFinite(value) ? Math.round(tempo(value)) : loop.bpm;
+      el.value = String(next);
+      changeLoop(() => { loop.bpm = next; }, true);
+    } else if (isReworkDraft()) {
+      changeRework(draft => { draft.tempo = tempo(el.value); draft.original = false; });
+    } else {
+      rememberDraft();
+      setTempo(el.value);
+    }
+    return;
+  }
+  if (field === "rework-source" && p) changePanel(p, { subject: el.value });
+  if (el.dataset.rework) {
+    const key = el.dataset.rework;
+    changeRework(draft => {
+      draft.original = false;
+      const settings = { ...draft.settings, [key]: key === "echo" ? el.checked : Number(el.value) };
+      draft.settings = normalizeRework({ ...draft, settings })!.settings;
+    });
   }
   if (field === "loop-note" && pitches.some(note => note === el.value)) {
     const i = Number(el.dataset.index);
@@ -1075,6 +1143,7 @@ document.addEventListener("change", (event) => {
   if (field === "loop-sound" && Object.hasOwn(timbres, el.value))
     changeLoop(() => { loop.sound = el.value as keyof typeof timbres; });
   if (field === "loop-reverb") changeLoop(() => { loop.reverb = el.checked; });
+  if (field === "loop-echo") changeLoop(() => { loop.echo = el.checked; });
   if (el.id === "workspace-display") {
     displayMode = el.value;
     updateDisplay();
@@ -1176,8 +1245,33 @@ document.addEventListener("click", (event) => {
   if (name === "add-pane")
     addPane($<HTMLSelectElement>("#add-view").value as PanelView);
   if (optionsPanel.contains(el)) optionsPanel.hidePopover();
+  if ($("#more-tools").contains(el)) $("#more-tools").hidePopover();
   if (name === "back-functions") openTool("functions");
   if (name === "open-tool") openTool(el.dataset.tool as PanelView);
+  if (name === "rework-current") startRework(code, isLoopDraft() ? loop.title : "Current draft", bpm);
+  if (name === "rework-load") {
+    const entry = recordFor(el.dataset.songId);
+    if (entry) startRework(entry.code, entry.title, entry.bpm);
+  }
+  if (name === "rework-resume" && rework) {
+    try { loadCode(reworkCode(rework), rework.original ? rework.bpm : rework.tempo, undefined, false); }
+    catch (error) { toast((error as Error).message); }
+  }
+  if (name === "rework-compare") changeRework(draft => { draft.original = el.dataset.original === "true"; });
+  if (name === "rework-reset") changeRework(draft => { draft.settings = reworkDefaults(); draft.tempo = draft.bpm; draft.original = false; });
+  if (name === "save-version") {
+    const dialog = $<HTMLDialogElement>("#save-version-dialog");
+    dialog.querySelector<HTMLInputElement>("input")!.value = isLoopDraft() ? loop.title : isReworkDraft() ? rework!.title + " variation" : "My song";
+    $("#save-error").hidden = true;
+    dialog.showModal();
+    dialog.querySelector<HTMLInputElement>("input")!.select();
+  }
+  if (name === "cancel-save") $<HTMLDialogElement>("#save-version-dialog").close();
+  if (name === "loop-groove" && el.dataset.groove && Object.hasOwn(grooves, el.dataset.groove))
+    changeLoop(() => applyGroove(loop, el.dataset.groove as keyof typeof grooves));
+  if (name === "loop-vary") changeLoop(() => varyGroove(loop));
+  if (name === "loop-mute" && el.dataset.voice && Object.hasOwn(loop.muted, el.dataset.voice))
+    changeLoop(() => { const voice = el.dataset.voice as keyof Loop["muted"]; loop.muted[voice] = !loop.muted[voice]; });
   if (name === "find-code" && p) editors.get(p.id)?.find();
   if (name === "suggest-code" && p) editors.get(p.id)?.suggest();
   if (name === "definition-code" && p) editors.get(p.id)?.definition();
@@ -1221,7 +1315,7 @@ document.addEventListener("click", (event) => {
     });
   }
   if (name === "load-loop") {
-    loadCode(loopCode, loop.bpm);
+    loadCode(loopCode, loop.bpm, undefined, false);
     audio.evaluate(code, bpm, true);
   }
   if (name === "save-loop" && p) {
@@ -1278,10 +1372,15 @@ document.addEventListener("click", (event) => {
   }
   if (name === "undo-code") {
     if (previousCode !== undefined) {
-      loadCode(previousCode, previousBpm, previousLoop);
+      const restore = { code: previousCode, bpm: previousBpm, loop: previousLoop, rework: previousRework };
+      loadCode(restore.code, restore.bpm, restore.loop, false);
+      rework = restore.rework;
       previousCode = undefined;
       previousBpm = undefined;
       previousLoop = undefined;
+      previousRework = undefined;
+      save();
+      panels(layout).filter(p => p.view === "rework").forEach(renderBody);
       updateTransport();
       status("Previous code and tempo restored.");
     }
@@ -1307,7 +1406,7 @@ document.addEventListener("click", (event) => {
     download(
       "strudelgedudel-project.json",
       JSON.stringify(
-        { version: 1, song, loop, code, bpm, completed, snapshots, favorites },
+        { version: 1, song, loop, rework, code, bpm, completed, snapshots, favorites },
         null,
         2,
       ),
@@ -1562,12 +1661,13 @@ $("#project-file").addEventListener("change", async (event) => {
     snapshots = cleanSnapshots(data.snapshots);
     if (data.favorites !== undefined) favorites = normalizeFavorites(data.favorites);
     loadCode(data.code, tempo(data.bpm), normalizeLoop(data.loop));
+    rework = normalizeRework(data.rework);
     save();
     refreshSnapshots();
     refreshSong();
     refreshReaders();
     panels(layout)
-      .filter((p) => p.view === "reference" || p.view === "builder")
+      .filter((p) => p.view === "reference" || p.view === "builder" || p.view === "rework")
       .forEach(renderBody);
     toast("Project imported. Playback stays stopped until you press Play.");
   } catch (error) {
@@ -1576,6 +1676,24 @@ $("#project-file").addEventListener("change", async (event) => {
     );
   }
   input.value = "";
+});
+$("#save-version-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const title = $<HTMLInputElement>('#save-version-form input[name="title"]').value.trim();
+  try {
+    if (!title) throw new Error("Enter a name.");
+    if (savedSongs.length >= REGISTRY_LIMITS.songs) throw new Error("Songs is full. Export or remove a saved song first.");
+    const now = new Date().toISOString();
+    const entry = normalizeRecord({ id: newSongId(), title, code, bpm, loop: isLoopDraft() ? loop : undefined, createdAt: now, updatedAt: now });
+    if (!saveRegistry([...savedSongs, entry])) throw new Error("Could not save. Export your project to keep a copy.");
+    if (isLoopDraft()) { loop.title = title; save(); }
+    refreshRegistry();
+    $<HTMLDialogElement>("#save-version-dialog").close();
+    toast("Saved " + title + ".");
+  } catch (error) {
+    $("#save-error").textContent = (error as Error).message;
+    $("#save-error").hidden = false;
+  }
 });
 window.addEventListener("pagehide", () => {
   audio.stop();
@@ -1588,6 +1706,7 @@ window.atlasDesktop?.onCommand(command => {
   else if (command === "inspect") inspectDraft();
   else if (command === "stop") stopPlayback();
   else if (command === "build-loop") openTool("builder");
+  else if (command === "rework-song") openTool("rework");
   else if (command === "studio-layout") {
     replaceLayout("studio");
     $<HTMLSelectElement>("#layout-preset").value = "";

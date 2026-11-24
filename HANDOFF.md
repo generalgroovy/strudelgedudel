@@ -1,6 +1,6 @@
 # strudelgedudel desktop handoff
 
-The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.6.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.7.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
 ## Continue on Linux
 
@@ -12,9 +12,17 @@ With Node 24 and a graphical desktop, run these commands in the checkout.
     npm test
     codex "$(cat CONTINUE_PROMPT.md)"
 
-Open **strudelgedudel** from the desktop or Applications. A fresh profile opens a stopped two-hit loop at 120 BPM beside its code. Press **Play** and click the suggested snare pad. Existing profiles keep their draft, tempo and layout. Open **Songs → Breakbeat 199 → Load full song → Player** for the eight-section 199 BPM arrangement. Choose **Play drum loop** for immediate percussion and **Play full song** to return.
+Open **strudelgedudel** from the desktop or Applications. A fresh profile opens a stopped two-hit loop at 120 BPM in Jam. More → Code opens the editor beside it. Press **Play** and click the suggested snare pad. Existing profiles keep their draft, tempo and layout. Open **More → Songs → Breakbeat 199 → Load full song → Player** for the eight-section 199 BPM arrangement. Choose **Play drum loop** for immediate percussion and **Play full song** to return.
 
 The earlier browser workspace has its own storage. Use the project and registry JSON exports to transfer user work. Avoid importing or altering a browser profile. The original private [source repository](https://github.com/generalgroovy/strudel-atlas) remains provenance. Push continuation changes to this handoff repository.
+
+## Jam and Rework (0.7.0)
+
+Jam shows the drum grid, four melody beats, instrument, mute buttons, groove presets, variation, reverb and echo together. Rework captures a saved song or the current draft, changes rhythm speed/pitch/tone/space/echo, compares original and version, and resets changes. Play, BPM, Undo and Save version stay in the toolbar; the other tools are under More. Save version appends a named song without leaving the current tool.
+
+`src/lib/rework.ts` inserts a final `all()` transform while preserving the last expression and multiple `$:` voices. Tempo overrides are inserted at the same point. Generated code is portable Strudel. Rework state travels with project v1; old projects and saved loop metadata remain compatible. Undo restores code, tempo, loop and Rework state. The current implementation keeps one control/load Undo step; CodeMirror retains its own edit history. Reference audio remains manual, local and singleton.
+
+`tests/rework.test.ts` verifies real interpreter events, source marks, effect precedence, tempo, import bounds, grooves and mute behavior. `scripts/check-rework.mjs` covers the packaged UI. The existing editor, learning, player and profile tests use `scripts/studio-navigation.mjs` to reach tools through More.
 
 ## Player and navigation update
 
@@ -24,11 +32,13 @@ The earlier browser workspace has its own storage. Use the project and registry 
 
 **Code** wraps selected regions, selects quoted phrases on double-click, and offers Find/replace and Go to line. **Play** and **Inspect** deliver diagnostics for the submitted revision to every Code pane. JavaScript offsets, mini-notation groups and unambiguous unknown names can be underlined. Failures without a source position retain their inline message. Track basics and effects are available offline in **Learning**. Each effects example alternates a plain bass bar with its processed counterpart.
 
-**Build a loop** offers eight-step drum rows, four melody beats, tempo, timbre, reverb and a named registry save. Each pane can show a different building step. A matching draft updates in place during playback through the existing Strudel scheduler. Hand editing the code detaches the controls. Loading a loop is explicit and reversible. Project v1 and saved-song JSON can carry the underlying loop data. The packaged tests also reopen a saved loop and undo back to the user's prior working grid.
+**Jam** keeps controls linked to matching generated source. Hand editing detaches the controls. Loading a loop is explicit and reversible. Project and song JSON preserve the grid and sound settings.
 
-Songs, Learning and Functions share the companion pane beside Code. Browsing retains the draft. Each tool remembers its search within the pane. Explicit splits open another tool. Playback stays in the top toolbar, and Apply edits appears when the draft differs from the playing source. Workspace contains the layout and project controls. The versioned installer updates the existing shortcut.
+Songs, Learning and Functions share the companion pane beside Code. Browsing retains the draft. Each tool remembers its search within the pane. Explicit splits open another tool. Playback, BPM, Undo and Save version stay in the top toolbar, and Apply edits appears when the draft differs from the playing source. Workspace contains the layout and project controls. The versioned installer updates the existing shortcut.
 
 ## Desktop implementation
+
+- Windows v0.7.0 passed 213 Node tests, the production build, the full packaged player/editor/learning/Jam/Rework suite, and shortcut migration/reinstall checks on 2026-11-24. README screenshots were inspected from the packaged app. The suite uses temporary profiles and checks legacy profile recovery; physical speaker quality was not assessed.
 
 - Windows v0.6.0 passed 207 Node tests and the packaged desktop suite. Reading checks cover all chapters, favorites across split panes and restart, project import, previous sheet layouts, draft recovery and navigation in a 760-pixel window.
 - Windows v0.5.1 passed all 204 Node tests and the packaged UI and shortcut suites. Opening the new installed executable restored the existing handwritten draft. The [verification record](docs/VERIFICATION.md) covers the shortcut and project upgrade checks.
@@ -44,7 +54,7 @@ Songs, Learning and Functions share the companion pane beside Code. Browsing ret
 | Area | Files and purpose |
 | --- | --- |
 | Host UI and persistence | `src/main.ts`, `src/ui/views.ts`, `src/style.css` |
-| Beginner loop builder | `src/lib/loop.ts` compiles the controls to Strudel. `src/ui/loop.ts` shows suggested hits and marks actual playback. |
+| Jam | `src/lib/loop.ts` compiles the controls to Strudel. `src/ui/loop.ts` shows suggested hits and marks actual playback. |
 | Split-pane structure | `src/lib/workspace.ts`: bounded binary layout tree, selections, sizing, presets |
 | Audio boundary | `src/lib/audio.ts`: host/frame protocol; `src/engine.ts`: real Strudel evaluation and transport |
 | Song builder | `src/lib/song.ts`: bounded import normalization, voice/section routing, native source generation |

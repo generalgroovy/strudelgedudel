@@ -4,19 +4,35 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 ## Open the desktop app
 
-Open **strudelgedudel** from the desktop or Applications menu. A new profile opens **Build a loop** beside **Code** with a two-hit kick pattern at 120 BPM. Returning users can open **Build a loop** in the top toolbar.
+Open **strudelgedudel** from the desktop or Applications menu. New profiles open **Jam** at 120 BPM. Existing drafts and layouts are preserved.
 
-[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `strudelgedudel.exe`. On Debian or Ubuntu, install the downloaded `.deb` with `sudo apt install ./strudelgedudel-0.6.0-linux-x64.deb` and choose **strudelgedudel** from Applications. On other Linux desktops with Chromium user namespaces, extract the tarball and run the enclosed `strudelgedudel` executable.
+[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) require access to the private repository. On Windows, extract the entire ZIP and open `strudelgedudel.exe`. On Debian or Ubuntu, install the `.deb` with `sudo apt install ./strudelgedudel-0.7.0-linux-x64.deb`. On other Linux desktops with Chromium user namespaces, extract the tarball and run `strudelgedudel`.
 
-## Build your first loop
+## Jam
 
-1. Press **Play**. Click the suggested **+** on the snare row under **2**. The pad and the matching word in Code light up when the snare sounds. Click a filled pad to remove the hit. You can also Tab into the grid, move with the arrow keys and toggle a pad with Space.
-2. Choose **Add notes**. Set beat 1 to **C4** and beat 3 to **G4**. Leave the other two on **Rest** to hear the drums between the notes. Edits take effect while the bar keeps moving.
-3. Open **Sound & save**, change the tempo or melody sound, then name the loop and choose **Save to Songs**. **Edit saved loop** reopens its pads and pitches. Exporting the song as JSON carries those controls to another device.
+1. Press **Play**. Click drum pads or choose **Straight**, **Breakbeat**, or **Four on the floor**. **Vary beat** moves off-beat hits. Click a voice name to mute it.
+2. Pick melody notes and a sound. Add **Reverb** or **Echo**. All controls are on the same page; edits take effect during playback.
+3. Change **BPM** in the toolbar. **Undo** reverses the last control change or load. **Save version** stores a named copy in Songs.
 
-If Code contains a different draft, the builder keeps its loop separate. **Load & play loop** puts it in Code. **Undo load** brings back the previous draft and tempo.
+The amber pads follow the actual playing notes. Arrow keys move around the grid; Space toggles a pad. **More → Code** shows the generated Strudel code with the same live highlights.
 
-![Kick, snare and hi-hat pads with their playing Strudel source in the desktop editor](docs/loop-builder.png)
+If another draft is active, **Load & play loop** loads the Jam loop explicitly. **Undo** restores the previous code, tempo and controls.
+
+![Jam with drums, melody and effects beside the code editor](docs/loop-builder.png)
+
+## Rework a song
+
+1. Open **Rework**. Choose a saved song and **Load song**, or choose **Use current draft**.
+2. Press **Play**. Change rhythm speed, pitch, tone, reverb or echo. BPM controls the tempo; Rhythm changes how often the pattern repeats. Pitch affects all pitched sounds, including pitched drums.
+3. Switch between **Original** and **Your version** to compare. **Reset changes** returns to the original; **Undo** restores the previous settings. **Save version** keeps a separate copy.
+
+Changes become ordinary Strudel code. Existing declarations and multiple `$:` voices stay usable. Hand editing detaches the controls until you explicitly load the version again. Project export includes the original, settings and comparison state.
+
+To reinterpret a recording by ear, open **Reference audio**, select a local audio file, loop a passage and match its beat or melody in Jam. Audio stays local; transcription is manual.
+
+![Song variation controls and generated Strudel code](docs/rework.png)
+
+**More** holds Code, Player, Songs, Learning, Functions, Reference audio, Arrangement and Workspace. Tools still split, resize and scroll independently. Learning includes the cheat sheets, chapter index, search and favorites.
 
 ## Use the player
 
@@ -41,7 +57,7 @@ Suggestions work offline. They use the function atlas, strudelgedudel helpers, b
 
 ### Learn beside the code
 
-Open **Learning** and scroll through track basics, effects and lessons. The chapter index jumps to a topic. **Chapters** returns to the index. Search filters explanations and code. Each example has a **Load code** or **Load example** button, and **Undo load** restores your draft.
+Open **More → Learning** and scroll through track basics, effects and lessons. The chapter index jumps to a topic. **Chapters** returns to the index. Search filters explanations and code. Each example has a **Load code** or **Load example** button, and **Undo** restores your draft.
 
 Click **☆** to save an item, then **Favorites** to find it again. Favorites work in Learning and Functions and travel with project JSON files. Split panes keep separate searches and scroll positions.
 
@@ -55,12 +71,12 @@ In **Effects**, load an example and press **Play** to hear alternating plain and
 
 ### Follow playback
 
-Open **Songs → Breakbeat 199 → Load full song**, then choose **Player** to explore the original 199 BPM arrangement.
+Open **More → Songs → Breakbeat 199 → Load full song**, then choose **Player** to explore the original 199 BPM arrangement.
 
 1. Press **Play** to hear the full song, or **Play drum loop** to hear the percussion immediately. The player shows which section is sounding. **Play full song** returns from practice to the arrangement.
 2. Watch the amber words in the code as the notes play. Choose **Hold list** under **Playing code** to keep the current words available. Select one to jump to its line. **Resume list** follows the music again.
 3. Edit a note in the code. **Apply edits** appears in the toolbar when the playing version differs from your draft. Click it or press **Ctrl+Enter** to play your change from the beginning. **Stop** and **Esc** stop playback. Outside the editor and other controls, **Space** toggles playback.
-4. Browse **Songs**, **Learning** or **Functions** beside the editor. Use **Open beside** for another pane. **Undo load** restores the previous code and tempo after loading a pattern.
+4. Browse **Songs**, **Learning** or **Functions** beside the editor. Use **Open beside** for another pane. **Undo** restores the previous code and tempo after loading a pattern.
 
 **Inspect events** stops playback and opens the first four cycles below the editor. **Workspace** contains pane layouts, split/stack settings, and project import/export.
 
@@ -101,7 +117,7 @@ To bring work over from the earlier browser version, use **Export project** and 
 - **Keep your work.** Local drafts, lesson progress, snapshots, project JSON import/export, and `.strudel` source export support iteration. Local reference audio is played through an object URL, never uploaded by strudelgedudel, and is not included in project exports. Export JSON before changing devices or clearing storage.
 - **Compare with the official editor.** The optional Official Strudel pane loads strudel.cc with the current source in its URL fragment after you choose **Load current draft**. It has its own interpreter and transport. Resizing and focusing keep it loaded; closing the pane or choosing **Unload** removes it. The Reference audio and Official Strudel players each have one pane to avoid duplicate transports.
 
-The **Workspace → Display** selector offers **Auto**, **Split**, and **Stack**. Auto stacks panes on narrow screens; Split keeps the resizable layout at any width, including a narrow in-app browser; Stack puts every pane in one scrollable column. **Focus** gives one tool the available workspace; **Restore** returns to the layout. Desktop split ratios are retained when changing view modes. The UI uses system fonts and concise labels, without promotional banners or remote font requests.
+The **More → Workspace → Display** selector offers **Auto**, **Split**, and **Stack**. Auto stacks panes on narrow screens; Split keeps the resizable layout at any width, including a narrow in-app browser; Stack puts every pane in one scrollable column. **Focus** gives one tool the available workspace; **Restore** returns to the layout. Desktop split ratios are retained when changing view modes. The UI uses system fonts and concise labels, without promotional banners or remote font requests.
 
 ## Commands and verification
 

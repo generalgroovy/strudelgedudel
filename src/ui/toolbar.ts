@@ -7,14 +7,24 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       <button class="primary" id="main-transport" data-action="toggle-play" title="Play the current code" aria-keyshortcuts="Space"><span aria-hidden="true" class="transport-symbol">▶</span><span data-transport-label>Play</span></button>
       ${action("apply-edits", "Apply edits", 'class="apply-edits" title="Play the edited code from the beginning (Ctrl+Enter)" hidden')}
     </div>
+    <label class="global-tempo">BPM<input type="number" min="30" max="240" data-field="bpm" aria-label="Tempo (BPM)"></label>
+    ${action("undo-code", "Undo", 'id="undo-load" title="Undo the last control change or load" disabled')}
+    ${action("save-version", "Save version")}
     <nav class="tool-nav" aria-label="Studio tools">
-      ${action("open-tool", "Build a loop", 'data-tool="builder"')}
+      ${action("open-tool", "Jam", 'data-tool="builder"')}
+      ${action("open-tool", "Rework", 'data-tool="rework"')}
+      <button id="more-button" popovertarget="more-tools">More <span aria-hidden="true">▾</span></button>
+    </nav>
+    <nav id="more-tools" popover aria-label="More tools">
+      ${action("open-tool", "Code", 'data-tool="editor"')}
       ${action("open-tool", "Player", 'data-tool="player"')}
       ${action("show-registry", "Songs", 'data-tool="registry"')}
       ${action("open-tool", "Learning", 'data-tool="lessons"')}
       ${action("open-tool", "Functions", 'data-tool="functions"')}
+      ${action("open-tool", "Reference audio", 'data-tool="reference"')}
+      ${action("open-tool", "Arrangement", 'data-tool="song"')}
+      <button id="workspace-button" popovertarget="workspace-options" aria-controls="workspace-options">Workspace <span aria-hidden="true">▾</span></button>
     </nav>
-    <button id="workspace-button" popovertarget="workspace-options" aria-controls="workspace-options">Workspace <span aria-hidden="true">▾</span></button>
     <div id="engine-mount"></div>
   </header>
   <section id="workspace-options" popover aria-label="Workspace settings">
@@ -22,7 +32,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
     <label for="add-view">Add a tool beside the active pane</label>
     <div class="add-tool-row"><select id="add-view">${paneOptions}</select>${action("add-pane", "Add pane")}</div>
     <label>Arrange panes<select id="layout-preset">
-      <option value="">Choose a layout…</option><option value="build">Build a loop + code</option><option value="studio">Player + code</option>
+      <option value="">Choose a layout…</option><option value="jam">Jam</option><option value="build">Jam + code</option><option value="studio">Player + code</option>
       <option value="default">Functions + code</option><option value="lessons">Learning + code</option>
       <option value="registry">Songs + song details + code</option><option value="song">Song builder + code</option>
       <option value="reference">Reference audio + code</option><option value="all">Six tools</option>
@@ -34,7 +44,11 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
     <details><summary>Pane controls and shortcuts</summary><p>Split right or below to compare tools. Drag a divider, or focus it and use the arrow keys. Focus expands a pane. Restore returns to the split.</p><p><kbd>Space</kbd> plays or stops outside the editor and controls. <kbd>Ctrl / ⌘ + Enter</kbd> plays the current code. <kbd>Esc</kbd> stops audio.</p></details>
   </section>
   <main id="workspace" aria-label="Resizable Strudel workspace"></main>
-  <footer class="status-bar"><span id="engine-status" role="status">Loading the Strudel engine…</span>${action("undo-code", "Undo load", 'id="undo-load" title="Restore the previous code and tempo" hidden')}</footer>
+  <footer class="status-bar"><span id="engine-status" role="status">Loading the Strudel engine…</span></footer>
+  <dialog id="save-version-dialog"><form id="save-version-form"><h2>Save version</h2>
+    <label>Name<input name="title" maxlength="80" required autocomplete="off"></label>
+    <div class="actions"><button type="submit">Save</button>${action("cancel-save", "Cancel", 'type="button"')}</div>
+    <p id="save-error" role="alert" hidden></p></form></dialog>
   <div id="toast" role="status" hidden></div>
   <input id="project-file" type="file" accept="application/json,.json" hidden><input id="registry-file" type="file" accept="application/json,.json" hidden>`;
 }

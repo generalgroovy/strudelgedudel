@@ -5,6 +5,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
 import { exerciseEditor } from "./check-editor.mjs";
+import { openStudioTool } from "./studio-navigation.mjs";
+import { exerciseRework } from "./check-rework.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const testRoot = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
@@ -41,7 +43,9 @@ async function importProject(data) {
     document.querySelector("#toast")?.textContent.startsWith("Project imported"), data.code);
 }
 async function exerciseBuilder(top, play) {
-  const builder = page.getByRole("region", { name: "Build a loop pane" });
+  assert.equal(await page.locator(".pane").count(), 1);
+  await openStudioTool(page, "Code");
+  const builder = page.getByRole("region", { name: "Jam pane" });
   const stop = top.getByRole("button", { name: "Stop", exact: true });
   assert.equal(await builder.isVisible(), true);
   assert.equal(await builder.locator(".drum-pad").count(), 24);
@@ -69,32 +73,32 @@ async function exerciseBuilder(top, play) {
   await waitFor(() => document.querySelector(".sounding-pad[data-drum=hat]") &&
     [...document.querySelectorAll(".sounding-token")].some(el => el.textContent === "pink"));
   if (process.env.ATLAS_BUILDER_SCREENSHOT) await page.screenshot({ path: process.env.ATLAS_BUILDER_SCREENSHOT });
-  await builder.getByRole("button", { name: /Add notes/ }).click();
   await builder.getByLabel("Note on beat 1").selectOption("c4");
   await builder.getByLabel("Note on beat 3").selectOption("g4");
   await waitFor(() => document.querySelector('[data-note-beat="2"].at-tick') &&
     [...document.querySelectorAll(".sounding-token")].some(el => el.textContent === "g4"));
-  await builder.getByRole("button", { name: /Shape the sound/ }).click();
-  const number = builder.getByLabel("Tempo (BPM)");
+  const number = top.getByLabel("Tempo (BPM)");
   await number.fill("150");
   await number.press("Enter");
   await builder.getByLabel("Melody sound").selectOption("sawtooth");
   await builder.getByRole("checkbox", { name: /Reverb/ }).check();
-  await builder.getByLabel("Song name").fill("Kitchen break");
   // Check the actual scheduler's tempo and instrument after live edits.
-  await top.getByRole("button", { name: "Player", exact: true }).click();
+  await openStudioTool(page, "Player");
   await waitFor(() => document.querySelector("[data-playing-bpm]")?.textContent === "150" &&
     [...document.querySelectorAll(".voice-row")].some(row => row.textContent.includes("sawtooth")));
-  await top.getByRole("button", { name: "Build a loop", exact: true }).click();
+  await top.getByRole("button", { name: "Jam", exact: true }).click();
   const composed = await project();
   assert.equal(composed.bpm, 150);
   assert.match(composed.code, /room\(0\.35\)/);
   assert.match(composed.code, /'sawtooth'/);
-  await builder.getByRole("button", { name: "Save to Songs" }).click();
+  await top.getByRole("button", { name: "Save version", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Kitchen break");
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   assert.equal(await page.locator(".pane").count(), 2);
-  assert.equal(await page.getByRole("region", { name: "Saved song pane" }).isVisible(), true);
+  assert.equal(await builder.isVisible(), true);
+  composed.loop.title = "Kitchen break";
   await stop.click();
-  await top.getByRole("button", { name: "Songs", exact: true }).click();
+  await openStudioTool(page, "Songs");
   await page.getByRole("button", { name: "Kitchen break", exact: true }).click();
   await page.getByRole("button", { name: "Load full song" }).click();
   assert.equal((await project()).code, composed.code);
@@ -104,25 +108,24 @@ async function exerciseBuilder(top, play) {
   const tempoInput = page.locator('[data-view="editor"] [data-field="bpm"]');
   await tempoInput.fill("137");
   await tempoInput.press("Tab");
-  await top.getByRole("button", { name: "Build a loop", exact: true }).click();
-  await builder.getByRole("button", { name: "Drums", exact: true }).click();
+  await top.getByRole("button", { name: "Jam", exact: true }).click();
   await builder.getByRole("button", { name: "Hi-hat, beat 4", exact: true }).click();
   assert.equal((await project()).code, handwritten);
   assert.equal((await project()).bpm, 137);
   assert.equal(await play.isVisible(), true);
   await builder.getByRole("button", { name: "Load & play loop" }).click();
   await waitFor(() => document.querySelector(".sounding-pad") && document.querySelector(".sounding-token"));
-  await page.getByRole("button", { name: "Undo load" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   assert.equal((await project()).code, handwritten);
   assert.equal((await project()).bpm, 137);
   assert.equal(await play.isVisible(), true);
   const exportedModel = (await project()).loop;
-  await top.getByRole("button", { name: "Songs", exact: true }).click();
+  await openStudioTool(page, "Songs");
   await page.getByRole("button", { name: "Kitchen break", exact: true }).click();
   await page.getByRole("button", { name: "Edit saved loop" }).click();
   assert.deepEqual((await project()).loop, composed.loop);
   assert.equal(await builder.getByRole("button", { name: "Hi-hat, beat 4", exact: true }).getAttribute("aria-pressed"), "false");
-  await page.getByRole("button", { name: "Undo load" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   assert.deepEqual((await project()).loop, exportedModel);
   assert.equal((await project()).code, handwritten);
   await app.close(); app = undefined;
@@ -145,6 +148,7 @@ async function exerciseBuilder(top, play) {
 try {
   await launch();
   await exerciseBuilder(page.locator(".app-header"), page.getByRole("button", { name: "Play", exact: true }));
+  await exerciseRework(page, project, importProject);
   await exerciseEditor(page);
   const song = page.locator("[data-player-title]");
   const top = page.locator(".app-header");
@@ -154,14 +158,14 @@ try {
   const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize());
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(750, 590));
   await waitFor(() => document.querySelector("#workspace").classList.contains("stacked"));
-  await top.getByRole("button", { name: "Workspace" }).click();
+  await openStudioTool(page, "Workspace");
   await page.getByLabel("Workspace view").selectOption("split");
   await waitFor(() => !document.querySelector("#workspace").classList.contains("stacked"));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.getByLabel("Workspace view").selectOption("auto");
   await page.keyboard.press("Escape");
   await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), size);
-  await top.getByRole("button", { name: "Songs", exact: true }).click();
+  await openStudioTool(page, "Songs");
   await page.getByRole("searchbox", { name: "Search songs" }).fill("199");
   await page.getByRole("button", { name: "Breakbeat 199", exact: true }).click();
   await page.getByRole("button", { name: "Load full song" }).click();
@@ -169,9 +173,9 @@ try {
   assert.equal(await page.locator(".pane").count(), 2);
   await page.getByRole("button", { name: "Back to songs" }).click();
   assert.equal(await page.getByRole("searchbox", { name: "Search songs" }).inputValue(), "199");
-  await top.getByRole("button", { name: "Learning", exact: true }).click();
+  await openStudioTool(page, "Learning");
   assert.equal(await page.getByRole("navigation", { name: "Chapters" }).isVisible(), true);
-  await top.getByRole("button", { name: "Functions" }).click();
+  await openStudioTool(page, "Functions");
   const search = page.getByRole("searchbox", { name: "Search functions" });
   await search.fill("slow");
   const slow = page.locator('[data-reader-anchor="slow"]');
@@ -186,7 +190,7 @@ try {
   assert.equal(await search.inputValue(), "");
   assert.equal(await reference.locator(".function-row:focus").count(), 1);
   assert.equal((await project()).code, arrangement.code);
-  await top.getByRole("button", { name: "Player", exact: true }).click();
+  await openStudioTool(page, "Player");
   assert.equal(await song.textContent(), "Breakbeat 199");
   assert.equal(await page.locator(".pane").count(), 2);
   await play.click();
@@ -212,13 +216,13 @@ try {
   assert.match(await page.evaluate(() => JSON.parse(localStorage.getItem("strudel-atlas-v1")).code), /const PART = 'drums'/);
   await page.getByRole("button", { name: "Play full song" }).click();
   await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Undo load" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   assert.match(await page.evaluate(() => JSON.parse(localStorage.getItem("strudel-atlas-v1")).code), /const PART = 'drums'/);
   assert.equal(await play.isVisible(), true);
   await page.getByRole("region", { name: "Live player pane" }).focus();
   await page.keyboard.press("Space");
   await top.getByRole("button", { name: "Stop", exact: true }).waitFor();
-  await top.getByRole("button", { name: "Workspace" }).click();
+  await openStudioTool(page, "Workspace");
   assert.equal(await page.getByLabel("Workspace view").isVisible(), true);
   await page.keyboard.press("Escape");
   assert.equal(await top.getByRole("button", { name: "Stop", exact: true }).isVisible(), true);
@@ -281,7 +285,7 @@ try {
   assert.equal((await project()).code, exported.code);
   const readingSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize());
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(760, 590));
-  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  await openStudioTool(page, "Workspace");
   await page.getByLabel("Workspace view").selectOption("split");
   await page.keyboard.press("Escape");
   await learning.getByRole("searchbox", { name: "Search learning" }).fill("");
@@ -295,7 +299,7 @@ try {
   assert.ok(chapterBelowControls);
   if (process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT)
     await page.screenshot({ path: process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT.replace(".png", "-narrow.png") });
-  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  await openStudioTool(page, "Workspace");
   await page.getByLabel("Workspace view").selectOption("auto");
   await page.keyboard.press("Escape");
   await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), readingSize);
@@ -309,8 +313,8 @@ try {
   await app.close(); app = undefined;
   await launch();
   assert.equal(await page.locator("[data-player-title]").textContent(), "Breakbeat 199");
-  assert.equal(await page.locator('[data-field="bpm"]').inputValue(), "199");
-  assert.equal(await page.getByRole("region", { name: "Build a loop pane" }).count(), 0);
+  assert.equal(await page.locator('.global-tempo input').inputValue(), "199");
+  assert.equal(await page.getByRole("region", { name: "Jam pane" }).count(), 0);
   const previousEdition = arrangement.code.replace("// Breakbeat 199 | strudelgedudel", "// Breakbeat 199 | Strudel Atlas");
   assert.notEqual(previousEdition, arrangement.code);
   await importProject({ ...arrangement, version: 1, code: previousEdition });

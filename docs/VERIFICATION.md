@@ -1,5 +1,13 @@
 # Verification record
 
+## Jam and Rework · v0.7.0
+
+On 2026-11-24, all 213 Node tests passed on Windows. Rework tests query the real Strudel interpreter for rhythm speed, transposition, source locations, global-effect precedence (including trailing `all()`), tempo overrides, unchanged reset source, bounded imports and serialization. Jam tests cover groove events, mute preserving stored pads, variation and echo.
+
+The packaged Electron suite passed Jam pad/source timing, live edits, sound/tempo, saving and draft recovery; Rework transforms, Original/Your version comparison including tempo, reset/Undo, saving without leaving the tool, restart, hand-edited draft detachment and project recovery; and the existing editor, diagnostics, learning, reference, split-pane and 199 BPM player checks. The suite also verified narrow-window reading and legacy profile/layout recovery. The shortcut test passed migration, preservation of an unrelated shortcut and reinstall.
+
+README screenshots come from the packaged Windows application and were visually inspected. Electron reported active audio output. These checks establish runtime and UI behavior; they do not assess physical speaker output or musical listening quality. CI runs the same suite on Windows and the installed Linux Debian package.
+
 ## Learning and reference · v0.6.0
 
 The Windows packaged suite read all chapters without selecting individual steps, jumped through the chapter index, loaded a lesson example and restored the prior draft with Undo. It saved and removed favorites, kept searches independent in split panes, played an effects example and opened related function references within the list.
