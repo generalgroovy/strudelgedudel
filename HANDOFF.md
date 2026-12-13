@@ -2,6 +2,10 @@
 
 The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.8.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
+## Current source (0.9.0)
+
+Learn opens on a fresh profile. Transcribe opens local reference audio beside Code. Experiment opens the loop grid. See [technical breakdown](docs/TECHNICAL-OVERVIEW.md). The transcription pane lives in `src/ui/reference.ts`. The top bar is the single entry point for saving a named song. The installation and release history below describes 0.8.0 and earlier.
+
 ## Continue on Linux
 
 For an existing clone, run `git remote set-url origin https://github.com/generalgroovy/strudelgedudel.git` before pulling. The repository was renamed in place.

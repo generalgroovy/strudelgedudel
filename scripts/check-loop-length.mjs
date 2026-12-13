@@ -3,8 +3,8 @@ import { openStudioTool } from "./studio-navigation.mjs";
 
 export async function exerciseLengths(page, app, project, importProject) {
   const before = await project();
-  await openStudioTool(page, "Jam");
-  const jam = page.getByRole("region", {name: "Jam pane"});
+  await openStudioTool(page, "Experiment");
+  const jam = page.getByRole("region", {name: "Make pane"});
   await jam.getByRole("button", {name: "Load & play loop"}).click();
   await page.getByRole("button", {name: "Stop", exact: true}).click();
   const length = jam.getByRole("spinbutton", {name: "Beats", exact: true});
@@ -27,12 +27,14 @@ export async function exerciseLengths(page, app, project, importProject) {
   assert.equal((await project()).loop.beats, 128);
   await resize(4); await resize(128);
   assert.equal((await project()).loop.notes[127], "g7");
+  await jam.getByText("Beat settings", {exact: true}).click();
   await jam.getByRole("combobox", {name: "New beats", exact: true}).selectOption("empty");
   await resize(256);
   assert.ok((await project()).loop.notes.slice(128).every(n => n === "~"));
   await jam.getByRole("button", {name: "Double loop length"}).click();
   assert.equal((await project()).loop.beats, 512);
   await jam.getByRole("combobox", {name: "Steps per beat", exact: true}).selectOption("4");
+  assert.equal(await jam.locator('[data-disclosure="beat-settings"]').evaluate(el => el.open), true, "settings stay open after changing the grid");
   assert.equal((await project()).loop.drums.kick.length, 2048);
   await jam.getByRole("button", {name: "Beats 1–4", exact: true}).click();
   await jam.getByRole("button", {name: "Copy beats", exact: true}).click();
@@ -89,7 +91,7 @@ export async function exerciseLengths(page, app, project, importProject) {
   await page.waitForFunction(() => document.querySelector("#engine-status")?.textContent === "Ready to play.", undefined, {timeout:40000});
   assert.deepEqual((await project()).loop, exported.loop);
   assert.equal(await jam.getByLabel("Note on beat 128", {exact: true}).inputValue(), "g7");
-  await page.locator(".app-header").getByRole("button", {name: "Save version", exact: true}).click();
+  await page.locator(".app-header").getByRole("button", {name: "Save", exact: true}).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Long loop");
   await page.getByRole("dialog").getByRole("button", {name: "Save", exact: true}).click();
   const record = await page.evaluate(() => JSON.parse(localStorage.getItem("strudel-atlas-registry-v1")).songs.find(s => s.title === "Long loop"));

@@ -168,6 +168,7 @@ export async function exerciseEditor(page) {
   await until(() => !document.querySelector(".cm-goto-line"));
   assert.match(await page.evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest(".cm-line")?.textContent), /note\(/);
 
+  await editor.locator(".pane-menu summary").click();
   await editor.getByRole("button", { name: "Split below" }).click();
   await replaceDraft(box, 'const lead = note("g3")\nstack(\n  lead,\n  lead\n)');
   await editor.locator('.cm-foldGutter [title="Fold line"]:visible').first().click();
@@ -209,11 +210,13 @@ export async function exerciseEditor(page) {
   await until(() => document.querySelector(".sounding-token"));
   assert.equal(await page.locator(".cm-lintRange-error").count(), 0);
   await page.keyboard.press("Escape");
+  await page.locator('[data-view="events"] .pane-menu summary').click();
   await page.locator('[data-view="events"] [data-action="close-pane"]').click();
+  await page.locator('[data-view="editor"] .pane-menu summary').last().click();
   await page.locator('[data-view="editor"] [data-action="close-pane"]').last().click();
 
   const nav = page.getByRole("navigation", { name: "Studio tools" });
-  await openStudioTool(page, "Learning");
+  await openStudioTool(page, "Learn");
   const sheet = page.getByRole("region", { name: "Learning pane" }).first();
   assert.equal(await current(), phrase);
   assert.equal(await sheet.getByRole("navigation", { name: "Chapters" }).getByRole("button").count(), 10);
@@ -233,7 +236,7 @@ export async function exerciseEditor(page) {
   assert.match(await current(), /stack\(kick, snare, bass\)/);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   assert.equal(await current(), phrase);
-  await sheet.getByRole("button", { name: "Split right" }).click();
+  await sheet.getByRole("button", { name: "Split" }).click();
   const other = page.getByRole("region", { name: "Learning pane" }).last();
   await other.getByRole("searchbox", { name: "Search learning" }).fill("delaytime");
   assert.equal(await other.locator(".sheet-entry").count(), 1);
@@ -253,11 +256,12 @@ export async function exerciseEditor(page) {
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await until(() => document.querySelector(".sounding-token"));
   await page.keyboard.press("Escape");
+  await other.locator(".pane-menu summary").click();
   await other.getByRole("button", { name: "Close pane" }).click();
   await sheet.getByRole("button", { name: "Chapters", exact: true }).click();
   if (process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT)
     await page.screenshot({ path: process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT });
   await replaceDraft(box, draft);
-  await nav.getByRole("button", { name: "Jam", exact: true }).click();
+  await nav.getByRole("button", { name: "Experiment", exact: true }).click();
   console.log("Packaged editor and Learning passed editing, diagnostics, continuous chapters, favorites, independent searches, explicit loading and undo, and playable effects.");
 }

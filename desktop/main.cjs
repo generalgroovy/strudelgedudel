@@ -59,7 +59,7 @@ function menu() {
     { label: "File", submenu: [action("Import project…", "import-project"), action("Export project…", "export-project"), { type: "separator" }, { role: "quit" }] },
     { role: "editMenu" },
     { label: "Playback", submenu: [action("Play / apply edits", "play"), action("Stop", "stop"), action("Inspect events", "inspect")] },
-    { label: "View", submenu: [action("Jam", "build-loop"), action("Rework", "rework-song"), action("Player and code", "studio-layout"), action("Song registry", "show-registry"), { type: "separator" },
+    { label: "View", submenu: [action("Make", "build-loop"), action("Rework", "rework-song"), action("Player and code", "studio-layout"), action("Songs", "show-registry"), { type: "separator" },
       { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "togglefullscreen" }] },
   ]));
 }

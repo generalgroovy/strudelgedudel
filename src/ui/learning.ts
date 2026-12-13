@@ -50,5 +50,6 @@ export function learningView(p: Panel, completed: string[], favorites: string[])
     <div class="reader-tabs">${action("reader-jump", "Chapters", 'data-subject="index"')}
       ${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}
       ${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}</div>
+    ${action("open-tool", "Functions", 'data-tool="functions" class="reader-reference"')}
     </div><div class="learning-results">${learningResults(p, completed, favorites)}</div>`;
 }

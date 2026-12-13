@@ -39,7 +39,7 @@ export async function exerciseRework(page, project, importProject) {
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   assert.equal((await project()).code, changed.code);
   assert.deepEqual((await project()).rework, changed.rework);
-  await page.locator(".app-header").getByRole("button", { name: "Save version", exact: true }).click();
+  await page.locator(".app-header").getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Rework test");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   const registry = await page.evaluate(() => JSON.parse(localStorage.getItem("strudel-atlas-registry-v1")).songs);
@@ -57,8 +57,8 @@ export async function exerciseRework(page, project, importProject) {
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   assert.equal((await project()).code, 'note("a4").s("sine")');
   await importProject({ version: 1, ...before });
-  await openStudioTool(page, "Jam");
-  const jam = page.getByRole("region", { name: "Jam pane" });
+  await openStudioTool(page, "Experiment");
+  const jam = page.getByRole("region", { name: "Make pane" });
   await jam.getByRole("button", { name: "Load & play loop" }).click();
   await jam.getByRole("button", { name: "Breakbeat", exact: true }).click();
   const groove = await project();

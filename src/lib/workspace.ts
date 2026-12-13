@@ -1,6 +1,6 @@
 import { normalizeLoopView, type LoopView } from "./loop";
 export const PANEL_VIEWS = {
-  builder: "Jam",
+  builder: "Make",
   rework: "Rework a song",
   sheets: "Cheat sheets",
   functions: "Functions",
@@ -109,6 +109,7 @@ export function setRatio(root: Layout, id: string, ratio: number): Layout {
   });
 }
 export function presetLayout(name = "default"): Layout {
+  if (name === "learn") return panel("lessons");
   if (name === "jam") return panel("builder");
   if (name === "build") return split(panel("builder"), panel("editor"), "columns", 0.43);
   if (name === "studio") return split(panel("player"), panel("editor"), "columns", 0.36);

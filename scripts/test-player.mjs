@@ -45,8 +45,33 @@ async function importProject(data) {
 }
 async function exerciseBuilder(top, play) {
   assert.equal(await page.locator(".pane").count(), 1);
-  await openStudioTool(page, "Code");
-  const builder = page.getByRole("region", { name: "Jam pane" });
+  assert.equal(await page.getByRole("region", {name: "Learning pane"}).isVisible(), true);
+  const original = await project();
+  for (const name of ["Rework", "Learn", "Songs", "Experiment"]) {
+    await openStudioTool(page, name);
+    assert.equal(await page.locator(".pane").count(), 1, "main navigation reuses a single pane");
+    assert.equal((await project()).code, original.code, "browsing never replaces the draft");
+  }
+  const make = page.getByRole("region", { name: "Make pane" });
+  assert.equal(await make.getByRole("combobox", { name: "Steps per beat" }).isVisible(), false);
+  assert.equal(await make.getByLabel("Melody sound").isVisible(), true);
+  await make.locator(".pane-menu summary").click();
+  await page.keyboard.press("Escape");
+  assert.equal(await make.locator(".pane-menu").evaluate(el => el.open), false);
+  assert.equal(await make.locator(".pane-menu summary").evaluate(el => document.activeElement === el), true);
+  if (process.env.STRUDELGEDUDEL_SIMPLE_SCREENSHOT) await page.screenshot({path: process.env.STRUDELGEDUDEL_SIMPLE_SCREENSHOT});
+  await openStudioTool(page, "Transcribe");
+  assert.equal(await page.getByRole("region", {name: "Reference audio pane"}).isVisible(), true);
+  assert.equal(await codeBox().isVisible(), true);
+  assert.equal((await project()).code, original.code);
+  await openStudioTool(page, "Experiment");
+  const builder = page.getByRole("region", { name: "Make pane" });
+  await builder.locator(".pane-menu summary").click();
+  await builder.getByRole("button", {name: "Focus", exact: true}).click();
+  assert.equal(await page.locator('[data-view="editor"]').isVisible(), false);
+  await builder.locator(".pane-menu summary").click();
+  await builder.getByRole("button", {name: "Restore", exact: true}).click();
+  assert.equal(await page.locator('[data-view="editor"]').isVisible(), true);
   const stop = top.getByRole("button", { name: "Stop", exact: true });
   assert.equal(await builder.isVisible(), true);
   assert.equal(await builder.locator(".drum-pad").count(), 24);
@@ -87,12 +112,12 @@ async function exerciseBuilder(top, play) {
   await openStudioTool(page, "Player");
   await waitFor(() => document.querySelector("[data-playing-bpm]")?.textContent === "150" &&
     [...document.querySelectorAll(".voice-row")].some(row => row.textContent.includes("sawtooth")));
-  await top.getByRole("button", { name: "Jam", exact: true }).click();
+  await top.getByRole("button", { name: "Experiment", exact: true }).click();
   const composed = await project();
   assert.equal(composed.bpm, 150);
   assert.match(composed.code, /room\(0\.35\)/);
   assert.match(composed.code, /'sawtooth'/);
-  await top.getByRole("button", { name: "Save version", exact: true }).click();
+  await top.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Kitchen break");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   assert.equal(await page.locator(".pane").count(), 2);
@@ -106,10 +131,10 @@ async function exerciseBuilder(top, play) {
   assert.equal((await project()).bpm, 150);
   const handwritten = `note("a3").s('sine') // handwritten`;
   await codeBox().fill(handwritten);
-  const tempoInput = page.locator('[data-view="editor"] [data-field="bpm"]');
+  const tempoInput = page.locator('.global-tempo input');
   await tempoInput.fill("137");
   await tempoInput.press("Tab");
-  await top.getByRole("button", { name: "Jam", exact: true }).click();
+  await top.getByRole("button", { name: "Experiment", exact: true }).click();
   await builder.getByRole("button", { name: "Hi-hat, beat 4", exact: true }).click();
   assert.equal((await project()).code, handwritten);
   assert.equal((await project()).bpm, 137);
@@ -175,7 +200,7 @@ try {
   assert.equal(await page.locator(".pane").count(), 2);
   await page.getByRole("button", { name: "Back to songs" }).click();
   assert.equal(await page.getByRole("searchbox", { name: "Search songs" }).inputValue(), "199");
-  await openStudioTool(page, "Learning");
+  await openStudioTool(page, "Learn");
   assert.equal(await page.getByRole("navigation", { name: "Chapters" }).isVisible(), true);
   await openStudioTool(page, "Functions");
   const search = page.getByRole("searchbox", { name: "Search functions" });
@@ -247,6 +272,7 @@ try {
   await top.getByRole("button", { name: "Apply edits" }).click();
   await waitFor(() => document.querySelector(".sounding-token")?.textContent === "b3");
   assert.equal(await top.getByRole("button", { name: "Apply edits" }).isVisible(), false);
+  await page.locator('[data-view="editor"] .pane-menu summary').click();
   await page.locator('[data-view="editor"] [data-action="split-below"]').click();
   await waitFor(() => document.querySelectorAll(".cm-editor").length === 2 && document.querySelectorAll(".sounding-token").length === 2);
   await page.keyboard.press("Escape");
@@ -316,7 +342,7 @@ try {
   await launch();
   assert.equal(await page.locator("[data-player-title]").textContent(), "Breakbeat 199");
   assert.equal(await page.locator('.global-tempo input').inputValue(), "199");
-  assert.equal(await page.getByRole("region", { name: "Jam pane" }).count(), 0);
+  assert.equal(await page.getByRole("region", { name: "Make pane" }).count(), 0);
   const previousEdition = arrangement.code.replace("// Breakbeat 199 | strudelgedudel", "// Breakbeat 199 | Strudel Atlas");
   assert.notEqual(previousEdition, arrangement.code);
   await importProject({ ...arrangement, version: 1, code: previousEdition });

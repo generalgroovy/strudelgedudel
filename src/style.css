@@ -294,23 +294,6 @@ ol {
   padding: 5px 7px;
   flex: none;
 }
-.pane-selector {
-  margin: 0;
-  min-width: 90px;
-  max-width: 170px;
-  flex: 1;
-}
-.pane-selector select {
-  background: #272d36;
-  border-color: transparent;
-  font-size: 12px;
-  padding: 3px 4px;
-  font-weight: 650;
-  cursor: pointer;
-}
-.pane-selector select:hover {
-  border-color: #687a91;
-}
 .pane-actions {
   display: flex;
   flex-wrap: wrap;
@@ -641,10 +624,6 @@ ol {
 @container (max-width:350px) {
   .pane-header {
     gap: 5px;
-  }
-  .pane-selector {
-    max-width: none;
-    flex-basis: 100%;
   }
   .pane-actions {
     width: 100%;

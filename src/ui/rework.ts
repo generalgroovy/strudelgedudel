@@ -8,11 +8,12 @@ export function reworkView(rework: Rework | undefined, records: SongRecord[], se
   let linked = false;
   try { linked = !!rework && code === reworkCode(rework); } catch { /* An imported draft may need editing first. */ }
   const chosen = records.find(record => record.id === selection) || records[0];
+  const source = `<div class="rework-source"><label>Song<select data-field="rework-source">${records.map(record =>
+    `<option value="${esc(record.id)}"${record === chosen ? " selected" : ""}>${esc(record.title)}</option>`).join("")}</select></label>
+    ${action("rework-load", "Load song", `data-song-id="${esc(chosen?.id || "")}"`)}
+    ${action("rework-current", "Use current draft")}</div>`;
   return `<div class="rework" data-linked="${linked}">
-    <div class="rework-source"><label>Start from<select data-field="rework-source">${records.map(record =>
-      `<option value="${esc(record.id)}"${record === chosen ? " selected" : ""}>${esc(record.title)}</option>`).join("")}</select></label>
-      ${action("rework-load", "Load song", `data-song-id="${esc(chosen?.id || "")}"`)}
-      ${action("rework-current", "Use current draft")}</div>
+    ${!rework ? source : `<details data-disclosure="rework-source"><summary>Change song</summary>${source}</details>`}
     ${!rework ? `<p class="help">Load a song, change it, then save a version.</p>` : `
       <div class="rework-heading"><h2>${esc(rework.title)}</h2><span>${rework.original ? "Original" : "Your version"}</span></div>
       ${!linked ? `<div class="loop-load">Another draft is active. ${action("rework-resume", "Load this version")}</div>` : ""}
@@ -27,9 +28,8 @@ export function reworkView(rework: Rework | undefined, records: SongRecord[], se
         <label>Reverb<select data-rework="space">${choices([[0, "Original"], [0.2, "Small room"], [0.5, "Wide"]], rework.settings.space)}</select></label>
         <label class="loop-check"><input type="checkbox" data-rework="echo"${rework.settings.echo ? " checked" : ""}> Echo</label>
       </fieldset>
-      <div class="actions">${action("rework-reset", "Reset changes", linked ? "" : "disabled")}${action("open-tool", "Edit code", 'data-tool="editor"')}</div>
+      <div class="actions">${action("rework-reset", "Reset changes", linked ? "" : "disabled")}</div>
     `}
-    <div class="rework-reference"><h3>Rebuild by ear</h3><p>Loop a local audio file and match its beat or melody in Jam.</p>
-      ${action("open-tool", "Reference audio", 'data-tool="reference"')}</div>
+    <div class="rework-reference">${action("open-beside", "Compare with audio", 'data-view="reference" title="Open a local recording beside these controls"')}</div>
   </div>`;
 }

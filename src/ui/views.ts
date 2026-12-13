@@ -94,14 +94,14 @@ export function detailView(p: Panel, favorites: string[] = []) {
     })
     .join("")}</div>`;
 }
-export function editorView(bpm: number) {
+export function editorView() {
   return `<div class="editor-heading"><span>Pattern code</span><label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
     <div class="editor-mount"></div>
     <aside class="compile-problem" aria-label="Compilation error" hidden><div><strong data-error-location></strong> <span data-error-message></span></div>
       ${action("go-to-error", "Go to error", "hidden")}<details hidden><summary>Compiler details</summary><code data-error-detail></code></details></aside>
     <div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Space · Suggestions &nbsp; Ctrl+Enter · Play / apply edits</span></div>
-    <div class="editor-secondary">${action("suggest-code", "Suggest code", 'title="Show suggestions at the cursor (Ctrl+Space)"')}${action("find-code", "Find / replace", 'title="Find or replace text in this editor (Ctrl+F)"')}${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}<label class="inline-field" title="The pattern can set its own tempo">Default BPM <input aria-label="Default tempo in beats per minute" data-field="bpm" type="number" min="30" max="240" value="${bpm}"></label></div>
-    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("save-new-song", "Save draft as song")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
+    <div class="editor-secondary">${action("suggest-code", "Suggest code", 'title="Show suggestions at the cursor (Ctrl+Space)"')}${action("find-code", "Find / replace", 'title="Find or replace text in this editor (Ctrl+F)"')}${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}</div>
+    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
 }
 export function lessonState(p: Panel) {
   const [id, index] = (p.subject || "").split(":");
@@ -134,16 +134,6 @@ export function songView(p: Panel, song: Song) {
   }
   const cycles = song.sections.reduce((n, s) => n + s.cycles, 0);
   return `<details><summary>Load a starter arrangement</summary><label>Starter<select data-field="song-preset"><option value="">Choose…</option>${presets.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label><p class="help">Replaces the song builder. The code draft stays as it is until you build.</p></details><div class="field-row"><label>Song title<input data-field="song-title" value="${esc(song.title)}" maxlength="120"></label><label>Tempo (BPM)<input data-field="song-bpm" type="number" min="30" max="240" value="${song.bpm}"></label></div><div class="actions">${action("compile-song", "Build song into code", 'class="primary"')}</div><p class="help">Build replaces the code draft; Undo load restores it. Write pitches directly in each voice. One cycle is 4 beats.</p><div class="row-heading"><h2>Voices</h2>${action("add-track", "Add voice")}</div>${song.tracks.map((t) => voiceCard(t, song)).join("")}<div class="row-heading"><h2>Sections</h2>${action("add-section", "Add section")}</div><p>Sections play in order, then repeat.</p>${song.sections.map((s) => sectionCard(s, song)).join("")}<p class="arrangement-duration">${cycles} cycles · ${Math.round((cycles * 240) / song.bpm)} seconds per arrangement</p>`;
-}
-export function referenceView(
-  song: Song,
-  url: string,
-  start: number,
-  end: number,
-  enabled: boolean,
-  name: string,
-) {
-  return `<label>Open local audio<input data-field="reference-file" type="file" accept="audio/*"></label><p class="help reference-name">${esc(name || "Audio stays on this device. Choose the file again after reloading.")}</p><audio class="reference-audio" controls ${url ? `src="${esc(url)}"` : ""}></audio><div class="field-row"><label>Loop start (seconds)<input data-field="loop-start" type="number" min="0" step=".1" value="${start}"></label><label>Loop end (seconds)<input data-field="loop-end" type="number" min="0" step=".1" value="${end}"></label></div><div class="actions">${action("toggle-loop", enabled ? "Disable loop" : "Enable loop", `aria-pressed="${enabled}"`)}${action("tap-tempo", "Tap tempo")}<span class="tap-result">Tap at least 4 beats</span></div><label>Reference title<input data-reference="title" value="${esc(song.reference.title)}" maxlength="120"></label><label>Reference link<input data-reference="url" type="url" value="${esc(song.reference.url)}"></label><label>Listening / transcription notes<textarea data-reference="notes" rows="5" maxlength="4000" placeholder="Pulse, subdivisions, bass, chords, melody, tone…">${esc(song.reference.notes)}</textarea></label><details><summary>Reconstruction steps</summary><ol><li>Tap a steady quarter-note pulse.</li><li>Loop 1–4 bars and count the subdivisions.</li><li>Rebuild the bass rhythm, then find its pitches.</li><li>Add harmony and melody as separate voices.</li><li>Match envelopes and tone before adding effects.</li><li>Compare by ear and save a snapshot.</li></ol><p class="help">Manual ear training; no automatic transcription.</p></details>`;
 }
 const docs = [
   [

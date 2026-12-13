@@ -1,0 +1,28 @@
+# strudelgedudel technical breakdown
+
+| Layer | Implementation |
+| --- | --- |
+| Desktop | Electron with a local application protocol. Windows and Linux packaging. |
+| Interface | TypeScript, HTML and CSS built by Vite. CodeMirror 6 provides completion, diagnostics and live source marks. |
+| Interpreter | Bundled Strudel runs in a persistent iframe. Strudel's scheduler sends scheduled events to Web Audio. |
+| Timing | The renderer aligns events with the audio clock to highlight the active beat, pad and source token. |
+| Transcription | A local audio element supports repeat playback between two timestamps and tap tempo. Write the transcription in the adjacent Code pane. The app does not extract notes automatically. |
+| Experiment | Drum and melody controls generate ordinary Strudel. One cycle is four beats at the app's tempo setting. The 4–512 beat loop uses a bounded editing window and a full overview. |
+| Storage | One shared autosaved source draft. Song versions and split layouts have separate local storage. JSON exports provide portable backups. |
+
+The audio path is **controls or Code → Strudel source → interpreter → scheduler → Web Audio**. Scheduled events also carry source locations back to the editor. Compile errors are tied to the submitted source so past failures cannot mark a newer draft.
+
+The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn opens lessons, effects examples and function reference. Transcribe pairs reference audio and Code. Experiment gives you a visual grid. Play, BPM, Undo and Save are shared.
+
+| Source | Responsibility |
+| --- | --- |
+| desktop/main.cjs | Native window and application protocol |
+| src/main.ts | Commands, workspace and persistence |
+| src/lib/audio.ts and src/engine.ts | Interpreter messages and playback |
+| src/lib/live.ts | Audio clock and live event mapping |
+| src/lib/loop.ts and src/lib/rework.ts | Pattern generation and transformations |
+| src/ui/editor.ts | Editing and source highlights |
+| src/ui/reference.ts | Transcription pane and recording details |
+| src/lib/registry.ts | Saved song validation and transfer |
+
+Built-in synthesized material works offline. External samples and the official Strudel REPL may need a network. Play and Inspect execute JavaScript inside the engine iframe. Use trusted patterns.

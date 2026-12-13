@@ -2,37 +2,43 @@ import { action } from "./views";
 
 export function studioToolbar(paneOptions: string, displayMode: string) {
   return `<header class="app-header">
-    <strong class="brand"><img src="./favicon.svg" alt="">strudelgedudel</strong>
+    <div class="transport-row">
+    <strong class="brand">strudelgedudel</strong>
     <div class="main-transport" role="group" aria-label="Playback">
       <button class="primary" id="main-transport" data-action="toggle-play" title="Play the current code" aria-keyshortcuts="Space"><span aria-hidden="true" class="transport-symbol">▶</span><span data-transport-label>Play</span></button>
       ${action("apply-edits", "Apply edits", 'class="apply-edits" title="Play the edited code from the beginning (Ctrl+Enter)" hidden')}
     </div>
     <label class="global-tempo">BPM<input type="number" min="30" max="240" data-field="bpm" aria-label="Tempo (BPM)"></label>
     ${action("undo-code", "Undo", 'id="undo-load" title="Undo the last control change or load" disabled')}
-    ${action("save-version", "Save version")}
+    ${action("save-version", "Save", 'title="Save a named version in Songs"')}
+    </div>
+    <div class="navigation-row">
     <nav class="tool-nav" aria-label="Studio tools">
-      ${action("open-tool", "Jam", 'data-tool="builder"')}
-      ${action("open-tool", "Rework", 'data-tool="rework"')}
-      <button id="more-button" popovertarget="more-tools">More <span aria-hidden="true">▾</span></button>
+      ${action("open-tool", "Learn", 'data-tool="lessons"')}
+      ${action("transcribe", "Transcribe", 'data-tool="reference"')}
+      ${action("open-tool", "Experiment", 'data-tool="builder"')}
     </nav>
-    <nav id="more-tools" popover aria-label="More tools">
-      ${action("open-tool", "Code", 'data-tool="editor"')}
-      ${action("open-tool", "Player", 'data-tool="player"')}
+    <nav class="utility-nav" aria-label="Files and tools">
       ${action("show-registry", "Songs", 'data-tool="registry"')}
-      ${action("open-tool", "Learning", 'data-tool="lessons"')}
+      ${action("open-tool", "Code", 'data-tool="editor"')}
+      <button id="more-button" popovertarget="more-tools">Tools <span aria-hidden="true">▾</span></button>
+    </nav>
+    </div>
+    <nav id="more-tools" popover aria-label="More tools">
+      ${action("open-tool", "Player", 'data-tool="player"')}
       ${action("open-tool", "Functions", 'data-tool="functions"')}
-      ${action("open-tool", "Reference audio", 'data-tool="reference"')}
+      ${action("open-tool", "Rework", 'data-tool="rework"')}
       ${action("open-tool", "Arrangement", 'data-tool="song"')}
       <button id="workspace-button" popovertarget="workspace-options" aria-controls="workspace-options">Workspace <span aria-hidden="true">▾</span></button>
     </nav>
     <div id="engine-mount"></div>
   </header>
   <section id="workspace-options" popover aria-label="Workspace settings">
-    <h2>Workspace</h2>
-    <label for="add-view">Add a tool beside the active pane</label>
+    <h2>Layout &amp; files</h2>
+    <label for="add-view">Add beside</label>
     <div class="add-tool-row"><select id="add-view">${paneOptions}</select>${action("add-pane", "Add pane")}</div>
     <label>Arrange panes<select id="layout-preset">
-      <option value="">Choose a layout…</option><option value="jam">Jam</option><option value="build">Jam + code</option><option value="studio">Player + code</option>
+      <option value="">Choose a layout…</option><option value="jam">Make</option><option value="build">Make + code</option><option value="studio">Player + code</option>
       <option value="default">Functions + code</option><option value="lessons">Learning + code</option>
       <option value="registry">Songs + song details + code</option><option value="song">Song builder + code</option>
       <option value="reference">Reference audio + code</option><option value="all">Six tools</option>
@@ -45,7 +51,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
   </section>
   <main id="workspace" aria-label="Resizable Strudel workspace"></main>
   <footer class="status-bar"><span id="engine-status" role="status">Loading the Strudel engine…</span></footer>
-  <dialog id="save-version-dialog"><form id="save-version-form"><h2>Save version</h2>
+  <dialog id="save-version-dialog"><form id="save-version-form"><h2>Save song</h2>
     <label>Name<input name="title" maxlength="80" required autocomplete="off"></label>
     <div class="actions"><button type="submit">Save</button>${action("cancel-save", "Cancel", 'type="button"')}</div>
     <p id="save-error" role="alert" hidden></p></form></dialog>

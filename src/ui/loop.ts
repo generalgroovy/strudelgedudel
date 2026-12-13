@@ -58,17 +58,15 @@ export function loopView(loop: Loop, prefs: LoopView | undefined, id: string, li
     <div class="loop-length-controls">
       <label>Beats<input type="number" min="4" max="${MAX_BEATS}" step="1" list="lengths-${id}" data-field="loop-beats" data-loop-key="beats" value="${loop.beats}" title="4–512 beats"></label>
       <datalist id="lengths-${id}">${[4,8,16,32,64,128,256,512].map(n => `<option value="${n}"></option>`).join("")}</datalist>
-      <label>Steps per beat<select data-field="loop-grid" data-loop-key="grid" title="Fewer steps rounds drum hits to the nearest step. Undo restores them.">${[1,2,4].map(n => `<option value="${n}"${n === loop.stepsPerBeat ? " selected" : ""}>${n}</option>`).join("")}</select></label>
-      <label>New beats<select data-loop-view="extend"><option value="repeat"${view.extend === "repeat" ? " selected" : ""}>Repeat</option><option value="empty"${view.extend === "empty" ? " selected" : ""}>Empty</option></select></label>
       ${action("loop-double", "×2", 'aria-label="Double loop length" title="Double loop length"')}
+      <span class="loop-clock" data-loop-clock>${loop.bpm} BPM</span>
     </div>
     ${loop.storedBeats > loop.beats ? `<p class="help">Beats ${loop.beats + 1}–${loop.storedBeats} kept. Extend to restore.</p>` : ""}
-    <p class="loop-cue"><span data-listen-cue${linked ? "" : " hidden"}>Press Play. </span>Click pads to change the beat. Click a voice name to mute it.</p>
+    <p class="loop-cue"><span data-listen-cue${linked ? "" : " hidden"}>Press Play. </span>Click pads to add hits. Click a name to mute.</p>
     <div class="actions groove-actions" role="group" aria-label="Drum grooves">
       ${Object.entries(grooves).map(([key, groove]) => action("loop-groove", groove.label, `data-groove="${key}" data-loop-key="groove-${key}" title="Fill the loop with this groove"`)).join("")}
       ${action("loop-vary", "Vary beat", 'data-loop-key="vary"')}
     </div>
-    <div class="loop-meter"><span>${loop.beats} beats · ${loop.beats / 4} ${loop.beats === 4 ? "bar" : "bars"}</span><span data-loop-clock>${loop.bpm} BPM</span></div>
     ${overview(loop)}
     <div class="loop-navigation"${loop.beats <= 4 ? " hidden" : ""}>
       ${action("loop-page", "←", 'data-direction="-1" aria-label="Previous beats"')}
@@ -78,14 +76,19 @@ export function loopView(loop: Loop, prefs: LoopView | undefined, id: string, li
       <label class="loop-check"><input type="checkbox" data-loop-view="follow"${view.follow ? " checked" : ""}> Follow</label>
     </div>
     <div class="loop-window">${editWindow(loop, range.start, range.end)}</div>
-    <div class="actions loop-edit-actions">${action("loop-copy", "Copy beats", 'title="Copy the shown beats"')}${action("loop-paste", "Paste beats", `title="Paste at the start of the shown beats"${canPaste ? "" : " disabled"}`)}${action("loop-clear", "Clear beats", 'title="Clear the shown beats. Undo restores them."')}</div>
-    <section class="jam-section"><label class="melody-sound">Melody sound<select data-field="loop-sound" data-loop-key="sound">${Object.entries(timbres).map(([key, name]) => `<option value="${key}"${loop.sound === key ? " selected" : ""}>${name}</option>`).join("")}</select></label>
+    <section class="loop-sound"><label class="melody-sound">Melody sound<select data-field="loop-sound" data-loop-key="sound">${Object.entries(timbres).map(([key, name]) => `<option value="${key}"${loop.sound === key ? " selected" : ""}>${name}</option>`).join("")}</select></label>
       <div class="loop-effects"><label class="loop-check"><input type="checkbox" data-field="loop-reverb" data-loop-key="reverb" ${loop.reverb ? "checked" : ""}> Reverb</label>
       <label class="loop-check"><input type="checkbox" data-field="loop-echo" data-loop-key="echo" ${loop.echo ? "checked" : ""}> Echo</label>
       ${!linked ? `<label>Loop BPM<input type="number" min="30" max="240" data-field="loop-bpm" data-loop-key="bpm" value="${loop.bpm}"></label>` : ""}</div>
-      <details class="loop-mix"><summary>Volume</summary><div>${[...drumNames, "melody" as const].map(voice => `<label>${voice === "melody" ? "Melody" : DRUMS[voice].label}<input type="range" min="0" max="100" value="${loop.levels[voice]}" data-loop-level="${voice}" data-loop-key="level-${voice}" aria-label="${voice} volume"><output>${loop.levels[voice]}%</output></label>`).join("")}</div></details>
     </section>
-    <div class="actions">${action("rework-current", "Rework this loop", linked ? "" : "disabled")}${action("open-tool", "Learn", 'data-tool="lessons"')}</div>
+    <details class="loop-settings-panel" data-disclosure="beat-settings"><summary>Beat settings</summary>
+      <div class="loop-length-controls">
+        <label>Steps per beat<select data-field="loop-grid" data-loop-key="grid" title="Fewer steps rounds drum hits to the nearest step. Undo restores them.">${[1,2,4].map(n => `<option value="${n}"${n === loop.stepsPerBeat ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label>New beats<select data-loop-view="extend"><option value="repeat"${view.extend === "repeat" ? " selected" : ""}>Repeat</option><option value="empty"${view.extend === "empty" ? " selected" : ""}>Empty</option></select></label>
+      </div>
+      <div class="actions loop-edit-actions">${action("loop-copy", "Copy beats", 'title="Copy the shown beats"')}${action("loop-paste", "Paste beats", `title="Paste at the start of the shown beats"${canPaste ? "" : " disabled"}`)}${action("loop-clear", "Clear beats", 'title="Clear the shown beats. Undo restores them."')}</div>
+    </details>
+    <details class="loop-mix" data-disclosure="volume"><summary>Volume</summary><div>${[...drumNames, "melody" as const].map(voice => `<label>${voice === "melody" ? "Melody" : DRUMS[voice].label}<input type="range" min="0" max="100" value="${loop.levels[voice]}" data-loop-level="${voice}" data-loop-key="level-${voice}" aria-label="${voice} volume"><output>${loop.levels[voice]}%</output></label>`).join("")}</div></details>
   </div>`;
 }
 
