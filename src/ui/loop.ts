@@ -1,4 +1,4 @@
-import { DRUMS, drumNames, grooves, pitches, timbres, MAX_BEATS, loopWindow, normalizeLoopView, type Drum, type Loop, type LoopView } from "../lib/loop";
+import { DRUMS, canArrangeLoop, drumNames, grooves, pitches, timbres, MAX_BEATS, loopWindow, normalizeLoopView, type Drum, type Loop, type LoopView } from "../lib/loop";
 import type { LiveFrame } from "../lib/live";
 import { action } from "./views";
 
@@ -53,6 +53,7 @@ function overview(loop: Loop) {
 }
 export function loopView(loop: Loop, prefs: LoopView | undefined, id: string, linked: boolean, canPaste = false): string {
   const view = normalizeLoopView(prefs), range = loopWindow(loop, view, 400);
+  const readyToArrange = canArrangeLoop(loop);
   return `<div class="loop-builder" data-linked="${linked}" data-start="${range.start}" data-span="${range.span}" data-total-steps="${loop.beats * loop.stepsPerBeat}">
     ${linked ? "" : `<div class="loop-load"><p>Another draft is active.</p>${action("load-loop", "Load &amp; play loop")}</div>`}
     <div class="loop-length-controls">
@@ -66,7 +67,9 @@ export function loopView(loop: Loop, prefs: LoopView | undefined, id: string, li
     <div class="actions groove-actions" role="group" aria-label="Drum grooves">
       ${Object.entries(grooves).map(([key, groove]) => action("loop-groove", groove.label, `data-groove="${key}" data-loop-key="groove-${key}" title="Fill the loop with this groove"`)).join("")}
       ${action("loop-vary", "Vary beat", 'data-loop-key="vary"')}
+      ${action("arrange-loop", "Arrange track", `data-loop-key="arrange"${readyToArrange ? "" : " disabled"} title="Load an intro, full section, breakdown and return into Code"`)}
     </div>
+    ${readyToArrange ? "" : '<p class="loop-cue">Add a second voice to arrange this loop.</p>'}
     ${overview(loop)}
     <div class="loop-navigation"${loop.beats <= 4 ? " hidden" : ""}>
       ${action("loop-page", "←", 'data-direction="-1" aria-label="Previous beats"')}

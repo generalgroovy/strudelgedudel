@@ -70,25 +70,64 @@ export function notePhrase(loop: Loop): string {
   return `note("${loop.notes.slice(0, loop.beats).join(" ")}")`;
 }
 
-/** Tempo travels with the draft and is added to portable Strudel exports. */
-export function compileLoop(loop: Loop): string {
+function activeVoices(loop: Loop): Voice[] {
+  const voices: Voice[] = drumNames.filter(drum =>
+    !loop.muted[drum] && loop.drums[drum].slice(0, loop.beats * loop.stepsPerBeat).some(Boolean));
+  if (!loop.muted.melody && loop.notes.slice(0, loop.beats).some(note => note !== "~")) voices.push("melody");
+  return voices;
+}
+
+function loopLayers(loop: Loop) {
   const gain = (voice: Voice, base: number) => Math.round(base * loop.levels[voice] * 100) / 10000;
   const tails: Record<Drum, string> = {
     kick: `.s('sine').decay(0.14).sustain(0).gain(${gain("kick", .7)})`,
     snare: `.hpf(850).decay(0.09).sustain(0).gain(${gain("snare", .28)})`,
     hat: `.hpf(6400).decay(0.035).sustain(0).gain(${gain("hat", .18)})`,
   };
-  const lines: string[] = [];
-  for (const drum of drumNames) {
-    if (!loop.muted[drum] && loop.drums[drum].slice(0, loop.beats * loop.stepsPerBeat).some(Boolean)) lines.push(`// ${DRUMS[drum].label}\n${drumPhrase(loop, drum)}\n  ${tails[drum]}`);
-  }
-  if (!loop.muted.melody && loop.notes.slice(0, loop.beats).some(note => note !== "~")) {
-    lines.push(`// Melody\n${notePhrase(loop)}\n  .s('${loop.sound}').gain(${gain("melody", .28)})`);
-  }
+  return activeVoices(loop).map(voice => ({
+    voice,
+    label: voice === "melody" ? "Melody" : DRUMS[voice].label,
+    source: voice === "melody"
+      ? `${notePhrase(loop)}\n  .s('${loop.sound}').gain(${gain("melody", .28)})`
+      : `${drumPhrase(loop, voice)}\n  ${tails[voice]}`,
+  }));
+}
+
+const loopRate = (beats: number) => beats === 4 ? "" : `.slow(${beats / 4})`;
+const loopEffects = ({ reverb, echo }: Loop) =>
+  (reverb ? ".room(0.35)" : "") + (echo ? ".delay(0.25).delaytime(0.25).delayfeedback(0.3)" : "");
+
+/** Tempo travels with the draft and is added to portable Strudel exports. */
+export function compileLoop(loop: Loop): string {
+  const lines = loopLayers(loop).map(({ label, source }) => `// ${label}\n${source}`);
   if (!lines.length) return "silence";
   const source = lines.length === 1 ? lines[0] : "stack(\n" + lines.map(line => line.replace(/^/gm, "  ")).join(",\n\n") + "\n)";
-  return source + (loop.beats === 4 ? "" : `.slow(${loop.beats / 4})`) +
-    (loop.reverb ? ".room(0.35)" : "") + (loop.echo ? ".delay(0.25).delaytime(0.25).delayfeedback(0.3)" : "");
+  return source + loopRate(loop.beats) + loopEffects(loop);
+}
+
+export function canArrangeLoop(loop: Loop) {
+  return activeVoices(loop).length >= 2;
+}
+
+/** Each section spans whole repetitions of the original loop, including odd beat counts. */
+export function arrangeLoop(loop: Loop): string | undefined {
+  const layers = loopLayers(loop);
+  if (layers.length < 2) return;
+  const span = loop.beats / 4;
+  const definitions = layers.map(({ voice, source }) =>
+    `const ${voice} = ${source}${loopRate(loop.beats)};`);
+  const full = `stack(${layers.map(({ voice }) => voice).join(", ")})`;
+  const intro = layers[0].voice;
+  const breakdown = layers.find(({ voice }) => voice === "melody")?.voice ?? layers.at(-1)!.voice;
+  return [...definitions, "", `const full = ${full};`, "",
+    "// Each number is the section length in cycles.",
+    "arrange(",
+    `  [${span}, ${intro}], // Intro`,
+    `  [${2 * span}, full], // Full track`,
+    `  [${span}, ${breakdown}], // Breakdown`,
+    `  [${2 * span}, full] // Return`,
+    `)${loopEffects(loop)}`,
+  ].join("\n");
 }
 
 /** Shortening changes the playback range, not the stored music. */

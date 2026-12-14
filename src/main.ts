@@ -5,10 +5,10 @@ import "./reference.css";
 import "./loop.css";
 import type { ChangeSet } from "@codemirror/state";
 import { studioToolbar } from "./ui/toolbar";
-import { learningView, learningResults } from "./ui/learning";
+import { learningView, learningResults, updateLearningOutline } from "./ui/learning";
 import { normalizeFavorites } from "./lib/library";
 import { effectComparison, exampleTrack, sheetMarkdown, sheets } from "./data/cheatsheets";
-import { compileLoop, normalizeLoop, applyGroove, varyGroove, grooves, DRUMS, pitches, timbres,
+import { compileLoop, arrangeLoop, normalizeLoop, applyGroove, varyGroove, grooves, DRUMS, pitches, timbres,
   resizeLoop, setLoopGrid, normalizeLoopView, copyLoopRange, pasteLoopRange, clearLoopRange,
   type LoopClip, type Drum, type Loop } from "./lib/loop";
 import { normalizeRework, reworkDefaults, reworkCode, type Rework } from "./lib/rework";
@@ -593,6 +593,8 @@ function renderBody(p: Panel) {
     if (openSections.has(d.dataset.disclosure)) d.open = true;
   });
   body.scrollTop = scroll;
+  body.onscroll = p.view === "lessons" ? () => updateLearningOutline(body) : null;
+  if (p.view === "lessons") updateLearningOutline(body, true);
   el.dataset.view = p.view;
   el.dataset.readerSubject = p.subject || "";
   if (["lessons", "functions"].includes(p.view) && p.subject &&
@@ -744,9 +746,15 @@ function scrollReader(p: Panel, subject: string, focus = false) {
   if (!body || !target) return;
   pane!.dataset.readerSubject = subject;
   const controls = pane!.querySelector<HTMLElement>(".reader-controls");
+  const clearance = (controls?.offsetHeight || 0) + (p.view === "lessons" ? 2 : 12);
   body.scrollTop = subject === "index" ? 0 :
-    body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top - (controls?.offsetHeight || 0) - 12;
+    body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top - clearance;
+  if (p.view === "lessons" && controls && subject !== "index") {
+    // Measure after scrolling so the sticky header's actual position includes pane padding.
+    body.scrollTop += target.getBoundingClientRect().top - controls.getBoundingClientRect().bottom - 2;
+  }
   if (focus) target.focus({ preventScroll: true });
+  if (p.view === "lessons") updateLearningOutline(body);
 }
 function refreshReaders() {
   panels(layout).filter(p => ["lessons", "sheets", "functions", "detail"].includes(p.view)).forEach(renderBody);
@@ -1069,8 +1077,10 @@ document.addEventListener("input", (event) => {
   }
   if (field === "learning-search" && p) {
     changePanel(p, { query: el.value }, false);
-    paneElements.get(p.id)!.querySelector(".learning-results")!.innerHTML = learningResults({ ...p, query: el.value }, completed, favorites);
-    paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
+    const body = paneElements.get(p.id)!.querySelector<HTMLElement>(".pane-body")!;
+    body.querySelector(".learning-results")!.innerHTML = learningResults({ ...p, query: el.value }, completed, favorites);
+    body.scrollTop = 0;
+    updateLearningOutline(body, true);
   }
   if (field === "registry-search" && p) {
     changePanel(p, { query: el.value }, false);
@@ -1145,6 +1155,11 @@ document.addEventListener("change", (event) => {
   const el = event.target as HTMLInputElement,
     field = el.dataset.field,
     p = getPanel(el);
+  if (p?.view === "lessons" && (field === "learning-chapter" || field === "learning-section")) {
+    changePanel(p, { subject: el.value }, false);
+    scrollReader(p, el.value);
+    return;
+  }
   if (field === "loop-beats") changeLoop(() => resizeLoop(loop, Number(el.value), normalizeLoopView(p?.loopView).extend));
   if (field === "loop-grid") changeLoop(() => setLoopGrid(loop, Number(el.value)));
   if (el.dataset.loopView && p) {
@@ -1387,6 +1402,13 @@ document.addEventListener("click", (event) => {
     loadCode(loopCode, loop.bpm, undefined, false);
     audio.evaluate(code, bpm, true);
   }
+  if (name === "arrange-loop" && p?.view === "builder") {
+    const source = arrangeLoop(loop);
+    if (source && source.length <= REGISTRY_LIMITS.code) {
+      loadCode(source, loop.bpm);
+      audio.evaluate(code, bpm, true);
+    }
+  }
   if (name === "split-right" || name === "split-below") {
     if (p) {
       const view = ["reference", "repl"].includes(p.view) ? "editor" : p.view;
@@ -1480,7 +1502,10 @@ document.addEventListener("click", (event) => {
     toast("Project exported. Audio files are not included.");
   }
   if (name === "import-project") $<HTMLInputElement>("#project-file").click();
-  if (name === "load-lesson" && p) loadCode(lessonState({ ...p, subject }).step.code);
+  if (name === "load-lesson" && p) {
+    loadCode(lessonState({ ...p, subject }).step.code);
+    if (el.dataset.play === "true") audio.evaluate(code, bpm, true);
+  }
   if (name === "lesson-complete" && p && subject) {
     completed = completed.includes(subject) ? completed.filter(id => id !== subject) : [...completed, subject];
     save();

@@ -9,9 +9,8 @@ const tag = "v" + pkg.version, sha = process.env.GITHUB_SHA, repo = process.env.
 assert.match(sha || "", /^[a-f0-9]{40}$/);
 assert.equal(repo, "generalgroovy/strudelgedudel");
 const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
-assert.equal(JSON.parse(gh("repo", "view", repo, "--json", "isPrivate")).isPrivate, true);
 const release = JSON.parse(gh("release", "view", tag, "--repo", repo, "--json", "isDraft,targetCommitish,tagName"));
-assert.equal(release.isDraft, true, "Upload only to the prepared private draft release");
+assert.equal(release.isDraft, true, "Upload only to the prepared draft release");
 assert.equal(release.targetCommitish, sha, "Release must target this exact tested commit");
 assert.equal(release.tagName, tag);
 if (process.argv.includes("--check")) process.exit(0);
@@ -37,4 +36,4 @@ for (const name of files) {
 const proof = join(directory, base + ".json");
 writeFileSync(proof, JSON.stringify(manifest, null, 2) + "\n");
 gh("release", "upload", tag, "--repo", repo, ...files.map(file => join(directory, file)), proof, "--clobber");
-console.log("Uploaded verified " + platform + " packages and checksum manifest to the private draft.");
+console.log("Uploaded verified " + platform + " packages and checksum manifest to the draft.");

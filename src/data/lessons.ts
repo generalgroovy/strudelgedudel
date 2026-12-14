@@ -16,7 +16,7 @@ export const lessons: Lesson[] = [
     steps: [
       {
         title: "One cycle, four notes",
-        body: "The pattern repeats. Spaces split one cycle into equal slots. In this app, a cycle has four beats.",
+        body: "Read this top to bottom. note(...) gives the pitches: d4 is D in octave 4. Spaces split the repeating cycle into equal slots. Here that gives you one note per beat. .s(...) chooses the sound and .gain(...) sets its level.",
         code: 'note("d4 f4 a4 f4")\n  .s("triangle")\n  .gain(0.22)',
         task: "Change the last f4 to c5.",
       },

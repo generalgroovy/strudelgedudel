@@ -6,15 +6,15 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 Open **strudelgedudel** from your desktop or Applications menu.
 
-- **Learn** starts with Strudel examples and effects. Open **Functions** for the reference.
+- **Learn** starts with cycles and mini-notation. Chapter and Section stay visible as you scroll. **Load & play** opens the code beside the lesson and plays it. **Undo** brings back your draft.
 - **Transcribe** opens local audio beside **Code**. Loop a short passage, tap the tempo and write what you hear.
-- **Experiment** opens the drum and melody grid. Use **Beats** to set a length from 4 to 512 and open **Beat settings** for precision and range edits.
+- **Experiment** opens the drum and melody grid. Pick a groove, add notes, and press **Arrange track** to hear an intro, full section, breakdown and return. Edit the sections in Code, then **Save** a named version. The original loop stays in Experiment.
 
 **Play**, **BPM**, **Undo** and **Save** are shared. **Songs** opens saved versions. **Code** opens beside the current tool. **Tools** holds the player, Rework, arrangement and workspace settings.
 
 [Technical breakdown](docs/TECHNICAL-OVERVIEW.md) covers the stack, playback, storage and source files.
 
-[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) require private repository access.
+[Windows and Linux downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest)
 
 ## Use the player
 
@@ -76,7 +76,7 @@ npm run desktop:install
 
 The installer builds and copies an independent executable and its runtime to a per-user application directory. It creates the desktop shortcut, adds a Linux Applications entry and upgrades the earlier Strudel Atlas shortcut. Each build has its own directory, so a running version can finish safely. Quit and reopen after upgrading. The installed app works with the checkout closed or moved.
 
-For Linux Codex continuation, clone the private repository and follow [HANDOFF.md](HANDOFF.md). The signed-in GitHub account must have repository access.
+Clone this repository and follow [HANDOFF.md](HANDOFF.md) to continue on Linux.
 
 ```sh
 gh repo clone generalgroovy/strudelgedudel

@@ -1,10 +1,10 @@
 # strudelgedudel desktop handoff
 
-The private continuation repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.8.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
+The public source repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.8.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
-## Current source (0.9.0)
+## Current source (0.10.0)
 
-Learn opens on a fresh profile. Transcribe opens local reference audio beside Code. Experiment opens the loop grid. See [technical breakdown](docs/TECHNICAL-OVERVIEW.md). The transcription pane lives in `src/ui/reference.ts`. The top bar is the single entry point for saving a named song. The installation and release history below describes 0.8.0 and earlier.
+Learn opens on a fresh profile. Chapter and Section stay visible and follow the scroll position. Load & play opens an example beside the lesson and starts playback. Arrange track uses the active loop voices to build an editable intro, full section, breakdown and return while retaining the loop model. Transcribe opens local reference audio beside Code. Experiment opens the loop grid. See [technical breakdown](docs/TECHNICAL-OVERVIEW.md). The transcription pane lives in `src/ui/reference.ts`. The top bar is the single entry point for saving a named song. The installation and release history below describes 0.8.0 and earlier.
 
 ## Continue on Linux
 
@@ -16,7 +16,7 @@ With Node 24 and a graphical desktop, run these commands in the checkout.
     npm test
     codex "$(cat CONTINUE_PROMPT.md)"
 
-Open **strudelgedudel** from the desktop or Applications. A fresh profile opens a stopped two-hit loop at 120 BPM in Jam. More → Code opens the editor beside it. Press **Play** and click the suggested snare pad. Existing profiles keep their draft, tempo and layout. Open **More → Songs → Breakbeat 199 → Load full song → Player** for the eight-section 199 BPM arrangement. Choose **Play drum loop** for immediate percussion and **Play full song** to return.
+Open **strudelgedudel** from the desktop or Applications. A fresh profile opens Learn. Experiment opens a stopped two-hit loop at 120 BPM. Code opens the editor beside the active tool. Press **Play** and click the suggested snare pad. Existing profiles keep their draft, tempo and layout. Open **Songs → Breakbeat 199 → Load full song**, then **Tools → Player** for the eight-section 199 BPM arrangement. Choose **Play drum loop** for immediate percussion and **Play full song** to return.
 
 The earlier browser workspace has its own storage. Use the project and registry JSON exports to transfer user work. Avoid importing or altering a browser profile. The original private [source repository](https://github.com/generalgroovy/strudel-atlas) remains provenance. Push continuation changes to this handoff repository.
 
@@ -89,7 +89,7 @@ One cycle means four beats in the app's tempo controls. Tempo-setting user code 
 
 ## Release delivery
 
-Routine CI checks both platforms without retaining large Actions artifacts. To prepare a release, create a private draft for the package version targeting the exact main commit, then dispatch `.github/workflows/release.yml`. It repeats the checks and uploads packages plus checksum manifests directly to that draft. `scripts/upload-release.mjs` rejects public repositories, published releases and commit mismatches, verifies the archive payload, and records the tested application hash. Publish only after both jobs pass and the manifests match. This avoids the Actions artifact storage quota encountered during v0.7.0 delivery without deleting prior evidence.
+Routine CI checks both platforms without retaining large Actions artifacts. To prepare a release, create a draft for the package version targeting the exact main commit, then dispatch `.github/workflows/release.yml`. It repeats the checks and uploads packages plus checksum manifests directly to that draft. `scripts/upload-release.mjs` checks the repository identity and rejects published releases and commit mismatches, verifies the archive payload, and records the tested application hash. Publish only after both jobs pass and the manifests match. This avoids the Actions artifact storage quota encountered during v0.7.0 delivery without deleting prior evidence.
 
 ## Verification and continuation
 
@@ -99,6 +99,6 @@ For 0.4.0, 191 Node tests passed locally, including the track and effects exampl
 
 The 0.3.0 suite contains 160 passing Node tests. The Windows packaged check exercised the suggested snare with the keyboard, continued past bar one through live edits, changed melody and tempo, and restored a handwritten draft and its separate grid after loading a saved song. The same checks run against the installed Debian package in CI.
 
-The local Windows desktop checks cover clean installation, packaging, real Strudel events during playback, simultaneous voices, rests, clickable source ranges, stale draft suppression, split editors, inspect, stop and restart persistence. The screenshot in the README comes from the packaged application. GitHub Actions runs the same application tests on Ubuntu and Windows. Exact run results are available in the private repository’s Actions history. Physical speaker response and a full-length listening session require a listener.
+The local Windows desktop checks cover clean installation, packaging, real Strudel events during playback, simultaneous voices, rests, clickable source ranges, stale draft suppression, split editors, inspect, stop and restart persistence. The screenshot in the README comes from the packaged application. GitHub Actions runs the same application tests on Ubuntu and Windows. Exact run results are available in the repository’s Actions history. Physical speaker response and a full-length listening session require a listener.
 
 Keep the split-pane tools, explicit load and undo behavior, private registry, official REPL and bundled 199 BPM song intact. Read the relevant section of [verification history](docs/VERIFICATION.md) when changing these behaviors. For a development window use `npm run desktop`. For installation from source or portable downloads see [README.md](README.md).

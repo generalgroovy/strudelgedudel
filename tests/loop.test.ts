@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
-import { compileLoop, normalizeLoop, resizeLoop, setLoopGrid, copyLoopRange, pasteLoopRange, clearLoopRange, loopWindow, normalizeLoopView } from "../src/lib/loop.ts";
+import { arrangeLoop, compileLoop, normalizeLoop, resizeLoop, setLoopGrid, copyLoopRange, pasteLoopRange, clearLoopRange, loopWindow, normalizeLoopView } from "../src/lib/loop.ts";
 import { loopPosition } from "../src/ui/loop.ts";
 import { normalizeLayout, panels, presetLayout, splitPanel } from "../src/lib/workspace.ts";
 import { normalizeRecord, parseRegistry, registryDocument } from "../src/lib/registry.ts";
@@ -16,6 +16,19 @@ async function firstBar(source: string) {
   const { pattern } = await evaluate(source);
   return pattern.queryArc(0, 1, { _cps: 0.5 });
 }
+
+test("arranging an odd-length loop preserves beat spacing and contrasts the sections", async () => {
+  assert.equal(arrangeLoop(normalizeLoop()), undefined);
+  const loop = normalizeLoop({ beats: 5, notes: ["c4", "~", "~", "~", "g4"], reverb: true });
+  const { pattern } = await evaluate(arrangeLoop(loop)!);
+  const sounds = (start: number, end: number): [number, string, number][] => pattern.queryArc(start, end)
+    .map((h: { whole: { begin: unknown }; value: { s: string; room: number } }) =>
+      [Number(h.whole.begin), h.value.s, h.value.room]);
+  assert.deepEqual(sounds(0, 1.25), [[0, "sine", 0.35], [0.5, "sine", 0.35], [1, "sine", 0.35]]);
+  assert.deepEqual(sounds(3.75, 5), [[3.75, "triangle", 0.35], [4.75, "triangle", 0.35]]);
+  assert.ok(sounds(5, 6.25).some(([time, voice]) => time === 5 && voice === "sine"));
+  assert.ok(sounds(5, 6.25).some(([time, voice]) => time === 5 && voice === "triangle"));
+});
 
 test("the first loop plays two offline kicks on beats one and three and marks their own words", async () => {
   const loop = normalizeLoop();

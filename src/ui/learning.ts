@@ -25,31 +25,64 @@ export function learningResults(p: Panel, completed: string[], favorites: string
       const subject = `${lesson.id}:${i}`, key = `lesson:${subject}`;
       if ((p.favoritesOnly && !favorites.includes(key)) ||
         !matchesQuery(p.query || "", lesson.title, step.title, step.body, step.code, step.task)) return [];
-      return [`<article class="lesson-step" data-reader-anchor="${esc(subject)}" tabindex="-1">
+      return [`<article class="lesson-step" data-reader-anchor="${esc(subject)}" data-reader-section="${esc(step.title)}" tabindex="-1">
         <div class="row-heading"><h3>${esc(step.title)}</h3>${favoriteButton(key, step.title, favorites)}</div>
         <p>${esc(step.body)}</p><pre class="example"><code>${esc(step.code)}</code></pre>
         <p class="exercise"><strong>Try</strong> ${esc(step.task)}</p>
         <div class="actions">${action("load-lesson", "Load code", `data-subject="${esc(subject)}"`)}
-        ${action("open-beside", "Open beside", `data-view="lessons" data-subject="${esc(subject)}"`)}</div></article>`];
+        ${action("load-lesson", "Load &amp; play", `data-subject="${esc(subject)}" data-play="true"`)}</div></article>`];
     }).join("");
     if (!steps) continue;
-    chapters.push({ id: lesson.id, title: lesson.title, body: steps +
+    chapters.push({ id: lesson.id, title: lesson.title, body: `<p class="help">${esc(lesson.subtitle)}</p>` + steps +
       action("lesson-complete", completed.includes(lesson.id) ? "Completed" : "Mark complete",
         `data-subject="${lesson.id}" aria-pressed="${completed.includes(lesson.id)}"`) });
   }
   if (!chapters.length) return `<p role="status">${p.favoritesOnly ? "No favorites match. Star an item in All." : "No matches."}</p>`;
-  return `<nav class="chapter-index" aria-label="Chapters" data-reader-anchor="index" tabindex="-1">
-    ${chapters.map(c => action("reader-jump", esc(c.title), `data-subject="${c.id}"`)).join("")}</nav>
-    ${chapters.map(c => `<section class="reader-chapter cheat-sheets" data-reader-anchor="${c.id}" tabindex="-1">
-      <h2>${esc(c.title)}</h2>${c.body}</section>`).join("")}`;
+  // Teach the notation before showing the complete track and effects reference.
+  const ordered = [...chapters.filter(c => !c.id.startsWith("sheet:")), ...chapters.filter(c => c.id.startsWith("sheet:"))];
+  return ordered.map(c => `<section class="reader-chapter cheat-sheets"
+    data-reader-anchor="${c.id}" data-reader-chapter="${esc(c.title)}" tabindex="-1">
+    <h2>${esc(c.title)}</h2>${c.body}</section>`).join("");
 }
 
 export function learningView(p: Panel, completed: string[], favorites: string[]): string {
   return `<div class="reader-controls">
-    <label>Search learning<input type="search" data-field="learning-search" value="${esc(p.query || "")}" placeholder="Topic, code or effect"></label>
-    <div class="reader-tabs">${action("reader-jump", "Chapters", 'data-subject="index"')}
-      ${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}
-      ${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}</div>
-    ${action("open-tool", "Functions", 'data-tool="functions" class="reader-reference"')}
+    <div class="learning-search-row">
+      <label>Search learning<input type="search" data-field="learning-search" value="${esc(p.query || "")}" placeholder="Topic, code or effect"></label>
+      <div class="reader-tabs">
+        ${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}
+        ${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}
+        ${action("open-tool", "Functions", 'data-tool="functions"')}
+      </div>
+    </div>
+    <nav class="learning-outline" aria-label="Chapters">
+      <label>Chapter<select data-field="learning-chapter"></select></label>
+      <label>Section<select data-field="learning-section"></select></label>
+    </nav>
     </div><div class="learning-results">${learningResults(p, completed, favorites)}</div>`;
+}
+
+export function updateLearningOutline(body: HTMLElement, rebuild = false) {
+  const chapterSelect = body.querySelector<HTMLSelectElement>('[data-field="learning-chapter"]')!;
+  const sectionSelect = body.querySelector<HTMLSelectElement>('[data-field="learning-section"]')!;
+  const chapters = [...body.querySelectorAll<HTMLElement>("[data-reader-chapter]")];
+  if (rebuild) {
+    chapterSelect.replaceChildren(...chapters.map(chapter =>
+      new Option(chapter.dataset.readerChapter, chapter.dataset.readerAnchor)));
+    chapterSelect.disabled = chapters.length === 0;
+  }
+  const controls = body.querySelector(".reader-controls")!;
+  const edge = controls.getBoundingClientRect().bottom + 4;
+  const chapter = chapters.filter(item => item.getBoundingClientRect().top <= edge).at(-1) ?? chapters[0];
+  const sections = chapter ? [...chapter.querySelectorAll<HTMLElement>("[data-reader-section]")] : [];
+  const chapterId = chapter?.dataset.readerAnchor ?? "";
+  chapterSelect.value = chapterId;
+  if (rebuild || sectionSelect.dataset.chapter !== chapterId) {
+    sectionSelect.dataset.chapter = chapterId;
+    sectionSelect.replaceChildren(...sections.map(section =>
+      new Option(section.dataset.readerSection, section.dataset.readerAnchor)));
+    sectionSelect.disabled = sections.length === 0;
+  }
+  const section = sections.filter(item => item.getBoundingClientRect().top <= edge).at(-1) ?? sections[0];
+  sectionSelect.value = section?.dataset.readerAnchor ?? "";
 }

@@ -117,6 +117,13 @@ async function exerciseBuilder(top, play) {
   assert.equal(composed.bpm, 150);
   assert.match(composed.code, /room\(0\.35\)/);
   assert.match(composed.code, /'sawtooth'/);
+  await builder.getByRole("button", { name: "Arrange track", exact: true }).click();
+  await waitFor(() => document.querySelector(".sounding-token")?.textContent === "c2");
+  assert.match((await project()).code, /arrange\([\s\S]*\/\/ Breakdown/);
+  assert.deepEqual((await project()).loop, composed.loop);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  assert.deepEqual(await project(), composed);
+  await play.click();
   await top.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Kitchen break");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
@@ -317,14 +324,22 @@ try {
   await page.getByLabel("Workspace view").selectOption("split");
   await page.keyboard.press("Escape");
   await learning.getByRole("searchbox", { name: "Search learning" }).fill("");
-  await learning.getByRole("button", { name: "Effects", exact: true }).click();
+  const chapter = learning.getByRole("combobox", { name: "Chapter", exact: true });
+  const section = learning.getByRole("combobox", { name: "Section", exact: true });
+  await chapter.selectOption("sheet:effects");
+  const secondGroup = await section.locator("option").nth(1).getAttribute("value");
+  await section.selectOption(secondGroup);
+  assert.equal(await section.inputValue(), secondGroup);
   assert.equal(await learning.locator(".pane-body").evaluate(el => el.scrollWidth <= el.clientWidth), true);
   const chapterBelowControls = await learning.evaluate(el => {
-    const chapter = el.querySelector('[data-reader-anchor="sheet:effects"]');
+    const section = el.querySelector('[data-reader-anchor="' + el.querySelector('[data-field="learning-section"]').value + '"]');
     const controls = el.querySelector(".reader-controls");
-    return chapter.getBoundingClientRect().top >= controls.getBoundingClientRect().bottom;
+    return section.getBoundingClientRect().top >= controls.getBoundingClientRect().bottom - 1;
   });
   assert.ok(chapterBelowControls);
+  await learning.locator(".pane-body").evaluate(el => { el.scrollTop = 0; });
+  await waitFor(() => document.querySelector('[data-field="learning-chapter"]').value === "first-loop");
+  assert.equal(await section.inputValue(), "first-loop:0");
   if (process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT)
     await page.screenshot({ path: process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT.replace(".png", "-narrow.png") });
   await openStudioTool(page, "Workspace");

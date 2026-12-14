@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - name: Check private draft release
+      - name: Check draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/upload-release.mjs --check
@@ -53,7 +53,7 @@ jobs:
           namei -l /opt/strudelgedudel/strudelgedudel
           test -x /opt/strudelgedudel/strudelgedudel
           xvfb-run -a node scripts/test-player.mjs /opt/strudelgedudel/strudelgedudel
-      - name: Upload verified packages to the private draft
+      - name: Upload verified packages to the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/upload-release.mjs

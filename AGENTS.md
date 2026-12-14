@@ -1,6 +1,6 @@
 # strudelgedudel agent instructions
 
-Read `HANDOFF.md` first for the current state, Linux setup, and verification boundaries. This repository is the private continuation workspace. The user's current request takes precedence over these project conventions.
+Read `HANDOFF.md` first for the current state, Linux setup, and verification boundaries. The user's current request takes precedence over these project conventions.
 
 ## Product direction
 
@@ -31,6 +31,6 @@ Read `HANDOFF.md` first for the current state, Linux setup, and verification bou
 ## Repository continuity
 
 - Inspect `git status` before edits and preserve unrelated user changes. Avoid resets, destructive cleanup, and force pushes.
-- Keep the repository private. Public deployment or visibility changes require a specific user request.
+- Keep personal projects, local recordings and credentials out of the public repository. Deployment and visibility changes require a specific user request.
 - Work from this handoff repository's `origin`; the original repository is provenance, not an automatic push target.
 - Update `HANDOFF.md` after a meaningful checkpoint with changes, exact test evidence, and outstanding work. Keep it concise; detailed design/research belongs in `docs/`.

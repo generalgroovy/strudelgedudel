@@ -12,7 +12,7 @@
 
 The audio path is **controls or Code → Strudel source → interpreter → scheduler → Web Audio**. Scheduled events also carry source locations back to the editor. Compile errors are tied to the submitted source so past failures cannot mark a newer draft.
 
-The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn opens lessons, effects examples and function reference. Transcribe pairs reference audio and Code. Experiment gives you a visual grid. Play, BPM, Undo and Save are shared.
+The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn opens lessons, effects examples and function reference. The sticky Chapter and Section controls follow the current scroll position and jump within the filtered results. Transcribe pairs reference audio and Code. Experiment gives you a visual grid. Arrange track writes each active voice once, reuses those patterns through Strudel’s arrange function, and keeps the original loop in the project. Play, BPM, Undo and Save are shared.
 
 | Source | Responsibility |
 | --- | --- |
