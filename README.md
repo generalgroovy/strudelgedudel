@@ -6,7 +6,12 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 Open **strudelgedudel** from your desktop or Applications menu.
 
-- **Learn** starts with cycles and mini-notation. Chapter and Section stay visible as you scroll. **Load & play** opens the code beside the lesson and plays it. **Undo** brings back your draft.
+- **Learn** groups the lessons into Start, Build, Master, and Reference. Chapter and Section stay visible as you scroll. **Load & play** opens the code beside the lesson and plays it. **Undo** brings back your draft.
+
+  - **Start:** cycles, notes, subdivisions, and a first beat you can save.
+  - **Build:** drum grooves, synthesis, harmony, mixing, and track recipes.
+  - **Master:** section form, transcription, generative variation, polymeter, voicing, live debugging, and a finished track.
+  - **Reference:** track and effects cheat sheets and a searchable function catalog. The sample, MIDI and other output recipes link to the official REPL for external setups.
 - **Transcribe** opens local audio beside **Code**. Loop a short passage, tap the tempo and write what you hear.
 - **Experiment** opens the drum and melody grid. Pick a groove, add notes, and press **Arrange track** to hear an intro, full section, breakdown and return. Edit the sections in Code, then **Save** a named version. The original loop stays in Experiment.
 

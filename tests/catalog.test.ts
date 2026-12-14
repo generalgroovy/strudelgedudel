@@ -24,18 +24,20 @@ registerHooks({
 const core = await import("@strudel/core");
 const mini = await import("@strudel/mini");
 const tonal = await import("@strudel/tonal");
-const { evaluate } = await import("@strudel/transpiler");
+const { evaluate, transpiler } = await import("@strudel/transpiler");
 await core.evalScope(core, mini, tonal);
+const repl = core.repl({ transpiler, getTime: () => 0, defaultOutput: () => {} });
 
 async function queryExample(code: string) {
-  const result = await evaluate(code);
+  const pattern = await repl.evaluate(code, false);
+  if (repl.state.evalError) throw repl.state.evalError;
   assert.equal(
-    typeof result.pattern?.queryArc,
+    typeof pattern?.queryArc,
     "function",
     "example must return a real Strudel Pattern",
   );
   // Sixteen cycles include longer alternatives and conditional changes, not just their first cycle.
-  const events = result.pattern.queryArc(0, 16, { _cps: 0.5 });
+  const events = pattern.queryArc(0, 16, { _cps: 0.5 });
   assert.ok(events.length > 0, "example should produce audible events");
   assert.ok(
     events.length <= 8192,
@@ -123,8 +125,8 @@ test("catalog navigation and lesson metadata have unique stable IDs and complete
       );
   }
   for (const lesson of lessons) {
-    assert.ok(lesson.title && lesson.subtitle && lesson.steps.length > 0);
-    for (const step of lesson.steps)
+    assert.ok(lesson.title && lesson.subtitle && (lesson.steps.length > 0 || lesson.reading?.length));
+    for (const step of [...lesson.steps, ...(lesson.reading ?? [])])
       assert.ok(step.title && step.body && step.code && step.task);
   }
 });
@@ -161,11 +163,18 @@ for (const lesson of lessons) {
   });
 }
 
+test("the capstone ending emits events only in the first four cycles", async () => {
+  const lesson = lessons.find(lesson => lesson.id === "finish-a-track")!;
+  const events = await queryExample(lesson.steps[1].code);
+  assert.ok(events.some((event: { part: { begin: unknown } }) => Number(event.part.begin) >= 3));
+  assert.ok(events.every((event: { part: { begin: unknown } }) => Number(event.part.begin) < 4));
+});
+
 test("the real parser and evaluator reject invalid JavaScript, invalid mini-notation, and unknown methods", async () => {
   await assert.rejects(() => evaluate('note("c4")..gain(.2)'));
   await assert.rejects(() => evaluate('note("[c4").s("sine").gain(.2)'));
   await assert.rejects(() =>
     evaluate('note("c4").atlasMethodThatDoesNotExist()'),
   );
-  await assert.rejects(() => queryExample("42"), /real Strudel Pattern/);
+  await assert.rejects(() => queryExample("42"), /audible events/);
 });

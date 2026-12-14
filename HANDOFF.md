@@ -2,9 +2,9 @@
 
 The public source repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). Version 0.8.0 runs in its own Electron window on Windows and Linux. The app serves its bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
-## Current source (0.10.0)
+## Current source (0.11.0)
 
-Learn opens on a fresh profile. Chapter and Section stay visible and follow the scroll position. Load & play opens an example beside the lesson and starts playback. Arrange track uses the active loop voices to build an editable intro, full section, breakdown and return while retaining the loop model. Transcribe opens local reference audio beside Code. Experiment opens the loop grid. See [technical breakdown](docs/TECHNICAL-OVERVIEW.md). The transcription pane lives in `src/ui/reference.ts`. The top bar is the single entry point for saving a named song. The installation and release history below describes 0.8.0 and earlier.
+Learn opens on a fresh profile. Its chapter picker groups Start, Build, Master and Reference. The course in src/data/lessons.ts and src/data/course.ts has 66 offline examples and three recipes for external setups. The catalog suite evaluates playable examples using the pinned REPL. Chapter and Section stay visible and follow the scroll position. Load & play opens an example beside the lesson and starts playback. Arrange track uses the active loop voices to build an editable intro, full section, breakdown and return while retaining the loop model. Transcribe opens local reference audio beside Code. Experiment opens the loop grid. See [technical breakdown](docs/TECHNICAL-OVERVIEW.md). The transcription pane lives in `src/ui/reference.ts`. The top bar is the single entry point for saving a named song. The installation and release history below describes 0.8.0 and earlier.
 
 ## Continue on Linux
 

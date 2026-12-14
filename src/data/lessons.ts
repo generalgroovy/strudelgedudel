@@ -1,13 +1,19 @@
+import { course } from "./course";
+
+type LessonStep = { title: string; body: string; code: string; task: string };
+
 export interface Lesson {
   id: string;
   title: string;
   subtitle: string;
   level: "Start" | "Explore" | "Deep dive";
-  steps: { title: string; body: string; code: string; task: string }[];
+  steps: LessonStep[];
+  reading?: LessonStep[];
+  sources?: [label: string, url: string][];
 }
 
 /** Original guided exercises. See catalog.ts for the corresponding official references. */
-export const lessons: Lesson[] = [
+const originalLessons: Lesson[] = [
   {
     id: "first-loop",
     title: "Cycles and note patterns",
@@ -236,3 +242,8 @@ export const lessons: Lesson[] = [
     ],
   },
 ];
+
+export const lessonLevels = { Start: "Start", Explore: "Build", "Deep dive": "Master" } as const;
+
+export const lessons = (Object.keys(lessonLevels) as Lesson["level"][]).flatMap(level =>
+  [...originalLessons, ...course].filter(lesson => lesson.level === level));

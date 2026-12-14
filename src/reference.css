@@ -62,6 +62,7 @@
 .learning-outline label { color: var(--muted); font-size: 12px; }
 .learning-results { max-width: 65ch; margin-inline: auto; padding-bottom: 32vh; }
 .lesson-step [data-play] { border-color: #57796a; color: var(--mint); }
+.chapter-next { display: block; margin-top: 12px; text-align: left; color: var(--mint); }
 .reader-chapter { padding: 22px 0; border-top: 1px solid var(--line); }
 .reader-chapter h2 { font-size: 20px; }
 .reader-chapter h2 { border-left: 3px solid var(--mint); padding-left: 10px; }

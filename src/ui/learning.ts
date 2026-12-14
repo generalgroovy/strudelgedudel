@@ -1,4 +1,4 @@
-import { lessons } from "../data/lessons";
+import { lessonLevels, lessons } from "../data/lessons";
 import { exampleTrack, sheets, type SheetId } from "../data/cheatsheets";
 import { matchesQuery } from "../lib/library";
 import type { Panel } from "../lib/workspace";
@@ -6,7 +6,7 @@ import { sheetEntries } from "./cheatsheets";
 import { action, esc, favoriteButton } from "./views";
 
 export function learningResults(p: Panel, completed: string[], favorites: string[]): string {
-  const chapters: { id: string; title: string; body: string }[] = [];
+  const chapters: { id: string; title: string; level: string; body: string }[] = [];
   for (const id of ["track", "effects"] as SheetId[]) {
     const entries = sheetEntries(id, p.query, favorites, p.favoritesOnly);
     if (!entries) continue;
@@ -14,6 +14,7 @@ export function learningResults(p: Panel, completed: string[], favorites: string
     chapters.push({
       id: `sheet:${id}`,
       title: id === "track" ? "Track basics" : "Effects",
+      level: "Reference",
       body: `<p>${esc(sheet.intro)}</p>${id === "track" ?
         `<pre class="example"><code>${esc(exampleTrack)}</code></pre>${action("sheet-track", "Load example track")}` : ""}
         ${entries}<div class="sheet-footer">${action("save-sheet", "Download guide", `data-sheet="${id}"`)}
@@ -21,10 +22,12 @@ export function learningResults(p: Panel, completed: string[], favorites: string
     });
   }
   for (const lesson of lessons) {
+    const level = lessonLevels[lesson.level];
+    const matches = (step: { title: string; body: string; code: string; task: string }) =>
+      matchesQuery(p.query || "", level, lesson.title, lesson.subtitle, step.title, step.body, step.code, step.task);
     const steps = lesson.steps.flatMap((step, i) => {
       const subject = `${lesson.id}:${i}`, key = `lesson:${subject}`;
-      if ((p.favoritesOnly && !favorites.includes(key)) ||
-        !matchesQuery(p.query || "", lesson.title, step.title, step.body, step.code, step.task)) return [];
+      if ((p.favoritesOnly && !favorites.includes(key)) || !matches(step)) return [];
       return [`<article class="lesson-step" data-reader-anchor="${esc(subject)}" data-reader-section="${esc(step.title)}" tabindex="-1">
         <div class="row-heading"><h3>${esc(step.title)}</h3>${favoriteButton(key, step.title, favorites)}</div>
         <p>${esc(step.body)}</p><pre class="example"><code>${esc(step.code)}</code></pre>
@@ -32,17 +35,31 @@ export function learningResults(p: Panel, completed: string[], favorites: string
         <div class="actions">${action("load-lesson", "Load code", `data-subject="${esc(subject)}"`)}
         ${action("load-lesson", "Load &amp; play", `data-subject="${esc(subject)}" data-play="true"`)}</div></article>`];
     }).join("");
-    if (!steps) continue;
-    chapters.push({ id: lesson.id, title: lesson.title, body: `<p class="help">${esc(lesson.subtitle)}</p>` + steps +
-      action("lesson-complete", completed.includes(lesson.id) ? "Completed" : "Mark complete",
-        `data-subject="${lesson.id}" aria-pressed="${completed.includes(lesson.id)}"`) });
+    const notes = p.favoritesOnly ? "" : (lesson.reading ?? []).map((step, i) => matches(step) ?
+      `<article class="lesson-step reading-step" data-reader-anchor="${lesson.id}:reading-${i}" data-reader-section="${esc(step.title)}" tabindex="-1">
+        <h3>${esc(step.title)}</h3><p>${esc(step.body)}</p><pre class="example"><code>${esc(step.code)}</code></pre>
+        <p class="exercise"><strong>Try</strong> ${esc(step.task)}</p>
+        <a href="https://strudel.cc/" target="_blank" rel="noreferrer">Open official REPL ↗</a>
+      </article>` : "").join("");
+    if (!steps && !notes) continue;
+    const sources = lesson.sources?.map(([label, url]) =>
+      `<a href="${esc(url)}" target="_blank" rel="noreferrer">${esc(label)} ↗</a>`).join("") ?? "";
+    chapters.push({ id: lesson.id, title: lesson.title, level,
+      body: `<p class="help">${esc(lesson.subtitle)}</p>${steps}${notes}<div class="sheet-footer">
+        ${action("lesson-complete", completed.includes(lesson.id) ? "Completed" : "Mark complete",
+          `data-subject="${lesson.id}" aria-pressed="${completed.includes(lesson.id)}"`)}
+        ${sources}</div>` });
   }
   if (!chapters.length) return `<p role="status">${p.favoritesOnly ? "No favorites match. Star an item in All." : "No matches."}</p>`;
   // Teach the notation before showing the complete track and effects reference.
   const ordered = [...chapters.filter(c => !c.id.startsWith("sheet:")), ...chapters.filter(c => c.id.startsWith("sheet:"))];
-  return ordered.map(c => `<section class="reader-chapter cheat-sheets"
-    data-reader-anchor="${c.id}" data-reader-chapter="${esc(c.title)}" tabindex="-1">
-    <h2>${esc(c.title)}</h2>${c.body}</section>`).join("");
+  return ordered.map((c, i) => {
+    const next = ordered[i + 1];
+    return `<section class="reader-chapter cheat-sheets"
+      data-reader-anchor="${c.id}" data-reader-chapter="${esc(c.title)}" data-reader-level="${c.level}" tabindex="-1">
+      <h2>${esc(c.title)}</h2>${c.body}
+      ${next ? action("reader-jump", `Next: ${esc(next.title)} →`, `class="chapter-next" data-subject="${next.id}"`) : ""}</section>`;
+  }).join("");
 }
 
 export function learningView(p: Panel, completed: string[], favorites: string[]): string {
@@ -67,8 +84,18 @@ export function updateLearningOutline(body: HTMLElement, rebuild = false) {
   const sectionSelect = body.querySelector<HTMLSelectElement>('[data-field="learning-section"]')!;
   const chapters = [...body.querySelectorAll<HTMLElement>("[data-reader-chapter]")];
   if (rebuild) {
-    chapterSelect.replaceChildren(...chapters.map(chapter =>
-      new Option(chapter.dataset.readerChapter, chapter.dataset.readerAnchor)));
+    const groups = new Map<string, HTMLOptGroupElement>();
+    for (const chapter of chapters) {
+      const label = chapter.dataset.readerLevel!;
+      let group = groups.get(label);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = label;
+        groups.set(label, group);
+      }
+      group.append(new Option(chapter.dataset.readerChapter, chapter.dataset.readerAnchor));
+    }
+    chapterSelect.replaceChildren(...groups.values());
     chapterSelect.disabled = chapters.length === 0;
   }
   const controls = body.querySelector(".reader-controls")!;

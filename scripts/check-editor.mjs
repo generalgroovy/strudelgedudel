@@ -221,8 +221,11 @@ export async function exerciseEditor(page) {
   assert.equal(await current(), phrase);
   const chapter = sheet.getByRole("combobox", { name: "Chapter", exact: true });
   const section = sheet.getByRole("combobox", { name: "Section", exact: true });
-  assert.equal(await chapter.locator("option").count(), 10);
-  assert.equal(await sheet.locator(".lesson-step").count(), 27);
+  assert.deepEqual(await chapter.locator("optgroup").evaluateAll(groups => groups.map(group => group.label)),
+    ["Start", "Build", "Master", "Reference"]);
+  await chapter.selectOption("samples-and-outputs");
+  assert.equal(await section.locator("option").count(), 3);
+  assert.equal(await sheet.locator(".reading-step [data-action='load-lesson']").count(), 0);
   assert.equal(await sheet.locator(".sheet-entry").count(), 24);
   await chapter.selectOption("first-loop");
   await section.selectOption("first-loop:1");
