@@ -3,7 +3,7 @@ import { localCompletionSource, snippets as javascriptSnippets } from "@codemirr
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorSelection, type EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
-import { globals, methods, pitchValues, instruments, trackSnippets, type CodeHelp } from "../data/code-assist";
+import { globals, methods, pitchValues, instruments, scaleValues, chordValues, startingValues, trackSnippets, type CodeHelp } from "../data/code-assist";
 import { objectProperties, propertyValue } from "./draft-symbols";
 import { inferValue, isPatternValue } from "./editor-semantics";
 
@@ -16,7 +16,8 @@ function wordEnd(state: EditorState, pos: number, token: RegExp) {
   return pos + (token.exec(state.sliceDoc(pos, state.doc.lineAt(pos).to))?.[0].length ?? 0);
 }
 const identifierTail = /^[\w$]*/;
-const miniTail = /^[a-zA-Z0-9#~]*/;
+const miniTail = /^[a-zA-Z0-9_#~^]*/;
+const scaleTail = /^[a-zA-Z0-9_#~^:]*/;
 const sections = new Map<string, CompletionSection>();
 function section(name: string) {
   let value = sections.get(name);
@@ -72,6 +73,14 @@ const notes: Completion[] = [
   ...pitchValues.map(label => ({ label, detail: "pitch", type: "constant", boost: label.endsWith("4") ? 2 : 0, apply: valueInsertion })),
   { label: "~", detail: "rest", type: "constant", apply: valueInsertion },
 ];
+const scales: Completion[] = scaleValues.map(label => ({
+  label, detail: "scale", type: "constant", boost: label.startsWith("C4:") ? 2 : 0,
+  apply: insertName(false, false, scaleTail),
+}));
+const chords: Completion[] = chordValues.map(label => ({ label, detail: "chord", type: "constant", apply: valueInsertion }));
+const numericValues = new Map(Object.entries(startingValues).map(([name, values]) => [name,
+  values.map(([label, detail]) => ({ label, detail, section: section("Starting values"), type: "constant" })),
+]));
 const staticMembers = new Map<string, Completion[]>();
 for (const [name, obj] of Object.entries({ Math, JSON, Array, Object, Number, String, Date })) {
   staticMembers.set(name, Object.getOwnPropertyNames(obj).filter(key => !["length", "name", "prototype", "caller", "arguments"].includes(key)).map(key => {
@@ -132,6 +141,34 @@ function foreignMembers(state: EditorState, receiver: SyntaxNode): Completion[] 
   return instanceMembers.get(value.kind) ?? [];
 }
 
+function soundOptions(state: EditorState): Completion[] {
+  const known = new Set(sounds.map(sound => sound.label));
+  const samples: Completion[] = [];
+  syntaxTree(state).iterate({ enter({ node }) {
+    if (node.name !== "CallExpression" || samples.length >= 100) return;
+    const list = node.getChild("ArgList");
+    const name = list && callee(list);
+    const object = list?.firstChild?.nextSibling;
+    if (name?.name !== "VariableName" || state.sliceDoc(name.from, name.to) !== "samples" ||
+        object?.name !== "ObjectExpression" || isLocal(state, name)) return;
+    for (const label of objectProperties(state, object)?.keys() ?? []) {
+      if (known.has(label) || !/^[a-zA-Z][\w]*$/.test(label) || samples.length >= 100) continue;
+      known.add(label);
+      samples.push({ label, detail: "sample named in this draft", section: section("Draft samples"), type: "constant", apply: valueInsertion });
+    }
+  } });
+  return samples.length ? [...samples, ...sounds] : sounds;
+}
+
+function musicalValues(state: EditorState, name?: string) {
+  if (name === "s" || name === "sound") return soundOptions(state);
+  if (name === "note") return notes;
+  if (name === "scale") return scales;
+  if (name === "chord") return chords;
+}
+export const proposesArguments = (name: string) =>
+  ["s", "sound", "note", "scale", "chord"].includes(name) || numericValues.has(name);
+
 function inString(context: CompletionContext, node: SyntaxNode): CompletionResult | null {
   const { state, pos, explicit } = context;
   const quote = state.sliceDoc(node.from, node.from + 1);
@@ -140,12 +177,13 @@ function inString(context: CompletionContext, node: SyntaxNode): CompletionResul
   const name = list && callee(list);
   if (!name || list?.firstChild?.nextSibling?.from !== node.from) return null;
   const help = helpFor(state, name);
-  const options = help?.name === "note" ? notes : help?.name === "s" || help?.name === "sound" ? sounds : null;
+  const options = musicalValues(state, help?.name);
   if (!options) return null;
   const before = state.sliceDoc(Math.max(node.from + 1, state.doc.lineAt(pos).from), pos);
-  const prefix = /(?:^|[\s[<,{|])([a-zA-Z~][a-zA-Z0-9#]*|)$/.exec(before);
-  if (!prefix || (!explicit && !prefix[1])) return null;
-  return { from: pos - prefix[1].length, options, validFor: /^[a-zA-Z0-9#~]*$/ };
+  const scale = help?.name === "scale";
+  const prefix = (scale ? /(?:^|[\s[<,{|])([a-zA-Z~][\w#^:]*|)$/ : /(?:^|[\s[<,{|])([a-zA-Z~][\w#^]*|)$/).exec(before);
+  if (!prefix || (!explicit && !prefix[1] && pos !== node.from + 1)) return null;
+  return { from: pos - prefix[1].length, options, validFor: scale ? /^[\w#~^:]*$/ : /^[\w#~^]*$/ };
 }
 
 export function proposeCode(context: CompletionContext): CompletionResult | null {
@@ -158,14 +196,18 @@ export function proposeCode(context: CompletionContext): CompletionResult | null
   }
   const word = context.matchBefore(/[\w$]+/);
   const list = node.name === "ArgList" ? node : node.parent;
-  if (explicit && list?.name === "ArgList" && list.firstChild?.nextSibling?.name === ")" &&
-      pos === list.firstChild.to) {
+  const opening = list?.firstChild;
+  const next = opening?.nextSibling;
+  if (list?.name === "ArgList" && opening?.name === "(" && (!next || next.name === ")" || (next.type.isError && next.from === next.to)) &&
+      pos >= opening.to && !state.sliceDoc(opening.to, pos).trim()) {
     const name = callee(list), help = name && helpFor(state, name);
-    if (help?.name === "s" || help?.name === "sound" || help?.name === "note") {
-      return { from: pos, options: (help.name === "note" ? notes : sounds).map(option => ({
+    const musical = musicalValues(state, help?.name);
+    if (musical) {
+      return { from: pos, options: musical.map(option => ({
         ...option, apply: '"' + option.label + '"',
       })) };
     }
+    if (explicit && help && numericValues.has(help.name)) return { from: pos, options: numericValues.get(help.name)! };
   }
   const member = node.parent?.name === "MemberExpression" && [".", "?.", "PropertyName"].includes(node.name) ? node.parent : null;
   if (member && member.firstChild) {

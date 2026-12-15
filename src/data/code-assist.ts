@@ -6,6 +6,7 @@ export interface CodeHelp {
   signature: string;
   summary: string;
   category?: string;
+  reference?: string;
 }
 
 export const globals = new Map<string, CodeHelp>();
@@ -13,10 +14,10 @@ export const methods = new Map<string, CodeHelp>();
 
 // Use the call forms taught in the atlas, plus the common forms usable both ways.
 const bothForms = new Set(["s", "note", "freq", "n", "chord", "stack", "cat", "seq"]);
-for (const entry of [...functions, ...extensionCards.map(card => ({ ...card, category: "Studio tools", summary: card.description }))]) {
+for (const entry of [...functions, ...extensionCards.map(card => ({ ...card, id: "extension:" + card.id, category: "Studio tools", summary: card.description }))]) {
   const name = entry.name.replace(/^\./, "");
   const method = /^(?:pattern)?\./.test(entry.signature);
-  const help = { name, signature: entry.signature.replace(/^(?:pattern)?\./, ""), summary: entry.summary, category: entry.category };
+  const help = { name, signature: entry.signature.replace(/^(?:pattern)?\./, ""), summary: entry.summary, category: entry.category, reference: entry.id };
   if (!method || bothForms.has(name)) globals.set(name, help);
   if (method || bothForms.has(name)) methods.set(name, help);
 }
@@ -39,6 +40,8 @@ export const instruments = [
   { name: "square", group: "Synths", detail: "Hollow, buzzy tone" },
   { name: "pulse", group: "Synths", detail: "Pulse oscillator" },
   { name: "supersaw", group: "Synths", detail: "Spread stack of saw oscillators" },
+  { name: "bytebeat", group: "Synths", detail: "Digital timbres selected with n()" },
+  { name: "user", group: "Synths", detail: "Additive oscillator for partials()" },
   { name: "sbd", group: "Percussion & noise", detail: "Synthesized bass drum" },
   { name: "white", group: "Percussion & noise", detail: "Bright noise for snares" },
   { name: "pink", group: "Percussion & noise", detail: "Softer noise for hats and texture" },
@@ -47,6 +50,23 @@ export const instruments = [
 ] as const;
 const pitchClasses = ["c", "c#", "db", "d", "d#", "eb", "e", "f", "f#", "gb", "g", "g#", "ab", "a", "a#", "bb", "b"];
 export const pitchValues = [4, 3, 5, 2, 6, 1, 7, 0, 8].flatMap(octave => pitchClasses.map(name => name + octave));
+const roots = pitchClasses.map(name => name[0].toUpperCase() + name.slice(1));
+const scaleModes = ["major", "minor", "dorian", "mixolydian", "major:pentatonic", "minor:pentatonic", "harmonic:minor"];
+export const scaleValues = roots.flatMap(root => ["4", "3", "2", ""].flatMap(octave =>
+  scaleModes.map(mode => root + octave + ":" + mode)));
+export const chordValues = roots.flatMap(root => ["", "m", "7", "^7", "m7", "sus", "o"].map(quality => root + quality));
+export const startingValues: Readonly<Record<string, readonly [string, string][]>> = {
+  gain: [["0", "Mute"], ["0.2", "Quiet"], ["0.5", "Half level"], ["1", "Full level"]],
+  pan: [["0", "Left"], ["0.5", "Center"], ["1", "Right"]],
+  lpf: [["300", "Dark · 300 Hz"], ["900", "Midrange · 900 Hz"], ["3000", "Bright · 3 kHz"]],
+  hpf: [["100", "Remove sub bass"], ["700", "Thin a melody"], ["5000", "Keep high texture"]],
+  fast: [["2", "Double speed"], ["4", "Quadruple speed"]],
+  slow: [["2", "Half speed"], ["4", "Quarter speed"]],
+  attack: [["0.01", "Quick onset"], ["0.1", "Soft onset"], ["0.5", "Swelling onset"]],
+  release: [["0.05", "Short tail"], ["0.25", "Soft tail"], ["1", "Long tail"]],
+  room: [["0.1", "Light reverb"], ["0.3", "Moderate reverb"], ["0.6", "Heavy reverb"]],
+  setcpm: [["30", "120 BPM"], ["35", "140 BPM"], ["40", "160 BPM"], ["49.75", "199 BPM"]],
+};
 
 export interface TrackSnippet {
   label: string;

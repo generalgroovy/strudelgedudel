@@ -86,13 +86,30 @@ async function exerciseSuggestions(page, editor, box, current, selection) {
   await menu.getByRole("option", { name: /sbd/ }).click();
   assert.equal(await current(), 's("sbd")');
 
+  await write('note("a3").sound()');
+  await box.press("ArrowLeft");
+  await box.press("Control+Space");
+  await menu.getByRole("option", { name: /bytebeat/ }).waitFor();
+  await menu.getByRole("option", { name: /bytebeat/ }).click();
+  assert.equal(await current(), 'note("a3").sound("bytebeat")');
+
+  await write('note("c4").lpf(900)');
+  await box.press("Control+End");
+  await box.press("ArrowLeft");
+  await box.press("F12");
+  const functionPane = page.getByRole("region", { name: "Function reference pane" });
+  assert.match(await functionPane.locator(".function-signature").innerText(), /lpf/);
+  assert.equal(await current(), 'note("c4").lpf(900)');
+  await functionPane.locator(".pane-menu summary").click();
+  await functionPane.getByRole("button", { name: "Close pane" }).click();
+
   await order.selectOption("alphabetic");
   await write('s("s")');
   await box.press("ArrowLeft"); await box.press("ArrowLeft");
   await box.press("Control+Space");
   await menu.waitFor();
   const alphabetic = await menu.locator(".cm-completionLabel").allTextContents();
-  assert.deepEqual(alphabetic, ["pulse", "sawtooth", "sbd", "sine", "square", "supersaw"]);
+  assert.deepEqual(alphabetic, ["pulse", "sawtooth", "sbd", "sine", "square", "supersaw", "user"]);
   assert.equal(await menu.locator("completion-section").count(), 0);
   await page.keyboard.type("q");
   await page.waitForFunction(() => {
@@ -166,6 +183,45 @@ stack(bass, tick)`;
   console.log("Packaged coding modes preserved the draft and painted actual live events.");
 }
 
+async function exerciseEditorSplits(page, editor, box, current) {
+  const draft = await current();
+  const longDraft = Array.from({ length: 180 }, (_, i) => "// bar " + (i + 1)).join("\n") + '\nnote("c4")';
+  await replaceDraft(box, longDraft);
+  const codePanes = page.getByRole("region", { name: "Code pane", exact: true });
+  const before = await codePanes.count();
+  await editor.getByRole("button", { name: "Split right", exact: true }).click();
+  assert.equal(await codePanes.count(), before + 1);
+  const right = codePanes.nth(1);
+  assert.ok((await right.boundingBox()).x > (await editor.boundingBox()).x);
+  await right.getByRole("button", { name: "Split below", exact: true }).click();
+  assert.equal(await codePanes.count(), before + 2);
+  const below = codePanes.nth(2);
+  assert.ok((await below.boundingBox()).y > (await right.boundingBox()).y);
+  const follow = pane => pane.getByRole("checkbox", { name: "Follow playback", exact: true });
+  assert.equal(await follow(right).isChecked(), false);
+  assert.equal(await follow(below).isChecked(), false);
+  await follow(right).check();
+  assert.equal(await follow(below).isChecked(), false);
+  const scrollers = [editor, right, below].map(p => p.locator(".cm-scroller"));
+  const offsets = [400, 900, 1400];
+  for (let i = 0; i < scrollers.length; i++) await scrollers[i].evaluate((el, top) => { el.scrollTop = top; }, offsets[i]);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const measured = await Promise.all(scrollers.map(s => s.evaluate(el => el.scrollTop)));
+  measured.forEach((top, i) => assert.ok(Math.abs(top - offsets[i]) < 100, "each editor can scroll to a different region"));
+  const peer = below.getByRole("textbox", { name: "Strudel code" });
+  await peer.press("Control+End");
+  await page.keyboard.type(" // from the lower pane");
+  assert.equal(await current(), longDraft + " // from the lower pane");
+  const after = await Promise.all(scrollers.slice(0, 2).map(s => s.evaluate(el => el.scrollTop)));
+  after.forEach((top, i) => assert.ok(Math.abs(top - measured[i]) < 25, "editing below keeps the other viewports in place"));
+  for (const pane of [below, right]) {
+    await pane.locator(".pane-menu summary").click();
+    await pane.getByRole("button", { name: "Close pane" }).click();
+  }
+  await replaceDraft(box, draft);
+  console.log("Mixed Code splits scroll independently, retain separate follow settings and edit the same draft.");
+}
+
 // Drive the actual packaged CodeMirror surface using the same actions as a desktop user.
 export async function exerciseEditor(page) {
   const editor = page.locator('[data-view="editor"]').first();
@@ -176,6 +232,7 @@ export async function exerciseEditor(page) {
   const draft = await current();
   await exerciseSuggestions(page, editor, box, current, selection);
   await exercisePerformance(page, editor, box, current);
+  await exerciseEditorSplits(page, editor, box, current);
   const fragment = "c4 e4\ng4";
   await replaceDraft(box, "note"); await box.press("End");
   await page.keyboard.type("(");
@@ -241,8 +298,7 @@ export async function exerciseEditor(page) {
   await until(() => !document.querySelector(".cm-goto-line"));
   assert.match(await page.evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest(".cm-line")?.textContent), /note\(/);
 
-  await editor.locator(".pane-menu summary").click();
-  await editor.getByRole("button", { name: "Split below" }).click();
+  await editor.getByRole("button", { name: "Split below", exact: true }).click();
   await replaceDraft(box, 'const lead = note("g3")\nstack(\n  lead,\n  lead\n)');
   await editor.locator('.cm-foldGutter [title="Fold line"]:visible').first().click();
   const peer = page.locator('[data-view="editor"]').last().getByRole("textbox", { name: "Strudel code" });

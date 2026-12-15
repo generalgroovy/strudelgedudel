@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { openStudioTool } from "./studio-navigation.mjs";
+
+export async function exerciseControllers(page) {
+  await page.evaluate(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false }));
+    const gamepad = { id: "Test Xbox", index: 0, mapping: "standard", buttons };
+    const port = Object.assign(new EventTarget(), {
+      state: "connected", name: "Test MIDI", id: "input-test",
+      open: async () => {}, close: async () => {},
+    });
+    const access = Object.assign(new EventTarget(), { inputs: new Map([[port.id, port]]) });
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [gamepad] });
+    Object.defineProperty(navigator, "requestMIDIAccess", { configurable: true, value: async ({ sysex }) => {
+      if (sysex) throw new Error("Requested system exclusive access");
+      return access;
+    } });
+    const usbReports = [];
+    let usbRead;
+    Object.defineProperty(navigator, "usb", { configurable: true, value: {
+      requestDevice: async ({ filters }) => {
+        if (filters.length !== 1 || filters[0].vendorId !== 0x17cc || filters[0].productId !== 0x2305)
+          throw new Error("Unexpected USB filter");
+        return {
+          configuration: { configurationValue: 1 },
+          open: async () => {},
+          close: async () => { usbRead?.({ status: "closed" }); usbRead = undefined; },
+          claimInterface: async index => { if (index !== 0) throw new Error("Unexpected X1 interface"); },
+          transferIn: (endpoint, size) => {
+            if (endpoint !== 4 || size !== 24) throw new Error("Unexpected X1 report request");
+            return usbReports.length ? Promise.resolve(usbReports.shift()) : new Promise(resolve => { usbRead = resolve; });
+          },
+        };
+      },
+    } });
+    window.testControllers = {
+      pad(index, pressed) { buttons[index].pressed = pressed; },
+      note(pressed) {
+        const event = new Event("midimessage");
+        event.data = Uint8Array.of(0x90, 60, pressed ? 100 : 0);
+        port.dispatchEvent(event);
+      },
+      x1(pressed) {
+        const data = new DataView(new ArrayBuffer(24));
+        data.setUint8(0, 1);
+        data.setUint8(3, pressed ? 1 : 0);
+        const report = { status: "ok", data };
+        if (usbRead) { const resolve = usbRead; usbRead = undefined; resolve(report); }
+        else usbReports.push(report);
+      },
+    };
+  });
+  await openStudioTool(page, "Controllers");
+  const tool = page.getByRole("region", { name: "Controllers pane", exact: true });
+  const gamepad = tool.getByRole("button", { name: "Gamepad", exact: true });
+  const midi = tool.getByRole("button", { name: "MIDI", exact: true });
+  await gamepad.click();
+  await tool.getByText("Test Xbox", { exact: true }).waitFor();
+  const bpm = page.getByLabel("Tempo (BPM)", { exact: true }).first();
+  const before = Number(await bpm.inputValue());
+  await page.evaluate(() => window.testControllers.pad(5, true));
+  await page.waitForFunction(value => Number(document.querySelector(".global-tempo input").value) === value, before + 1);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(Number(await bpm.inputValue()), before + 1);
+  await gamepad.click();
+  await midi.click();
+  await tool.getByText("Test MIDI", { exact: true }).waitFor();
+  await tool.getByRole("button", { name: "Learn Play / stop", exact: true }).click();
+  await page.evaluate(() => window.testControllers.note(true));
+  assert.match(await tool.locator('[data-binding-for="play"]').innerText(), /Test MIDI · Note 60/);
+  assert.equal(await page.locator("#main-transport [data-transport-label]").innerText(), "Play");
+  await page.evaluate(() => { window.testControllers.note(false); window.testControllers.note(true); });
+  await page.waitForFunction(() => document.querySelector("[data-transport-label]").textContent === "Stop");
+  await page.evaluate(() => window.testControllers.note(true));
+  assert.equal(await page.locator("#main-transport [data-transport-label]").innerText(), "Stop");
+  await page.evaluate(() => { window.testControllers.note(false); window.testControllers.note(true); });
+  await page.waitForFunction(() => document.querySelector("[data-transport-label]").textContent === "Play");
+  assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("strudelgedudel-controller-bindings"))
+    .some(binding => binding.key === "midi:input-test:Note:1:60" && binding.action === "play")));
+  await midi.click();
+  assert.equal(await midi.getAttribute("aria-pressed"), "false");
+  const x1 = tool.getByRole("button", { name: "X1 USB", exact: true });
+  await x1.click();
+  await tool.getByText("Traktor Kontrol X1 Mk1", { exact: true }).waitFor();
+  await page.evaluate(() => { window.testControllers.x1(false); window.testControllers.x1(true); });
+  await page.waitForFunction(() => document.querySelector("[data-transport-label]").textContent === "Stop");
+  assert.equal(await tool.locator("[data-controller-input]").textContent(), "X1 Right Play");
+  await page.evaluate(() => { window.testControllers.x1(false); window.testControllers.x1(true); });
+  await page.waitForFunction(() => document.querySelector("[data-transport-label]").textContent === "Play");
+  await x1.click();
+  console.log("Packaged controller UI routes gamepad, MIDI and X1 test inputs, learns mappings, ignores holds and saves assignments.");
+}

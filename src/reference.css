@@ -102,8 +102,11 @@
 .function-row, .song-row { padding: 10px 0; }
 .function-signature { color: var(--mint); font: 600 14px/1.4 Consolas, "Liberation Mono", monospace; }
 .function-row p, .song-row p, .lesson-step p { max-width: 65ch; line-height: 1.5; margin: 5px 0 7px; }
-.function-notes { margin-top: 6px; font-size: 12px; }
-.function-notes summary { color: var(--muted); }
+.reference-heading { display: flex; align-items: baseline; gap: 6px; }
+.notes-toggle { flex: 0 0 22px; min-height: 22px; padding: 0; color: var(--muted); font-size: 13px; }
+.notes-toggle[aria-expanded="true"] { color: var(--mint); }
+.notes-toggle[aria-expanded="true"] span { display: inline-block; transform: rotate(90deg); }
+.reference-notes { margin-top: 6px; font-size: 12px; }
 .exercise { color: #c0cdca; }
 .exercise strong { font-weight: 600; }
 .related-functions { margin-top: 8px; font-size: 12px; color: var(--muted); }

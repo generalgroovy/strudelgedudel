@@ -100,6 +100,20 @@ test("signature help counts only direct arguments and respects locally shadowed 
   const { state, pos } = at('note("c4").lp|f(600)');
   assert.equal(symbolHelp(state, pos, 1)?.help.signature, "lpf(cutoffHz)");
 });
+test("sound, scale and chord arguments propose playable values in empty calls and quoted pattern tokens", () => {
+  for (const source of ["sound(|)", 'note("c4").sound( |)', 'sound("|")', 'sound(|']) {
+    assert.ok(at(source).labels.includes("triangle"), source);
+  }
+  const samples = at(`samples({ custom_kick: ['kick.wav'] }, 'https://example.com/'); sound("custom_ki|")`);
+  assert.equal(samples.prefix, "custom_ki");
+  assert.ok(samples.labels.includes("custom_kick"));
+  const scale = at('n("0 1").scale("F#4:mi|nor")');
+  assert.equal(scale.prefix, "F#4:mi");
+  assert.ok(scale.labels.includes("F#4:minor"));
+  assert.ok(at('chord("<Dm7 G^|7>")').labels.includes("G^7"));
+  assert.equal(at('note("c4").lpf(|)').options.find(option => option.label === "900")?.detail, "Midrange · 900 Hz");
+  assert.deepEqual(at('const sound = () => {}; sound("si|")').labels, []);
+});
 test("definitions follow lexical scope and direct object properties, including shorthand", () => {
   function target(example: string, expected: string, last = false) {
     const { state, pos } = at(example), node = definitionAt(state, pos), doc = state.doc.toString();

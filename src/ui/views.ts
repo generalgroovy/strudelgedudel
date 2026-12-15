@@ -28,6 +28,9 @@ export const favoriteButton = (id: string, title: string, favorites: string[]) =
     `class="favorite-button" data-subject="${esc(id)}" aria-label="Favorite ${esc(title)}" aria-pressed="${favorites.includes(id)}" title="Favorite"`);
 export const referenceActions = (title: string, controls: string) =>
   `<div class="reference-actions" role="group" aria-label="Actions for ${esc(title)}">${controls}</div>`;
+export const notesButton = (id: string, title: string, open = false) =>
+  action("toggle-notes", '<span aria-hidden="true">▸</span>',
+    `class="notes-toggle" title="Notes" aria-label="Notes for ${esc(title)}" aria-controls="${esc(id)}" aria-expanded="${open}"`);
 const link = (url: string, label: string) =>
   `<a href="${esc(url)}" target="_blank" rel="noreferrer">${label} ↗</a>`;
 const pre = (code: string) =>
@@ -60,7 +63,7 @@ export function catalogResults(p: Panel, favorites: string[] = []) {
     }
   }
   return [...groups].map(([heading, entries]) => `<section class="reference-group">
-    <h2>${esc(heading)}</h2>${entries.map(f => functionRow(f, favorites)).join("")}</section>`).join("") ||
+    <h2>${esc(heading)}</h2>${entries.map(f => functionRow(p.id, f, favorites)).join("")}</section>`).join("") ||
     `<p role="status">${p.favoritesOnly ? "No favorites match. Star a function in All." : "No matches."}</p>`;
 }
 
@@ -83,10 +86,10 @@ export function functionCode(subject?: string) {
 }
 
 export function detailView(p: Panel, favorites: string[] = []) {
-  return functionRow(catalogById.get(p.subject || "") ?? catalog[0], favorites, true);
+  return functionRow(p.id, catalogById.get(p.subject || "") ?? catalog[0], favorites, true);
 }
 
-function functionRow(f: typeof catalog[number], favorites: string[], expanded = false) {
+function functionRow(paneId: string, f: typeof catalog[number], favorites: string[], expanded = false) {
   const related = f.related.map(name => {
     const target = catalogById.get(name) || catalogById.get("." + name);
     return target ? action("read-here", esc(name), `data-subject="${esc(target.id)}"`) : "";
@@ -94,15 +97,16 @@ function functionRow(f: typeof catalog[number], favorites: string[], expanded = 
   const explanation = f.explanation !== f.summary && f.explanation ? `<p>${esc(f.explanation)}</p>` : "";
   const exercise = f.challenge ? `<p class="exercise"><strong>Try</strong> ${esc(f.challenge)}</p>` : "";
   const notes = explanation + exercise + (related ? `<div class="actions related-functions"><span>Related</span>${related}</div>` : "");
+  const notesId = `${paneId}-notes-${f.id}`;
   const signature = `<code class="function-signature">${esc(f.signature)}</code>`;
   return `<article class="function-row reference-row" data-reader-anchor="${esc(f.id)}" tabindex="-1">
     <div class="reference-copy">
-      ${expanded ? `<h2>${signature}</h2>` : `<h3>${signature}</h3>`}
+      <div class="reference-heading">${notes ? notesButton(notesId, f.signature, expanded) : ""}
+        ${expanded ? `<h2>${signature}</h2>` : `<h3>${signature}</h3>`}
+      </div>
       <p>${esc(f.summary)}</p>
       ${pre(f.example)}
-      ${notes ? `<details class="function-notes" data-disclosure="notes:${esc(f.id)}"${expanded ? " open" : ""}>
-        <summary>Notes</summary>${notes}
-      </details>` : ""}
+      ${notes ? `<div id="${esc(notesId)}" class="reference-notes"${expanded ? "" : " hidden"}>${notes}</div>` : ""}
     </div>
     ${referenceActions(f.name, favoriteButton(`function:${f.id}`, f.name, favorites) +
       action("load-function", "Load", `data-subject="${esc(f.id)}" aria-label="Load code" title="Load code into the draft"`) +

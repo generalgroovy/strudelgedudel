@@ -8,7 +8,7 @@ import { action, esc, favoriteButton, referenceActions } from "./views";
 export function learningResults(p: Panel, completed: string[], favorites: string[]): string {
   const chapters: { id: string; title: string; level: string; body: string }[] = [];
   for (const id of ["track", "effects"] as SheetId[]) {
-    const entries = sheetEntries(id, p.query, favorites, p.favoritesOnly);
+    const entries = sheetEntries(p.id, id, p.query, favorites, p.favoritesOnly);
     if (!entries) continue;
     const sheet = sheets[id];
     chapters.push({

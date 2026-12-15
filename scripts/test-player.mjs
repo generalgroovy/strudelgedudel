@@ -8,6 +8,7 @@ import { exerciseEditor } from "./check-editor.mjs";
 import { openStudioTool } from "./studio-navigation.mjs";
 import { exerciseRework } from "./check-rework.mjs";
 import { exerciseLengths } from "./check-loop-length.mjs";
+import { exerciseControllers } from "./check-controllers.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const testRoot = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
@@ -235,7 +236,15 @@ try {
   assert.equal(await reference.locator(".function-row").count(), 1);
   await reference.getByRole("button", { name: "All", exact: true }).click();
   assert.equal(await search.inputValue(), "slow");
-  await slow.getByText("Notes", { exact: true }).click();
+  const notes = slow.getByRole("button", { name: /^Notes for / });
+  assert.equal(await notes.getAttribute("aria-expanded"), "false");
+  assert.equal(await slow.locator(".reference-notes").isVisible(), false);
+  assert.ok(await notes.evaluate(el => el.nextElementSibling?.matches("h3")));
+  await notes.click();
+  assert.equal(await slow.locator(".reference-notes").isVisible(), true);
+  await notes.click();
+  assert.equal(await slow.locator(".reference-notes").isVisible(), false);
+  await notes.click();
   await slow.locator('[data-action="read-here"]').first().click();
   assert.equal(await search.inputValue(), "");
   assert.equal(await reference.locator(".function-row:focus").count(), 1);
@@ -383,6 +392,7 @@ try {
   await waitFor(() => document.querySelector("[data-playing-bpm]")?.textContent === "199");
   assert.match((await project()).code, /const PART = 'drums'/);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await exerciseControllers(page);
   assert.deepEqual(errors, []);
   console.log("Packaged desktop passed navigation and back, one transport, drum loop and return, undo, holding a live target list, safe shortcuts, edit/apply, split panes, event inspection and restart persistence.");
 } catch (error) {

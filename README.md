@@ -15,9 +15,9 @@ Open **strudelgedudel** from your desktop or Applications menu.
 - **Transcribe** opens local audio beside **Code**. Loop a short passage, tap the tempo and write what you hear.
 - **Experiment** opens the drum and melody grid. Pick a groove, add notes, and press **Arrange track** to hear an intro, full section, breakdown and return. Edit the sections in Code, then **Save** a named version. The original loop stays in Experiment.
 
-In Code, choose **Development** for editing and inspection or **Performance** for larger code, animated notes and a live image drawn from the actual events. Both modes edit the same draft. The mode is saved per pane.
+In Code, choose **Development** for editing and inspection or **Performance** for larger code and live event visuals. Use **Split right** and **Split below** to work on several parts of the same draft. Each editor keeps its own cursor, scroll, coding mode and Follow playback setting. Drag a divider to resize.
 
-Type a dot after a pattern for methods grouped by job, or press **Ctrl+Space** inside `s()` for synths and percussion. Known JavaScript values and local object methods get their own proposals. Tracks are red, modulation is green, timing is blue, pitch is violet, and sound and mix controls are amber.
+Type a dot after a pattern for methods grouped by job. Inside `sound()` or `s()`, choose a built-in synth, percussion sound or sample named in a literal `samples({…})` call in the draft. Known JavaScript values and local object methods get their own proposals.
 
 **Play**, **BPM**, **Undo** and **Save** are shared. **Songs** opens saved versions. **Code** opens beside the current tool. **Tools** holds the player, Rework, arrangement and workspace settings.
 
@@ -34,9 +34,9 @@ Type `bassl` on an empty line and accept **bassline** with **Enter**. The editor
 | While writing a track | What to do |
 | --- | --- |
 | Find a function or a snippet | Start typing, press **Ctrl+Space**, or click **Suggest code**. Use the arrow keys and **Enter** to insert. Try `drumloop`, `layers`, or `songform` on an empty line. |
-| Add an effect | Type `.lp` after a pattern and choose `lpf`. Type `650` inside the parentheses to set the filter cutoff in hertz. `filterSweep` and `echoSend` insert editable effect chains. |
-| Pick a sound or pitch | Inside `s("…")` or `.sound('…')`, complete a built-in synth such as `triangle`. Inside `note("…")`, complete a pitch such as `eb4`. The surrounding notes and rhythm marks stay in place. |
-| Understand an unfamiliar call | Hover over a documented name to read its signature and description. Inside a call, the strip below the code underlines the current parameter as you move across commas. |
+| Add an effect | Type `.lp` after a pattern and choose `lpf`. **Ctrl+Space** inside the empty call offers starting cutoff values. `filterSweep` and `echoSend` insert editable effect chains. |
+| Pick a musical value | Suggest instruments in `sound()`, pitches in `note()`, scales in `.scale()` and chord symbols in `chord()`. Empty calls insert quotes for these values. In a pattern string the editor completes the current token. |
+| Understand an unfamiliar call | Hover to read its signature or press **F12** on the Strudel function to open its reference beside Code. Inside a call, the strip below the code marks the current parameter. |
 | Find a part in a long track | Place the cursor on a local variable or a property of a named object literal. **F12** selects its declaration, and **Alt+Left** returns. Both actions also appear in **Draft tools & snapshots**. |
 | Edit repeated words | Select a word, then press **Ctrl+D** to add each next match. Type to replace the selections together. Click a gutter arrow to fold or unfold a multiline `stack(...)`, arrangement, or block. |
 
@@ -52,7 +52,7 @@ Open **Learn** and use the chapter list or the Chapter and Section selectors to 
 
 Click **☆** to save an item, then **Favorites** to find it again. Favorites work in Learning and Functions and travel with project JSON files. Split panes keep separate searches and scroll positions.
 
-**Functions** groups entries by category and shows the signature and example together. Open **Notes** for the explanation, exercise and related functions. **Load**, **Beside**, the star and the docs link stay in the slim column to the right.
+**Functions** groups entries by category and shows the signature and example together. The arrow before a function or cheat sheet example opens its **Notes**. **Load**, **Beside**, the star and the docs link stay in the slim column to the right.
 
 In **Effects**, load an example and press **Play** to hear alternating plain and processed bars. **Download guide** saves either cheat sheet as Markdown.
 
@@ -72,6 +72,16 @@ Open **Tools → Songs → Breakbeat 199 → Load full song**, then choose **Pla
 **Inspect events** stops playback and opens the first four cycles below the editor. **Workspace** contains pane layouts, split/stack settings, and project import/export.
 
 ![Breakbeat 199 during desktop playback](docs/desktop-player.png)
+
+### Use a controller
+
+Open **Tools → Controllers** and select the input you use. Press a button to check **Last input**.
+
+- **Gamepad** uses the standard mapping for an Xbox-style controller. A plays or stops, B stops, X applies edits, and LB/RB change the tempo by one BPM.
+- **MIDI** accepts notes and button CCs from an input port. For a Traktor F1 or X1, switch to MIDI mode and check that the port appears. [Native Instruments MIDI mode instructions](https://support.native-instruments.com/support/solutions/articles/69000880031-native-instruments-switching-your-controller-to-midi-mode)
+- **X1 USB** connects to a Traktor Kontrol X1 Mk1 exposed by WinUSB on Windows or an accessible USB interface on Linux. Right Play, Cue, Sync and Browse have starting assignments. Close any other app using the X1 interface before connecting.
+
+Select **Learn** beside an action, then press the desired control. The assignments save on this device. Enable the input when you want to use it.
 
 ## Install a desktop shortcut from source
 

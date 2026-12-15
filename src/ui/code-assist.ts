@@ -4,7 +4,7 @@ import { foldGutter, foldInside, foldKeymap, foldNodeProp, indentOnInput } from 
 import { highlightSelectionMatches } from "@codemirror/search";
 import { EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, hoverTooltip, keymap, showPanel, tooltips } from "@codemirror/view";
-import { callHelp, orderedProposals, parameterNames, symbolHelp, type SuggestionOrder } from "../lib/code-assist";
+import { callHelp, orderedProposals, parameterNames, proposesArguments, symbolHelp, type SuggestionOrder } from "../lib/code-assist";
 
 export const studioLanguage = javascriptLanguage.configure({ props: [foldNodeProp.add({ ArgList: foldInside })] });
 
@@ -58,6 +58,7 @@ export function codeAssistance(suggestionOrder: () => SuggestionOrder) {
     EditorState.allowMultipleSelections.of(true), drawSelection(), highlightSelectionMatches(),
     tooltips({ parent: document.body }), quickInfo, argumentPanel,
     autocompletion({ override: [context => orderedProposals(context, suggestionOrder())], maxRenderedOptions: 60, activateOnTypingDelay: 100, interactionDelay: 0,
+      activateOnCompletion: option => option.type !== "snippet" && proposesArguments(option.label),
       tooltipClass: () => "atlas-completions" }),
     Prec.high(keymap.of([{ key: "Tab", run: acceptCompletion }])),
   ];

@@ -63,12 +63,30 @@ function menu() {
       { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "togglefullscreen" }] },
   ]));
 }
+function configureControllerAccess() {
+  const isStudioPage = url => typeof url === "string" && url.split("#")[0] === home;
+  // Chromium uses midiSysex for its Web MIDI prompt even for requestMIDIAccess({ sysex: false }).
+  const isControllerPermission = permission => ["midi", "midiSysex", "usb"].includes(permission);
+  const studioSession = session.defaultSession;
+  studioSession.setPermissionRequestHandler((contents, permission, answer, details) => {
+    answer(contents === studio?.webContents && details.isMainFrame &&
+      isStudioPage(details.requestingUrl) && isControllerPermission(permission));
+  });
+  studioSession.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
+    contents === studio?.webContents && details.isMainFrame && (requestingOrigin === origin || requestingOrigin === origin + "/") &&
+      isControllerPermission(permission));
+  studioSession.on("select-usb-device", (event, details, select) => {
+    event.preventDefault();
+    const fromStudio = details.frame === studio?.webContents.mainFrame && isStudioPage(details.frame?.url);
+    const x1 = fromStudio && details.deviceList.find(device => device.vendorId === 0x17cc && device.productId === 0x2305);
+    select(x1 ? x1.deviceId : undefined);
+  });
+}
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => { if (studio) { if (studio.isMinimized()) studio.restore(); studio.show(); studio.focus(); } });
   app.whenReady().then(() => {
-    session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
-    session.defaultSession.setPermissionCheckHandler(() => false);
+    configureControllerAccess();
     ipcMain.on("open-reference", (event, value) => {
       if (!studio || event.sender !== studio.webContents || event.senderFrame !== studio.webContents.mainFrame ||
           !event.senderFrame.url.startsWith(home) || typeof value !== "string" || value.length > 200000) return;

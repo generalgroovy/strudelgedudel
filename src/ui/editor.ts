@@ -13,6 +13,7 @@ import { tags } from "@lezer/highlight";
 import type { LiveFrame, SourceRange } from "../lib/live";
 import type { CompileProblem } from "../lib/diagnostics";
 import { definitionAt } from "../lib/draft-symbols";
+import { callHelp, symbolHelp } from "../lib/code-assist";
 
 const delimiters = new Map([["(", ")"], ["[", "]"], ["{", "}"], ["<", ">"], ['"', '"'], ["'", "'"], ["`", "`"]]);
 export function quotedContents(state: EditorState, pos: number, side: -1 | 1): SourceRange | null {
@@ -70,9 +71,11 @@ const syntax = HighlightStyle.define([
   { tag: tags.function(tags.variableName), color: "#a9cbde" },
   { tag: tags.propertyName, color: "#d1c7df" },
 ]);
+type EditorPosition = { selection: EditorSelection; scroll: ReturnType<EditorView["scrollSnapshot"]> };
+
 export function createEditor(parent: HTMLElement, stage: HTMLElement, source: string,
   changed: (code: string, changes: ChangeSet) => void, notify: (message: string) => void,
-  suggestionOrder: () => SuggestionOrder) {
+  suggestionOrder: () => SuggestionOrder, openReference: (id: string) => void) {
   const performance = createPerformance(stage);
   let lastKey = "";
   let lastProblem: CompileProblem | null = null;
@@ -80,7 +83,13 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
   function goToDefinition(editor: EditorView) {
     const origin = editor.state.selection.main;
     const target = definitionAt(editor.state, origin.head);
-    if (!target) { notify("Place the cursor on a variable or object property declared in this draft."); return true; }
+    if (!target) {
+      const help = symbolHelp(editor.state, origin.head, -1)?.help ?? symbolHelp(editor.state, origin.head, 1)?.help ??
+        callHelp(editor.state, origin.head)?.help;
+      if (help?.reference) openReference(help.reference);
+      else notify("Place the cursor on a draft name or a Strudel function.");
+      return true;
+    }
     previousLocation = origin;
     reveal({ from: target.from, to: target.to }, true);
     return true;
@@ -116,6 +125,10 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
     if (select) view.focus();
   }
   return {
+    position: (): EditorPosition => ({ selection: view.state.selection, scroll: view.scrollSnapshot() }),
+    restorePosition(position: EditorPosition) {
+      view.dispatch({ selection: position.selection, effects: position.scroll });
+    },
     suggest() { view.focus(); startCompletion(view); },
     definition() { view.focus(); goToDefinition(view); },
     back() { if (!goBack(view)) notify("Use Go to definition first to set a return point."); },

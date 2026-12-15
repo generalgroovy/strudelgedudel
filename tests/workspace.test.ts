@@ -57,6 +57,12 @@ test("reopening a saved extension search after the rename restores the same filt
   const previous = { ...panel("functions"), category: "Atlas extensions", query: "ghost" };
   assert.deepEqual(normalizeLayout(previous), { ...previous, category: "Studio extensions" });
 });
+test("mixed editor splits retain their own modes and playback follow choices", () => {
+  const a = { ...panel("editor"), editorFollow: true };
+  const b = { ...panel("editor"), editorFollow: false, editorMode: "performance" as const };
+  const root = split(a, split(b, panel("editor"), "rows"), "columns");
+  assert.deepEqual(normalizeLayout(JSON.parse(JSON.stringify(root))), root);
+});
 test("layout imports reject pathological trees, fix duplicate IDs and bound ratios", () => {
   const bad = split(panel("editor"), panel("events"));
   bad.b.id = bad.a.id;

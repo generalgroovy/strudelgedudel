@@ -3,7 +3,7 @@ import test from "node:test";
 import { registerHooks } from "node:module";
 import { functions, categories } from "../src/data/catalog.ts";
 import { lessons } from "../src/data/lessons.ts";
-import { globals, methods, trackSnippets } from "../src/data/code-assist.ts";
+import { globals, methods, scaleValues, chordValues, trackSnippets } from "../src/data/code-assist.ts";
 import { EXTENSION_PRELUDE } from "../src/lib/extensions.ts";
 import { snippet } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
@@ -27,6 +27,22 @@ const tonal = await import("@strudel/tonal");
 const { evaluate, transpiler } = await import("@strudel/transpiler");
 await core.evalScope(core, mini, tonal);
 const repl = core.repl({ transpiler, getTime: () => 0, defaultOutput: () => {} });
+
+test("proposed scale and chord spellings produce Strudel notes", async () => {
+  const modes = scaleValues.filter(value => value.startsWith("F#4:"));
+  const kinds = chordValues.filter(value => value.startsWith("Eb"));
+  for (const [source, count] of [
+    [`n(0).scale("<${modes.join(" ")}>")`, modes.length],
+    [`chord("<${kinds.join(" ")}>").voicing()`, kinds.length],
+  ] as const) {
+    const pattern = await repl.evaluate(source, false);
+    assert.ifError(repl.state.evalError);
+    for (let cycle = 0; cycle < count; cycle++) {
+      const events = pattern.queryArc(cycle, cycle + 1);
+      assert.ok(events.some((event: any) => event.value.note !== undefined), source);
+    }
+  }
+});
 
 async function queryExample(code: string) {
   const pattern = await repl.evaluate(code, false);

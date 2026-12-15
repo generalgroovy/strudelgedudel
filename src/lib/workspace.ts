@@ -7,6 +7,7 @@ export const PANEL_VIEWS = {
   detail: "Function reference",
   player: "Live player",
   editor: "Code",
+  controllers: "Controllers",
   events: "Events",
   lessons: "Learning",
   registry: "Song registry",
@@ -30,6 +31,7 @@ export type Panel = {
   favoritesOnly?: boolean;
   loopView?: LoopView;
   editorMode?: EditorMode;
+  editorFollow?: boolean;
 };
 export type Split = {
   type: "split";
@@ -187,6 +189,7 @@ export function normalizeLayout(input: unknown): Layout {
       if (typeof v.favoritesOnly === "boolean") p.favoritesOnly = v.favoritesOnly;
       if (v.loopView && typeof v.loopView === "object") p.loopView = normalizeLoopView(v.loopView);
       if (p.view === "editor" && v.editorMode === "performance") p.editorMode = "performance";
+      if (p.view === "editor" && typeof v.editorFollow === "boolean") p.editorFollow = v.editorFollow;
       if (p.view === "sheets") {
         p.view = "lessons";
         p.subject = p.subject === "effects" ? "sheet:effects" : "sheet:track";

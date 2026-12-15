@@ -267,14 +267,14 @@ answer(motif)`,
       {
         title: "Keep chords in a register",
         body: "Chord symbols give a harmonic progression. voicing chooses notes from the chord dictionary. anchor sets a pitch around which the voices are arranged. Listen for movement in the top voice.",
-        code: `chord("<Am7 Fmaj7 Cmaj7 G7>").anchor('e4').voicing()
+        code: `chord("<Am7 F^7 C^7 G7>").anchor('e4').voicing()
   .s('triangle').attack(0.06).release(0.24).gain(0.11)`,
         task: "Move the anchor up to a4. Find two adjacent chords where a note stays the same.",
       },
       {
         title: "Turn a chord into a moving line",
         body: "With voicing, n picks chord tones by index. The index pattern can stay in place while the chord changes underneath it.",
-        code: `n("0 2 [1 2] 3").chord("<Am7 Fmaj7 Cmaj7 G7>").anchor('e4').voicing()
+        code: `n("0 2 [1 2] 3").chord("<Am7 F^7 C^7 G7>").anchor('e4').voicing()
   .s('triangle').clip(0.6).gain(0.16)`,
         task: "Write a falling arpeggio over the same progression. Add a rest before the next chord.",
       },

@@ -9,6 +9,7 @@
 | Transcription | A local audio element supports repeat playback between two timestamps and tap tempo. Write the transcription in the adjacent Code pane. The app does not extract notes automatically. |
 | Experiment | Drum and melody controls generate ordinary Strudel. One cycle is four beats at the app's tempo setting. The 4–512 beat loop uses a bounded editing window and a full overview. |
 | Storage | One shared autosaved source draft. Song versions and split layouts have separate local storage. JSON exports provide portable backups. |
+| Controllers | Gamepad buttons, MIDI notes and button CCs, and native USB input for the X1 Mk1. Actions use the same transport and tempo commands as the toolbar. |
 
 The audio path is **controls or Code → Strudel source → interpreter → scheduler → Web Audio**. Scheduled events also carry source locations back to the editor. Compile errors are tied to the submitted source so past failures cannot mark a newer draft.
 
@@ -21,8 +22,9 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/lib/audio.ts and src/engine.ts | Interpreter messages and playback |
 | src/lib/live.ts | Audio clock and live event mapping |
 | src/lib/loop.ts and src/lib/rework.ts | Pattern generation and transformations |
-| src/ui/editor.ts, src/lib/editor-semantics.ts | Editing, grouped proposals and semantic colors |
+| src/ui/editor.ts, src/lib/code-assist.ts, src/lib/editor-semantics.ts | Independently scrolling editor views, contextual proposals and semantic colors |
 | src/ui/performance.ts | Canvas view of scheduled musical events |
+| src/ui/controllers.ts and src/lib/controllers.ts | Device connections, input decoding, monitor and saved assignments |
 | src/ui/reference.ts | Transcription pane and recording details |
 | src/lib/registry.ts | Saved song validation and transfer |
 

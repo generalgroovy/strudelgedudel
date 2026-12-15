@@ -4,6 +4,8 @@ import "./studio.css";
 import "./reference.css";
 import "./loop.css";
 import type { ChangeSet } from "@codemirror/state";
+import { createControllers, controllersView } from "./ui/controllers";
+import { controllerActions, type ControllerAction, type ControllerSource } from "./lib/controllers";
 import { studioToolbar } from "./ui/toolbar";
 import { learningView, learningResults, updateLearningOutline } from "./ui/learning";
 import { normalizeFavorites } from "./lib/library";
@@ -135,7 +137,7 @@ let layout = nativeStudio && !Object.keys(storedLayout).length ? presetLayout(fi
 const editors = new Map<string, ReturnType<typeof createEditor>>();
 let failedDraft: { source: string; problem: CompileProblem; label: string } | null = null;
 let liveFrame: LiveFrame | null = null, liveSource = "";
-let follow = readStorage("strudel-atlas-follow").enabled !== false;
+const defaultFollow = readStorage("strudel-atlas-follow").enabled !== false;
 const SUGGESTION_STORAGE = "strudelgedudel-suggestion-order";
 let suggestionOrder: SuggestionOrder = readStorage(SUGGESTION_STORAGE) === "alphabetic" ? "alphabetic" : "use-case";
 let focusedId: string | undefined,
@@ -338,8 +340,10 @@ function paintPlayback() {
   const dirty = playing && code !== liveSource;
   const ranges = !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
   for (const [id, editor] of editors) {
+    const pane = paneElements.get(id);
+    const follow = !pane?.hidden && pane?.querySelector<HTMLInputElement>('[data-field="follow"]')?.checked === true;
     editor.mark(ranges, follow);
-    editor.paintStage(paneElements.get(id)?.hidden ? null : liveFrame);
+    editor.paintStage(pane?.hidden ? null : liveFrame);
   }
   const sounding = playing ? liveSource : code;
   const drums = drumEditions.has(sounding);
@@ -392,6 +396,31 @@ function setTempo(value: unknown) {
   audio.setTempo(bpm);
   paintPlayback();
 }
+function changeTempo(value: string | number, field = "bpm") {
+  const active = findNode(layout, activeId);
+  const reworking = isReworkDraft() && active?.type === "panel" && active.view === "rework";
+  if (field === "loop-bpm" || (isLoopDraft() && !reworking)) {
+    const next = value !== "" && Number.isFinite(Number(value)) ? Math.round(tempo(value)) : loop.bpm;
+    changeLoop(() => { loop.bpm = next; }, true);
+    return next;
+  }
+  if (isReworkDraft()) changeRework(draft => { draft.tempo = tempo(value); draft.original = false; });
+  else { rememberDraft(); setTempo(value); }
+}
+const controllerStorage = "strudelgedudel-controller-bindings";
+const controllers = createControllers(readStorage(controllerStorage), bindings => {
+  try { localStorage.setItem(controllerStorage, JSON.stringify(bindings)); }
+  catch { toast("Controller assignments could not be saved."); }
+}, () => $$(".controller-panel").forEach(controllers.paint), action => {
+  if (document.querySelector("dialog[open]")) return;
+  if (action === "play") togglePlayback();
+  if (action === "stop") stopPlayback();
+  if (action === "apply") audio.evaluate(code, bpm, true);
+  if (action === "slower" || action === "faster") {
+    const next = bpm + (action === "slower" ? -1 : 1);
+    if (next >= 30 && next <= 240) changeTempo(next);
+  }
+});
 function rememberDraft() {
   previousCode = code;
   previousBpm = bpm;
@@ -552,6 +581,8 @@ function bodyFor(p: Panel): string {
       return action("back-functions", "Back to functions", 'class="back-link"') + detailView(p, favorites);
     case "editor":
       return editorView(p.editorMode, suggestionOrder);
+    case "controllers":
+      return controllersView();
     case "player":
       return playerView();
     case "events":
@@ -581,6 +612,12 @@ function bodyFor(p: Panel): string {
       return replView();
   }
 }
+function setNotes(button: HTMLElement, open: boolean) {
+  const contents = document.getElementById(button.getAttribute("aria-controls") || "");
+  if (!contents) return;
+  button.setAttribute("aria-expanded", String(open));
+  contents.hidden = !open;
+}
 function renderBody(p: Panel) {
   const el = paneElements.get(p.id);
   if (!el) return;
@@ -589,6 +626,10 @@ function renderBody(p: Panel) {
   const openSections = el.dataset.view === p.view
     ? new Set(Array.from(body.querySelectorAll<HTMLDetailsElement>("details[data-disclosure][open]"), d => d.dataset.disclosure))
     : new Set<string>();
+  const notesState = el.dataset.view === p.view
+    ? new Map(Array.from(body.querySelectorAll(".notes-toggle"), button =>
+      [button.getAttribute("aria-controls"), button.getAttribute("aria-expanded") === "true"]))
+    : new Map<string | null, boolean>();
   const previousSubject = el.dataset.readerSubject;
   const previousView = el.dataset.view;
   editors.get(p.id)?.destroy();
@@ -597,6 +638,10 @@ function renderBody(p: Panel) {
   body.innerHTML = bodyFor(p);
   body.querySelectorAll<HTMLDetailsElement>("details[data-disclosure]").forEach(d => {
     if (openSections.has(d.dataset.disclosure)) d.open = true;
+  });
+  body.querySelectorAll<HTMLElement>(".notes-toggle").forEach(button => {
+    const open = notesState.get(button.getAttribute("aria-controls"));
+    if (open !== undefined) setNotes(button, open);
   });
   el.dataset.view = p.view;
   const scroller = paneScroller(body);
@@ -607,6 +652,7 @@ function renderBody(p: Panel) {
   }
   el.dataset.editorMode = p.editorMode ?? "development";
   el.dataset.readerSubject = p.subject || "";
+  if (p.view === "controllers") controllers.paint(body.querySelector(".controller-panel")!);
   if (["lessons", "functions"].includes(p.view) && p.subject &&
       (previousSubject !== p.subject || previousView !== p.view)) scrollReader(p, p.subject);
   if (nativeStudio && p.view === "recording") {
@@ -623,19 +669,29 @@ function renderBody(p: Panel) {
   }
   if (p.view === "editor") {
     editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, body.querySelector(".performance-stage")!,
-      code, (value, changes) => editSource(value, p.id, changes), toast, () => suggestionOrder));
+      code, (value, changes) => editSource(value, p.id, changes), toast, () => suggestionOrder,
+      subject => {
+        const existing = panels(layout).find(pane => pane.view === "detail");
+        if (existing) { changePanel(existing, { subject }); openTool("detail"); }
+        else addPane("detail", subject, p.id);
+      }));
     if (failedDraft) paintProblems();
-    body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = follow;
+    body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = p.editorFollow ?? defaultFollow;
     refreshSnapshots();
   }
   if (p.view === "editor" || p.view === "player" || p.view === "builder") paintPlayback();
 }
 function headerFor(p: Panel) {
+  const editor = p.view === "editor";
+  const splitButtons = editor
+    ? action("split-right", "Split right", 'title="Split right · same draft, separate scroll"') +
+      action("split-below", "Split below", 'title="Split below · same draft, separate scroll"')
+    : action("split-right", "Split", 'title="Open another copy beside this pane"');
   return `<div class="pane-header"><strong class="pane-title">${PANEL_VIEWS[p.view]}</strong><div class="pane-actions">
-    ${action("split-right", "Split", 'title="Open another copy beside this pane"')}
+    ${splitButtons}
     <details class="pane-menu"><summary aria-label="Pane options" title="Pane options">•••</summary><div class="pane-menu-content">
       <label>Show<select data-field="pane-view" aria-label="Pane content">${viewOptions(p.view)}</select></label>
-      ${action("split-below", "Split below")}
+      ${editor ? "" : action("split-below", "Split below")}
       ${action("focus-pane", "Focus", 'class="focus-pane"')}
       ${action("close-pane", "Close pane", 'class="close-pane"')}
     </div></details></div></div><div class="pane-body"></div>`;
@@ -820,6 +876,7 @@ function addPane(
   subject?: string,
   from = activeId,
   axis: Split["axis"] = "columns",
+  copy?: Panel,
 ) {
   // The two media players have one transport each. Reuse those panes rather than starting duplicate audio.
   const existing = ["reference", "repl"].includes(view)
@@ -841,9 +898,19 @@ function addPane(
   }
   focusedId = undefined;
   const ids = new Set(panels(layout).map((p) => p.id));
-  layout = splitPanel(layout, from, view, axis, subject);
-  activeId = panels(layout).find((p) => !ids.has(p.id))?.id || activeId;
+  const next = splitPanel(layout, from, view, axis, subject);
+  const created = panels(next).find(p => !ids.has(p.id));
+  if (!created) return;
+  const position = copy?.view === "editor" ? editors.get(from)?.position() : undefined;
+  if (copy) Object.assign(created, {
+    query: copy.query, category: copy.category, favoritesOnly: copy.favoritesOnly,
+    editorMode: copy.editorMode, loopView: copy.loopView && { ...copy.loopView },
+    ...(view === "editor" && copy.view === "editor" ? { editorFollow: false } : {}),
+  });
+  layout = next;
+  activeId = created.id;
   renderWorkspace();
+  if (position) editors.get(created.id)?.restorePosition(position);
   paneElements.get(activeId)?.focus();
 }
 function ensureView(view: PanelView) {
@@ -1068,10 +1135,9 @@ document.addEventListener("input", (event) => {
   const el = event.target as HTMLInputElement,
     field = el.dataset.field,
     p = getPanel(el);
-  if (field === "follow") {
-    follow = el.checked;
-    try { localStorage.setItem("strudel-atlas-follow", JSON.stringify({ enabled: follow })); } catch { /* Session setting still works. */ }
-    $$<HTMLInputElement>('[data-field="follow"]').forEach(box => { box.checked = follow; });
+  if (field === "follow" && p?.view === "editor") {
+    changePanel(p, { editorFollow: el.checked }, false);
+    return;
   }
   if (field === "loop-title") {
     loop.title = el.value.slice(0, 80);
@@ -1187,19 +1253,8 @@ document.addEventListener("change", (event) => {
     changeLoop(() => { loop.levels[voice] = Math.min(100, Math.max(0, Math.round(Number(el.value) || 0))); });
   }
   if (field === "bpm" || field === "loop-bpm") {
-    const active = findNode(layout, activeId);
-    const reworking = isReworkDraft() && active?.type === "panel" && active.view === "rework";
-    if (field === "loop-bpm" || (isLoopDraft() && !reworking)) {
-      const value = Number(el.value);
-      const next = el.value && Number.isFinite(value) ? Math.round(tempo(value)) : loop.bpm;
-      el.value = String(next);
-      changeLoop(() => { loop.bpm = next; }, true);
-    } else if (isReworkDraft()) {
-      changeRework(draft => { draft.tempo = tempo(el.value); draft.original = false; });
-    } else {
-      rememberDraft();
-      setTempo(el.value);
-    }
+    const next = changeTempo(el.value, field);
+    if (next !== undefined) el.value = String(next);
     return;
   }
   if (field === "rework-source" && p) changePanel(p, { subject: el.value });
@@ -1330,6 +1385,14 @@ document.addEventListener("click", (event) => {
   if ($("#more-tools").contains(el)) $("#more-tools").hidePopover();
   if (name === "back-functions") openTool("functions");
   if (name === "open-tool") openTool(el.dataset.tool as PanelView);
+  if (name === "toggle-notes") setNotes(el, el.getAttribute("aria-expanded") !== "true");
+  if (name === "toggle-controller" && ["pad", "midi", "x1"].includes(el.dataset.controllerSource || ""))
+    void controllers.toggle(el.dataset.controllerSource as ControllerSource);
+  if (name === "learn-controller" && Object.hasOwn(controllerActions, el.dataset.learnController || ""))
+    controllers.learn(el.dataset.learnController as ControllerAction);
+  if (name === "clear-controller" && Object.hasOwn(controllerActions, el.dataset.clearController || ""))
+    controllers.clear(el.dataset.clearController as ControllerAction);
+  if (name === "reset-controllers") controllers.reset();
   if (name === "transcribe") {
     openTool("reference");
     ensureView("editor");
@@ -1443,11 +1506,8 @@ document.addEventListener("click", (event) => {
         p.subject,
         p.id,
         name === "split-right" ? "columns" : "rows",
+        p,
       );
-      const created = findNode(layout, activeId);
-      if (created?.type === "panel" && created.id !== p.id)
-        changePanel(created, { query: p.query, category: p.category, favoritesOnly: p.favoritesOnly,
-          editorMode: p.editorMode, ...(p.loopView ? { loopView: { ...p.loopView } } : {}) });
     }
   }
   if (name === "close-pane" && p) {

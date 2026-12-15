@@ -25,6 +25,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       ${action("open-tool", "Functions", 'data-tool="functions"')}
       ${action("open-tool", "Rework", 'data-tool="rework"')}
       ${action("open-tool", "Arrangement", 'data-tool="song"')}
+      ${action("open-tool", "Controllers", 'data-tool="controllers"')}
       <button id="workspace-button" popovertarget="workspace-options" aria-controls="workspace-options">Workspace <span aria-hidden="true">▾</span></button>
     </nav>
     <div id="engine-mount"></div>

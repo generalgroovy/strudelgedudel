@@ -62,9 +62,9 @@ button.primary:hover { background: #b1eaca; }
 .player-hint { margin: 0; }
 .editor-heading { margin: 12px 0 8px; font-weight: 600; color: #c9d5d2; font-size: 13px; }
 .editor-heading .check { margin: 0; font-weight: 400; }
-.editor-mount { flex: 1 1 300px; min-height: 150px; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: #111718; }
+.editor-mount { flex: 1 1 0; min-height: 88px; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: #111718; }
 .editor-mount .cm-editor { height: 100%; font-size: 14px; color: var(--ink); }
-.editor-mount .cm-scroller { font-family: Consolas, "Liberation Mono", monospace; line-height: 1.65; overflow: auto; }
+.editor-mount .cm-scroller { font-family: Consolas, "Liberation Mono", monospace; line-height: 1.65; overflow: auto; overscroll-behavior: contain; }
 .editor-mount .cm-content { caret-color: #effaf1; padding-block: 10px 36px; }
 .editor-mount .cm-gutters { background: #151c1d; border-color: #293637; color: #839493; }
 .editor-mount .cm-activeLineGutter { background: #293635; color: #d1e7da; }
@@ -150,6 +150,7 @@ button.primary:hover { background: #b1eaca; }
   .transport-controls { gap: 4px; }
 }
 .pane-header { flex-wrap: nowrap; padding: 6px 12px; background: transparent; min-height: 37px; }
+.pane[data-view="editor"] .pane-body > :not(.editor-mount) { flex-shrink: 0; }
 .pane-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-actions { flex-wrap: nowrap; }
 .pane-menu { margin: 0; }
@@ -160,3 +161,11 @@ button.primary:hover { background: #b1eaca; }
 .pane-menu-content label { font-size: 12px; margin: 0 0 7px; }
 .pane-menu-content select { width: 100%; margin-top: 5px; }
 .pane-menu-content button, .pane-menu-content .close-pane { text-align: left; font-size: 12px; line-height: 1.5; padding: 5px 8px; }
+.controller-sources { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: 5px 10px; }
+.controller-panel [aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
+.controller-monitor { overflow-wrap: anywhere; color: var(--muted); }
+.controller-monitor strong { margin-inline-start: 5px; color: var(--ink); }
+.controller-bindings { margin-block: 10px; }
+.controller-binding { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 5px; padding-block: 6px; border-top: 1px solid var(--line); }
+.controller-binding span { display: block; color: var(--muted); overflow-wrap: anywhere; font-size: 12px; }
+.controller-panel button { font-size: 12px; }
