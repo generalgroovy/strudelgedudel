@@ -19,6 +19,7 @@
 .cm-tooltip.atlas-completions > ul > li { padding: 3px 9px 3px 5px; }
 .cm-tooltip.atlas-completions > ul > li[aria-selected] { background: #34554c; color: #f3fff8; }
 .atlas-completions .cm-completionDetail { color: #bbcdc3; font-size: 12px; font-style: normal; }
+.atlas-completions completion-section { padding: 5px 8px 2px; color: #a7e4b7; font-size: 11px; border-bottom: 1px solid #40534d; }
 .cm-tooltip.cm-completionInfo, .atlas-symbol-help { max-width: min(32ch, 75vw); padding: 7px 10px; white-space: normal; font: 13px/1.45 var(--sans, system-ui); }
 .atlas-symbol-help code { display: block; color: #b7e2ca; margin-bottom: 3px; }
 .editor-mount .cm-call-help { padding: 5px 8px; color: #c5d1ca; font: 12px/1.4 var(--sans, system-ui); overflow-wrap: anywhere; }

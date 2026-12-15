@@ -21,7 +21,8 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/lib/audio.ts and src/engine.ts | Interpreter messages and playback |
 | src/lib/live.ts | Audio clock and live event mapping |
 | src/lib/loop.ts and src/lib/rework.ts | Pattern generation and transformations |
-| src/ui/editor.ts | Editing and source highlights |
+| src/ui/editor.ts, src/lib/editor-semantics.ts | Editing, grouped proposals and semantic colors |
+| src/ui/performance.ts | Canvas view of scheduled musical events |
 | src/ui/reference.ts | Transcription pane and recording details |
 | src/lib/registry.ts | Saved song validation and transfer |
 

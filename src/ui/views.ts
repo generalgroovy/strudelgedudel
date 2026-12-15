@@ -8,7 +8,7 @@ import {
   type Track,
   type Section,
 } from "../lib/song";
-import type { Panel } from "../lib/workspace";
+import type { EditorMode, Panel } from "../lib/workspace";
 import { matchesQuery } from "../lib/library";
 
 export const esc = (value: unknown) =>
@@ -94,14 +94,24 @@ export function detailView(p: Panel, favorites: string[] = []) {
     })
     .join("")}</div>`;
 }
-export function editorView() {
-  return `<div class="editor-heading"><span>Pattern code</span><label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
+export function editorView(mode: EditorMode | undefined) {
+  return `<div class="editor-heading">
+    <div class="editor-modes" role="group" aria-label="Coding mode">
+      ${action("editor-mode", "Development", `data-mode="development" aria-pressed="${mode !== "performance"}"`)}
+      ${action("editor-mode", "Performance", `data-mode="performance" aria-pressed="${mode === "performance"}"`)}
+    </div>
+    <label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
+    <figure class="performance-stage"${mode === "performance" ? "" : " hidden"}>
+      <canvas aria-hidden="true"></canvas><figcaption data-stage-caption>Play to animate the pattern</figcaption>
+    </figure>
     <div class="editor-mount"></div>
     <aside class="compile-problem" aria-label="Compilation error" hidden><div><strong data-error-location></strong> <span data-error-message></span></div>
       ${action("go-to-error", "Go to error", "hidden")}<details hidden><summary>Compiler details</summary><code data-error-detail></code></details></aside>
     <div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Space · Suggestions &nbsp; Ctrl+Enter · Play / apply edits</span></div>
     <div class="editor-secondary">${action("suggest-code", "Suggest code", 'title="Show suggestions at the cursor (Ctrl+Space)"')}${action("find-code", "Find / replace", 'title="Find or replace text in this editor (Ctrl+F)"')}${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}</div>
-    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary><p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
+    <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary>
+    <p class="code-key"><span class="code-track">Tracks</span><span class="code-signal">Modulation</span><span class="code-time">Timing</span><span class="code-pitch">Pitch</span><span class="code-sound">Sound &amp; mix</span></p>
+    <p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
 }
 export function lessonState(p: Panel) {
   const [id, index] = (p.subject || "").split(":");

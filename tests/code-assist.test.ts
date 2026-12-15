@@ -5,15 +5,46 @@ import { EditorState } from "@codemirror/state";
 import { foldable } from "@codemirror/language";
 import { callHelp, parameterNames, proposeCode, symbolHelp } from "../src/lib/code-assist.ts";
 import { definitionAt } from "../src/lib/draft-symbols.ts";
+import { codeColor } from "../src/lib/editor-semantics.ts";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { studioLanguage } from "../src/ui/code-assist.ts";
 
 function at(source: string) {
   const pos = source.indexOf("|");
   assert.notEqual(pos, -1);
   const state = EditorState.create({ doc: source.replace("|", ""), extensions: [studioLanguage] });
+  assert.ok(ensureSyntaxTree(state, state.doc.length, 1000));
   const result = proposeCode(new CompletionContext(state, pos, true));
-  return { state, pos, labels: result?.options.map(o => o.label) ?? [], prefix: result && state.sliceDoc(result.from, pos) };
+  return { state, pos, options: result?.options ?? [], labels: result?.options.map(o => o.label) ?? [], prefix: result && state.sliceDoc(result.from, pos) };
 }
+test("inferred receiver values separate pattern, JavaScript and local callable lists", () => {
+  const sectionName = (option: (ReturnType<typeof at>)["options"][number]) =>
+    typeof option.section === "string" ? option.section : option.section?.name;
+  const bank = "const bank = { lead: note('c4'), hit(amp) { return amp; }, name: 'lead' }; ";
+  const local = at(bank + "bank.|");
+  assert.equal(sectionName(local.options.find(o => o.label === "hit")!), "Methods");
+  assert.equal(sectionName(local.options.find(o => o.label === "lead")!), "Properties");
+  assert.deepEqual(local.labels.sort(), ["hit", "lead", "name"]);
+  const track = at(bank + "bank.lead.|");
+  assert.equal(sectionName(track.options.find(o => o.label === "lpf")!), "Filters");
+  assert.equal(sectionName(track.options.find(o => o.label === "fast")!), "Time");
+  assert.deepEqual(at("const bank = { name: 'lead' }; bank.name.|").labels.includes("gain"), false);
+  assert.ok(at("const letters = ['a']; letters.|").labels.includes("join"));
+  assert.ok(at("const maths = Math; maths.|").labels.includes("round"));
+  const sound = at("s(|)");
+  assert.equal(sound.options.find(o => o.label === "triangle")?.apply, '"triangle"');
+  assert.equal(sectionName(sound.options.find(o => o.label === "white")!), "Percussion & noise");
+});
+
+test("semantic colors distinguish tracks, modulation and shadowed JavaScript variables", () => {
+  const source = "const bass = note('c3'); const wobble = sine.range(.1,.8); { const sine = 3; sine; }";
+  const { state } = at(source + "|");
+  const tree = ensureSyntaxTree(state, state.doc.length, 1000)!;
+  const role = (index: number) => codeColor(state, tree.resolveInner(index + 1, 1));
+  assert.equal(role(source.indexOf("bass")), "track");
+  assert.equal(role(source.indexOf("wobble")), "signal");
+  assert.equal(role(source.lastIndexOf("sine")), undefined);
+});
 test("the same prefix offers the correct globals, methods, local variables and object keys", () => {
   const root = at("st|").labels, chain = at('note("c4").|').labels;
   assert.ok(root.includes("stack") && root.includes("bassline") && !root.includes("atlasDust"));

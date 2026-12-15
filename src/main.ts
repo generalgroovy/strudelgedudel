@@ -334,7 +334,10 @@ function paintProblems(scroll = false) {
 function paintPlayback() {
   const dirty = playing && code !== liveSource;
   const ranges = !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
-  for (const editor of editors.values()) editor.mark(ranges, follow);
+  for (const [id, editor] of editors) {
+    editor.mark(ranges, follow);
+    editor.paintStage(paneElements.get(id)?.hidden ? null : liveFrame);
+  }
   const sounding = playing ? liveSource : code;
   const drums = drumEditions.has(sounding);
   const full = fullEditions.has(sounding);
@@ -545,7 +548,7 @@ function bodyFor(p: Panel): string {
     case "detail":
       return action("back-functions", "Back to functions", 'class="back-link"') + detailView(p, favorites);
     case "editor":
-      return editorView();
+      return editorView(p.editorMode);
     case "player":
       return playerView();
     case "events":
@@ -596,6 +599,7 @@ function renderBody(p: Panel) {
   body.onscroll = p.view === "lessons" ? () => updateLearningOutline(body) : null;
   if (p.view === "lessons") updateLearningOutline(body, true);
   el.dataset.view = p.view;
+  el.dataset.editorMode = p.editorMode ?? "development";
   el.dataset.readerSubject = p.subject || "";
   if (["lessons", "functions"].includes(p.view) && p.subject &&
       (previousSubject !== p.subject || previousView !== p.view)) scrollReader(p, p.subject);
@@ -612,7 +616,8 @@ function renderBody(p: Panel) {
     });
   }
   if (p.view === "editor") {
-    editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, code, (value, changes) => editSource(value, p.id, changes), toast));
+    editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, body.querySelector(".performance-stage")!,
+      code, (value, changes) => editSource(value, p.id, changes), toast));
     if (failedDraft) paintProblems();
     body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = follow;
     refreshSnapshots();
@@ -1409,6 +1414,16 @@ document.addEventListener("click", (event) => {
       audio.evaluate(code, bpm, true);
     }
   }
+  if (name === "editor-mode" && p?.view === "editor") {
+    const mode = el.dataset.mode === "performance" ? "performance" : "development";
+    changePanel(p, { editorMode: mode === "performance" ? mode : undefined }, false);
+    const pane = paneElements.get(p.id)!;
+    pane.dataset.editorMode = mode;
+    pane.querySelector<HTMLElement>(".performance-stage")!.hidden = mode !== "performance";
+    for (const button of pane.querySelectorAll<HTMLElement>("[data-action='editor-mode']"))
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    paintPlayback();
+  }
   if (name === "split-right" || name === "split-below") {
     if (p) {
       const view = ["reference", "repl"].includes(p.view) ? "editor" : p.view;
@@ -1421,7 +1436,7 @@ document.addEventListener("click", (event) => {
       const created = findNode(layout, activeId);
       if (created?.type === "panel" && created.id !== p.id)
         changePanel(created, { query: p.query, category: p.category, favoritesOnly: p.favoritesOnly,
-          ...(p.loopView ? { loopView: { ...p.loopView } } : {}) });
+          editorMode: p.editorMode, ...(p.loopView ? { loopView: { ...p.loopView } } : {}) });
     }
   }
   if (name === "close-pane" && p) {

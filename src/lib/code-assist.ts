@@ -1,10 +1,11 @@
-import { CompletionContext, type Completion, type CompletionResult, insertCompletionText, pickedCompletion, snippet } from "@codemirror/autocomplete";
+import { CompletionContext, type Completion, type CompletionResult, type CompletionSection, insertCompletionText, pickedCompletion, snippet } from "@codemirror/autocomplete";
 import { localCompletionSource, snippets as javascriptSnippets } from "@codemirror/lang-javascript";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorSelection, type EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
-import { globals, methods, pitchValues, soundValues, trackSnippets, type CodeHelp } from "../data/code-assist";
-import { draftProperties } from "./draft-symbols";
+import { globals, methods, pitchValues, instruments, trackSnippets, type CodeHelp } from "../data/code-assist";
+import { objectProperties, propertyValue } from "./draft-symbols";
+import { inferValue, isPatternValue } from "./editor-semantics";
 
 function nodeAt(state: EditorState, pos: number, side: -1 | 1 = -1) {
   const tree = ensureSyntaxTree(state, Math.min(pos + 1, state.doc.length), 35) ?? syntaxTree(state);
@@ -16,6 +17,15 @@ function wordEnd(state: EditorState, pos: number, token: RegExp) {
 }
 const identifierTail = /^[\w$]*/;
 const miniTail = /^[a-zA-Z0-9#~]*/;
+const sections = new Map<string, CompletionSection>();
+function section(name: string) {
+  let value = sections.get(name);
+  if (!value) {
+    value = { name, rank: "dynamic" };
+    sections.set(name, value);
+  }
+  return value;
+}
 
 // Complete just the name when editing an existing call. Otherwise put the caret
 // between the new parentheses (or after them for a call without arguments).
@@ -38,23 +48,26 @@ function functionOptions(scope: Map<string, CodeHelp>, member: boolean): Complet
   return Array.from(scope.values(), help => {
     const params = help.signature.slice(help.name.length);
     return { label: help.name, detail: params || "signal / pattern", info: help.summary,
-      type: params ? (member ? "method" : "function") : "constant", boost: favorites.includes(help.name) ? 5 : 0,
+      section: section(help.category ?? "Patterns"), type: params ? (member ? "method" : "function") : "constant", boost: favorites.includes(help.name) ? 5 : 0,
       apply: insertName(!!params, params !== "()") };
   });
 }
 function musicSnippets(member: boolean): Completion[] {
   return trackSnippets.filter(row => !!row.member === member).map(row => {
     const apply = snippet(row.template);
-    return { label: row.label, detail: "snippet", info: row.detail + ". Tab moves to the next editable field.", type: "snippet",
+    return { label: row.label, detail: "snippet", section: section("Snippets"), info: row.detail + ". Tab moves to the next editable field.", type: "snippet",
       apply: (view, option, from, to) => apply(view, option, from, wordEnd(view.state, to, identifierTail)) };
   });
 }
 
-const roots = [...functionOptions(globals, false), ...musicSnippets(false), ...javascriptSnippets.filter(option => option.label !== "import"),
-  ...["const", "let", "return"].map(label => ({ label, type: "keyword" }))];
+const roots: Completion[] = [...functionOptions(globals, false), ...musicSnippets(false),
+  ...javascriptSnippets.filter(option => option.label !== "import").map(option => ({ ...option, section: section("JavaScript") })),
+  ...["const", "let", "return"].map(label => ({ label, type: "keyword", section: section("JavaScript") }))];
 const chains = [...functionOptions(methods, true), ...musicSnippets(true)];
 const valueInsertion = insertName(false, false, miniTail);
-const sounds: Completion[] = soundValues.map(label => ({ label, detail: "built-in sound", type: "constant", apply: valueInsertion }));
+const sounds: Completion[] = instruments.map(({ name, group, detail }) => ({
+  label: name, section: section(group), detail, type: "constant", apply: valueInsertion,
+}));
 const notes: Completion[] = [
   ...pitchValues.map(label => ({ label, detail: "pitch", type: "constant", boost: label.endsWith("4") ? 2 : 0, apply: valueInsertion })),
   { label: "~", detail: "rest", type: "constant", apply: valueInsertion },
@@ -63,10 +76,21 @@ const staticMembers = new Map<string, Completion[]>();
 for (const [name, obj] of Object.entries({ Math, JSON, Array, Object, Number, String, Date })) {
   staticMembers.set(name, Object.getOwnPropertyNames(obj).filter(key => !["length", "name", "prototype", "caller", "arguments"].includes(key)).map(key => {
     const fn = typeof Object.getOwnPropertyDescriptor(obj, key)?.value === "function";
-    return { label: key, detail: name, type: fn ? "method" : "constant", apply: insertName(fn, fn) };
+    return { label: key, detail: name, section: section(fn ? "Methods" : "Properties"), type: fn ? "method" : "constant", apply: insertName(fn, fn) };
   }));
-  roots.push({ label: name, type: "namespace" });
+  roots.push({ label: name, type: "namespace", section: section("JavaScript") });
 }
+const instanceMembers = new Map(Object.entries({
+  array: ["at", "concat", "filter", "find", "flat", "flatMap", "forEach", "includes", "join", "map", "reduce", "slice", "toReversed", "toSorted", "length"],
+  string: ["at", "endsWith", "includes", "padStart", "repeat", "replace", "slice", "split", "startsWith", "toLowerCase", "toUpperCase", "trim", "length"],
+  number: ["toExponential", "toFixed", "toPrecision", "toString"],
+  regexp: ["exec", "test", "source", "flags"],
+  function: ["bind", "call", "apply", "name", "length"],
+}).map(([kind, names]) => [kind, names.map(label => {
+  const callable = !["length", "name", "source", "flags"].includes(label);
+  return { label, detail: kind, section: section(callable ? "Methods" : "Properties"),
+    type: callable ? "method" : "property", apply: insertName(callable, callable) };
+})]));
 
 function callee(list: SyntaxNode) {
   if (list.name !== "ArgList" || list.parent?.name !== "CallExpression") return null;
@@ -91,14 +115,21 @@ function helpFor(state: EditorState, name: SyntaxNode) {
 // Known JavaScript receivers get their own properties. Unknown names may hold
 // patterns, as in bass.gain(...) or a callback's p.fast(...).
 function foreignMembers(state: EditorState, receiver: SyntaxNode): Completion[] | undefined {
-  if (receiver.name === "VariableName") {
-    const label = state.sliceDoc(receiver.from, receiver.to);
-    if (!isLocal(state, receiver)) return staticMembers.get(label);
-    const keys = draftProperties(state, receiver);
-    if (keys) return Array.from(keys.keys(), label => ({ label, type: "property", detail: "in this object", apply: insertName(false) }));
-  }
-  if (["Number", "BooleanLiteral", "RegExp", "ObjectExpression", "ArrayExpression"].includes(receiver.name)) return [];
-  if (receiver.name === "String" && state.sliceDoc(receiver.from, receiver.from + 1) === "'") return [];
+  const value = inferValue(state, receiver);
+  if (!value || isPatternValue(value)) return;
+  if (value.kind === "namespace" && value.node) return staticMembers.get(state.sliceDoc(value.node.from, value.node.to)) ?? [];
+  if (value.node) return Array.from(objectProperties(state, value.node) ?? [], ([label, key]) => {
+    const expression = propertyValue(key);
+    const kind = expression ? inferValue(state, expression)?.kind : undefined;
+    const callable = kind === "function" || key.nextSibling?.name === "ParamList";
+    const takesArguments = !!(key.nextSibling?.name === "ParamList"
+      ? key.nextSibling.getChild("VariableDefinition")
+      : expression?.firstChild?.name === "VariableDefinition" || expression?.getChild("ParamList")?.getChild("VariableDefinition"));
+    return { label, detail: callable ? "local method" : kind ?? "local property",
+      section: section(callable ? "Methods" : "Properties"), type: callable ? "method" : "property",
+      apply: insertName(callable, takesArguments) };
+  });
+  return instanceMembers.get(value.kind) ?? [];
 }
 
 function inString(context: CompletionContext, node: SyntaxNode): CompletionResult | null {
@@ -126,6 +157,16 @@ export function proposeCode(context: CompletionContext): CompletionResult | null
     if (p.name === "String" || p.name === "TemplateString") return inString(context, p);
   }
   const word = context.matchBefore(/[\w$]+/);
+  const list = node.name === "ArgList" ? node : node.parent;
+  if (explicit && list?.name === "ArgList" && list.firstChild?.nextSibling?.name === ")" &&
+      pos === list.firstChild.to) {
+    const name = callee(list), help = name && helpFor(state, name);
+    if (help?.name === "s" || help?.name === "sound" || help?.name === "note") {
+      return { from: pos, options: (help.name === "note" ? notes : sounds).map(option => ({
+        ...option, apply: '"' + option.label + '"',
+      })) };
+    }
+  }
   const member = node.parent?.name === "MemberExpression" && [".", "?.", "PropertyName"].includes(node.name) ? node.parent : null;
   if (member && member.firstChild) {
     const options = foreignMembers(state, member.firstChild) ?? chains;
@@ -134,7 +175,7 @@ export function proposeCode(context: CompletionContext): CompletionResult | null
   if (["VariableDefinition", "PropertyDefinition", "PropertyName", "Number", "Label"].includes(node.name) || (!word && !explicit)) return null;
   const local = localCompletionSource(context)?.options ?? [];
   const names = new Set(local.map(option => option.label));
-  const options = local.map(option => ({ ...option, detail: "in this draft", boost: 12, apply: insertName(false) }));
+  const options = local.map(option => ({ ...option, section: section("Draft"), detail: "in this draft", boost: 12, apply: insertName(false) }));
   return { from: word?.from ?? pos, options: [...options, ...roots.filter(option => !names.has(option.label))], validFor: /^[\w$]*$/ };
 }
 

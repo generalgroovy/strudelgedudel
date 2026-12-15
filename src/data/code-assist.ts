@@ -1,11 +1,11 @@
 import { functions } from "./catalog";
 import { extensionCards } from "../lib/extensions";
-import { SOUND_OPTIONS } from "../lib/song";
 
 export interface CodeHelp {
   name: string;
   signature: string;
   summary: string;
+  category?: string;
 }
 
 export const globals = new Map<string, CodeHelp>();
@@ -13,18 +13,18 @@ export const methods = new Map<string, CodeHelp>();
 
 // Use the call forms taught in the atlas, plus the common forms usable both ways.
 const bothForms = new Set(["s", "note", "freq", "n", "chord", "stack", "cat", "seq"]);
-for (const entry of [...functions, ...extensionCards.map(card => ({ ...card, summary: card.description }))]) {
+for (const entry of [...functions, ...extensionCards.map(card => ({ ...card, category: "Studio tools", summary: card.description }))]) {
   const name = entry.name.replace(/^\./, "");
   const method = /^(?:pattern)?\./.test(entry.signature);
-  const help = { name, signature: entry.signature.replace(/^(?:pattern)?\./, ""), summary: entry.summary };
+  const help = { name, signature: entry.signature.replace(/^(?:pattern)?\./, ""), summary: entry.summary, category: entry.category };
   if (!method || bothForms.has(name)) globals.set(name, help);
   if (method || bothForms.has(name)) methods.set(name, help);
 }
 for (const [name, params, summary] of [
   ["setcpm", "cyclesPerMinute", "Set the loop speed. For a four-beat bar, divide the tempo in BPM by four."],
   ["setcps", "cyclesPerSecond", "Set the loop speed in cycles per second. A value of 0.5 makes one cycle last two seconds."],
-]) globals.set(name, { name, signature: name + "(" + params + ")", summary });
-globals.set("silence", { name: "silence", signature: "silence", summary: "A pattern with no events. Use it for an empty section." });
+]) globals.set(name, { name, signature: name + "(" + params + ")", summary, category: "Time" });
+globals.set("silence", { name: "silence", signature: "silence", summary: "A pattern with no events. Use it for an empty section.", category: "Pattern building" });
 for (const [alias, original] of [["sound", "s"], ["slowcat", "cat"], ["fastcat", "seq"], ["every", "firstOf"]]) {
   for (const scope of [globals, methods]) {
     const originalHelp = scope.get(original);
@@ -32,7 +32,19 @@ for (const [alias, original] of [["sound", "s"], ["slowcat", "cat"], ["fastcat",
   }
 }
 
-export const soundValues = SOUND_OPTIONS;
+export const instruments = [
+  { name: "sine", group: "Synths", detail: "Pure tone for bass or a soft lead" },
+  { name: "triangle", group: "Synths", detail: "Soft, rounded tone" },
+  { name: "sawtooth", group: "Synths", detail: "Bright tone for filters and bass" },
+  { name: "square", group: "Synths", detail: "Hollow, buzzy tone" },
+  { name: "pulse", group: "Synths", detail: "Pulse oscillator" },
+  { name: "supersaw", group: "Synths", detail: "Spread stack of saw oscillators" },
+  { name: "sbd", group: "Percussion & noise", detail: "Synthesized bass drum" },
+  { name: "white", group: "Percussion & noise", detail: "Bright noise for snares" },
+  { name: "pink", group: "Percussion & noise", detail: "Softer noise for hats and texture" },
+  { name: "brown", group: "Percussion & noise", detail: "Dark, low noise" },
+  { name: "crackle", group: "Percussion & noise", detail: "Sparse noise impulses" },
+] as const;
 const pitchClasses = ["c", "c#", "db", "d", "d#", "eb", "e", "f", "f#", "gb", "g", "g#", "ab", "a", "a#", "bb", "b"];
 export const pitchValues = [4, 3, 5, 2, 6, 1, 7, 0, 8].flatMap(octave => pitchClasses.map(name => name + octave));
 

@@ -15,6 +15,10 @@ Open **strudelgedudel** from your desktop or Applications menu.
 - **Transcribe** opens local audio beside **Code**. Loop a short passage, tap the tempo and write what you hear.
 - **Experiment** opens the drum and melody grid. Pick a groove, add notes, and press **Arrange track** to hear an intro, full section, breakdown and return. Edit the sections in Code, then **Save** a named version. The original loop stays in Experiment.
 
+In Code, choose **Development** for editing and inspection or **Performance** for larger code, animated notes and a live image drawn from the actual events. Both modes edit the same draft. The mode is saved per pane.
+
+Type a dot after a pattern for methods grouped by job, or press **Ctrl+Space** inside `s()` for synths and percussion. Known JavaScript values and local object methods get their own proposals. Tracks are red, modulation is green, timing is blue, pitch is violet, and sound and mix controls are amber.
+
 **Play**, **BPM**, **Undo** and **Save** are shared. **Songs** opens saved versions. **Code** opens beside the current tool. **Tools** holds the player, Rework, arrangement and workspace settings.
 
 [Technical breakdown](docs/TECHNICAL-OVERVIEW.md) covers the stack, playback, storage and source files.

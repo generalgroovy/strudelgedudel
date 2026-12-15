@@ -19,6 +19,7 @@ export const PANEL_VIEWS = {
   repl: "Official Strudel",
 } as const;
 export type PanelView = keyof typeof PANEL_VIEWS;
+export type EditorMode = "development" | "performance";
 export type Panel = {
   type: "panel";
   id: string;
@@ -28,6 +29,7 @@ export type Panel = {
   category?: string;
   favoritesOnly?: boolean;
   loopView?: LoopView;
+  editorMode?: EditorMode;
 };
 export type Split = {
   type: "split";
@@ -184,6 +186,7 @@ export function normalizeLayout(input: unknown): Layout {
       if (p.view === "functions" && p.category === "Atlas extensions") p.category = "Studio extensions";
       if (typeof v.favoritesOnly === "boolean") p.favoritesOnly = v.favoritesOnly;
       if (v.loopView && typeof v.loopView === "object") p.loopView = normalizeLoopView(v.loopView);
+      if (p.view === "editor" && v.editorMode === "performance") p.editorMode = "performance";
       if (p.view === "sheets") {
         p.view = "lessons";
         p.subject = p.subject === "effects" ? "sheet:effects" : "sheet:track";

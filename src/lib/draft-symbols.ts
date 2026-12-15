@@ -18,8 +18,8 @@ function scopeOf(definition: SyntaxNode) {
   }
 }
 
-function bindingFor(state: EditorState, use: SyntaxNode) {
-  const tree = ensureSyntaxTree(state, state.doc.length, 45) ?? syntaxTree(state);
+export function bindingFor(state: EditorState, use: SyntaxNode, full = true) {
+  const tree = (full ? ensureSyntaxTree(state, state.doc.length, 45) : null) ?? syntaxTree(state);
   let index = indexes.get(tree);
   if (!index) {
     const names = new Map<string, Binding[]>();
@@ -42,11 +42,13 @@ function bindingFor(state: EditorState, use: SyntaxNode) {
   }
 }
 
-/** Only statically named, direct properties of an object literal are knowable here. */
-export function draftProperties(state: EditorState, receiver: SyntaxNode) {
-  const def = receiver.name === "VariableName" && bindingFor(state, receiver);
-  const value = def && def.parent?.name === "VariableDeclaration" && def.nextSibling?.name === "Equals" && def.nextSibling.nextSibling;
-  if (!value || value.name !== "ObjectExpression") return;
+export function initializer(def: SyntaxNode) {
+  if (def.parent?.name === "VariableDeclaration" && def.nextSibling?.name === "Equals") return def.nextSibling.nextSibling;
+  return null;
+}
+
+export function objectProperties(state: EditorState, value: SyntaxNode) {
+  if (value.name !== "ObjectExpression") return;
   const properties = new Map<string, SyntaxNode>();
   for (const prop of value.getChildren("Property")) {
     const key = prop.firstChild;
@@ -55,6 +57,17 @@ export function draftProperties(state: EditorState, receiver: SyntaxNode) {
     if (/^[$A-Z_a-z][$\w]*$/.test(name)) properties.set(name, key);
   }
   return properties;
+}
+
+/** Only statically named, direct properties of an object literal are knowable here. */
+export function draftProperties(state: EditorState, receiver: SyntaxNode) {
+  const def = receiver.name === "VariableName" ? bindingFor(state, receiver) : null;
+  const value = def ? initializer(def) : receiver;
+  if (value) return objectProperties(state, value);
+}
+
+export function propertyValue(key: SyntaxNode) {
+  return key.nextSibling?.name === ":" ? key.nextSibling.nextSibling : null;
 }
 
 export function definitionAt(state: EditorState, pos: number) {

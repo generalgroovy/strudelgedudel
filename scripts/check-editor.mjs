@@ -76,6 +76,22 @@ async function exerciseSuggestions(page, editor, box, current, selection) {
   await selected.click();
   assert.equal(await current(), "s('triangle')");
 
+  await write("s()");
+  await box.press("ArrowLeft");
+  await box.press("Control+Space");
+  await menu.getByText("Synths", { exact: true }).waitFor();
+  await menu.getByText("Percussion & noise", { exact: true }).waitFor();
+  await menu.getByRole("option", { name: /sbd/ }).click();
+  assert.equal(await current(), 's("sbd")');
+
+  await write("const kit = { hit(level) { return level; }, name: 'kick' }; kit.hi");
+  await box.press("Control+Space");
+  await menu.getByText("Methods", { exact: true }).waitFor();
+  await box.press("Enter");
+  assert.match(await current(), /kit\.hit\(\)$/);
+  await page.keyboard.type("0.3");
+  assert.match(await current(), /kit\.hit\(0\.3\)$/);
+
   await write('const lead = note("c4")\nstack(\n  lead,\n  lead\n)');
   const fold = editor.locator('.cm-foldGutter [title="Fold line"]').first();
   await fold.click();
@@ -94,6 +110,43 @@ async function exerciseSuggestions(page, editor, box, current, selection) {
   console.log("Packaged IDE passed automatic and manual proposals, existing-call repair, hover and argument help, snippet fields and playback, sound names, fold, local definitions, jump back and multiple selections.");
 }
 
+async function exercisePerformance(page, editor, box, current) {
+  const source = `const wobble = sine.range(500, 1400);
+const bass = note("c3 g3 c4 g3").s('triangle').lpf(wobble).gain(0.25);
+const tick = s("~ pink ~ pink").decay(0.045).sustain(0).gain(0.12);
+stack(bass, tick)`;
+  await replaceDraft(box, source);
+  await editor.locator(".code-track").filter({hasText: /^bass$/}).first().waitFor();
+  await editor.locator(".code-signal").filter({hasText: /^wobble$/}).first().waitFor();
+  const performance = editor.getByRole("button", { name: "Performance", exact: true });
+  const development = editor.getByRole("button", { name: "Development", exact: true });
+  const stage = editor.locator(".performance-stage");
+  await performance.click();
+  assert.equal(await performance.getAttribute("aria-pressed"), "true");
+  assert.equal(await stage.isVisible(), true);
+  await box.press("Control+Enter");
+  await page.waitForFunction(() => {
+    const caption = document.querySelector("[data-stage-caption]");
+    return caption?.textContent?.startsWith("Bar ") && document.querySelector(".sounding-token");
+  });
+  const rendered = await stage.locator("canvas").evaluate(canvas => {
+    const ctx = canvas.getContext("2d");
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    // At least some colored marks beyond the muted beat guides.
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 100 && data[i + 3] > 40) return true;
+    return false;
+  });
+  assert.ok(rendered, "playing events draw colored marks on the stage");
+  assert.equal(await current(), source);
+  if (process.env.STRUDELGUDEL_PERFORMANCE_SCREENSHOT) await page.screenshot({path: process.env.STRUDELGUDEL_PERFORMANCE_SCREENSHOT});
+  await development.click();
+  assert.equal(await development.getAttribute("aria-pressed"), "true");
+  assert.equal(await stage.isVisible(), false);
+  assert.equal(await current(), source);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  console.log("Packaged coding modes preserved the draft and painted actual live events.");
+}
+
 // Drive the actual packaged CodeMirror surface using the same actions as a desktop user.
 export async function exerciseEditor(page) {
   const editor = page.locator('[data-view="editor"]').first();
@@ -103,6 +156,7 @@ export async function exerciseEditor(page) {
   const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 12000 });
   const draft = await current();
   await exerciseSuggestions(page, editor, box, current, selection);
+  await exercisePerformance(page, editor, box, current);
   const fragment = "c4 e4\ng4";
   await replaceDraft(box, "note"); await box.press("End");
   await page.keyboard.type("(");

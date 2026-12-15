@@ -5,9 +5,11 @@ import { setDiagnostics, lintGutter } from "@codemirror/lint";
 import { clearSnippet, closeBrackets, closeBracketsKeymap, closeCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { bracketMatching, ensureSyntaxTree, HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { codeAssistance } from "./code-assist";
+import { semanticColors } from "./semantic-colors";
+import { createPerformance } from "./performance";
 import { gotoLine, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
-import type { SourceRange } from "../lib/live";
+import type { LiveFrame, SourceRange } from "../lib/live";
 import type { CompileProblem } from "../lib/diagnostics";
 import { definitionAt } from "../lib/draft-symbols";
 
@@ -67,7 +69,8 @@ const syntax = HighlightStyle.define([
   { tag: tags.function(tags.variableName), color: "#a9cbde" },
   { tag: tags.propertyName, color: "#d1c7df" },
 ]);
-export function createEditor(parent: HTMLElement, source: string, changed: (code: string, changes: ChangeSet) => void, notify: (message: string) => void) {
+export function createEditor(parent: HTMLElement, stage: HTMLElement, source: string, changed: (code: string, changes: ChangeSet) => void, notify: (message: string) => void) {
+  const performance = createPerformance(stage);
   let lastKey = "";
   let lastProblem: CompileProblem | null = null;
   let previousLocation: SelectionRange | null = null;
@@ -90,7 +93,7 @@ export function createEditor(parent: HTMLElement, source: string, changed: (code
   const view = new EditorView({
     parent,
     state: EditorState.create({ doc: source, extensions: [
-      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, closeBrackets(), bracketMatching(), codeAssistance(), syntaxHighlighting(syntax),
+      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, closeBrackets(), bracketMatching(), codeAssistance(), syntaxHighlighting(syntax), semanticColors,
       EditorView.darkTheme.of(true), targets, EditorView.lineWrapping, lintGutter(), selectQuotedText, search({ top: true }),
       EditorView.contentAttributes.of({ role: "textbox", "aria-label": "Strudel code", "aria-multiline": "true", spellcheck: "false" }),
       keymap.of([{ key: "Mod-h", run: openSearchPanel }, { key: "F12", run: goToDefinition }, { key: "Alt-ArrowLeft", run: goBack },
@@ -152,6 +155,7 @@ export function createEditor(parent: HTMLElement, source: string, changed: (code
     },
     focus: () => view.focus(),
     reveal: (range: SourceRange) => reveal(range, true),
-    destroy: () => view.destroy(),
+    paintStage: (frame: LiveFrame | null) => performance.paint(frame),
+    destroy() { performance.destroy(); view.destroy(); },
   };
 }
