@@ -15,6 +15,7 @@ import { normalizeRework, reworkDefaults, reworkCode, type Rework } from "./lib/
 import { reworkView } from "./ui/rework";
 import { focusDrumPad, loopView, paintLoop } from "./ui/loop";
 import { createEditor } from "./ui/editor";
+import type { SuggestionOrder } from "./lib/code-assist";
 import type { CompileProblem } from "./lib/diagnostics";
 import { paintPlayer, playerView, uniqueRanges } from "./ui/player";
 import type { LiveFrame } from "./lib/live";
@@ -135,6 +136,8 @@ const editors = new Map<string, ReturnType<typeof createEditor>>();
 let failedDraft: { source: string; problem: CompileProblem; label: string } | null = null;
 let liveFrame: LiveFrame | null = null, liveSource = "";
 let follow = readStorage("strudel-atlas-follow").enabled !== false;
+const SUGGESTION_STORAGE = "strudelgedudel-suggestion-order";
+let suggestionOrder: SuggestionOrder = readStorage(SUGGESTION_STORAGE) === "alphabetic" ? "alphabetic" : "use-case";
 let focusedId: string | undefined,
   activeId = panels(layout)[0].id;
 let previousCode: string | undefined,
@@ -548,7 +551,7 @@ function bodyFor(p: Panel): string {
     case "detail":
       return action("back-functions", "Back to functions", 'class="back-link"') + detailView(p, favorites);
     case "editor":
-      return editorView(p.editorMode);
+      return editorView(p.editorMode, suggestionOrder);
     case "player":
       return playerView();
     case "events":
@@ -582,7 +585,7 @@ function renderBody(p: Panel) {
   const el = paneElements.get(p.id);
   if (!el) return;
   const body = el.querySelector<HTMLElement>(".pane-body")!;
-  const scroll = body.scrollTop;
+  const scroll = paneScroller(body).scrollTop;
   const openSections = el.dataset.view === p.view
     ? new Set(Array.from(body.querySelectorAll<HTMLDetailsElement>("details[data-disclosure][open]"), d => d.dataset.disclosure))
     : new Set<string>();
@@ -595,10 +598,13 @@ function renderBody(p: Panel) {
   body.querySelectorAll<HTMLDetailsElement>("details[data-disclosure]").forEach(d => {
     if (openSections.has(d.dataset.disclosure)) d.open = true;
   });
-  body.scrollTop = scroll;
-  body.onscroll = p.view === "lessons" ? () => updateLearningOutline(body) : null;
-  if (p.view === "lessons") updateLearningOutline(body, true);
   el.dataset.view = p.view;
+  const scroller = paneScroller(body);
+  scroller.scrollTop = scroll;
+  if (p.view === "lessons" || p.view === "sheets") {
+    updateLearningOutline(body, true);
+    scroller.onscroll = () => updateLearningOutline(body);
+  }
   el.dataset.editorMode = p.editorMode ?? "development";
   el.dataset.readerSubject = p.subject || "";
   if (["lessons", "functions"].includes(p.view) && p.subject &&
@@ -617,7 +623,7 @@ function renderBody(p: Panel) {
   }
   if (p.view === "editor") {
     editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, body.querySelector(".performance-stage")!,
-      code, (value, changes) => editSource(value, p.id, changes), toast));
+      code, (value, changes) => editSource(value, p.id, changes), toast, () => suggestionOrder));
     if (failedDraft) paintProblems();
     body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = follow;
     refreshSnapshots();
@@ -734,13 +740,16 @@ function getPanel(el: HTMLElement): Panel | undefined {
   const node = id ? findNode(layout, id) : undefined;
   return node?.type === "panel" ? node : undefined;
 }
+function paneScroller(body: HTMLElement) {
+  return body.querySelector<HTMLElement>(".reader-scroll") ?? body;
+}
 function changePanel(p: Panel, updates: Partial<Panel>, redraw = true) {
   const next = { ...p, ...updates };
   layout = replaceNode(layout, p.id, next);
   if (redraw) {
     renderBody(next);
     if (next.subject !== p.subject && !["lessons", "functions"].includes(next.view))
-      paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
+      paneScroller(paneElements.get(p.id)!.querySelector(".pane-body")!).scrollTop = 0;
   }
   saveLayout();
 }
@@ -750,14 +759,9 @@ function scrollReader(p: Panel, subject: string, focus = false) {
   const target = pane?.querySelector<HTMLElement>(`[data-reader-anchor="${CSS.escape(subject)}"]`);
   if (!body || !target) return;
   pane!.dataset.readerSubject = subject;
-  const controls = pane!.querySelector<HTMLElement>(".reader-controls");
-  const clearance = (controls?.offsetHeight || 0) + (p.view === "lessons" ? 2 : 12);
-  body.scrollTop = subject === "index" ? 0 :
-    body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top - clearance;
-  if (p.view === "lessons" && controls && subject !== "index") {
-    // Measure after scrolling so the sticky header's actual position includes pane padding.
-    body.scrollTop += target.getBoundingClientRect().top - controls.getBoundingClientRect().bottom - 2;
-  }
+  const scroller = paneScroller(body);
+  scroller.scrollTop = subject === "index" ? 0
+    : scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 6;
   if (focus) target.focus({ preventScroll: true });
   if (p.view === "lessons") updateLearningOutline(body);
 }
@@ -1078,13 +1082,13 @@ document.addEventListener("input", (event) => {
     changePanel(p, { query: el.value }, false);
     paneElements.get(p.id)!.querySelector(".catalog-results")!.innerHTML =
       catalogResults({ ...p, query: el.value }, favorites);
-    paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
+    paneScroller(paneElements.get(p.id)!.querySelector(".pane-body")!).scrollTop = 0;
   }
   if (field === "learning-search" && p) {
     changePanel(p, { query: el.value }, false);
     const body = paneElements.get(p.id)!.querySelector<HTMLElement>(".pane-body")!;
     body.querySelector(".learning-results")!.innerHTML = learningResults({ ...p, query: el.value }, completed, favorites);
-    body.scrollTop = 0;
+    paneScroller(body).scrollTop = 0;
     updateLearningOutline(body, true);
   }
   if (field === "registry-search" && p) {
@@ -1160,6 +1164,13 @@ document.addEventListener("change", (event) => {
   const el = event.target as HTMLInputElement,
     field = el.dataset.field,
     p = getPanel(el);
+  if (field === "suggestion-order") {
+    suggestionOrder = el.value === "alphabetic" ? "alphabetic" : "use-case";
+    for (const select of $$<HTMLSelectElement>('[data-field="suggestion-order"]')) select.value = suggestionOrder;
+    try { localStorage.setItem(SUGGESTION_STORAGE, JSON.stringify(suggestionOrder)); }
+    catch { /* The preference still applies for this session. */ }
+    return;
+  }
   if (p?.view === "lessons" && (field === "learning-chapter" || field === "learning-section")) {
     changePanel(p, { subject: el.value }, false);
     scrollReader(p, el.value);
@@ -1243,7 +1254,7 @@ document.addEventListener("change", (event) => {
   }
   if (field === "category" && p) {
     changePanel(p, { category: el.value });
-    paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
+    paneScroller(paneElements.get(p.id)!.querySelector(".pane-body")!).scrollTop = 0;
     paneElements.get(p.id)?.querySelector<HTMLElement>('[data-field="category"]')?.focus({ preventScroll: true });
   }
   if ((field === "registry-origin" || field === "study-part") && p) changePanel(p, { category: el.value });
@@ -1377,7 +1388,7 @@ document.addEventListener("click", (event) => {
   }
   if (name === "reader-filter" && p) {
     changePanel(p, { favoritesOnly: el.dataset.favorites === "true" });
-    paneElements.get(p.id)!.querySelector(".pane-body")!.scrollTop = 0;
+    paneScroller(paneElements.get(p.id)!.querySelector(".pane-body")!).scrollTop = 0;
     paneElements.get(p.id)?.querySelector<HTMLElement>('.reader-tabs [aria-pressed="true"]')?.focus({ preventScroll: true });
   }
   if (name === "favorite" && p && subject && normalizeFavorites([subject]).length) {

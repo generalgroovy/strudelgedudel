@@ -6,7 +6,7 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 Open **strudelgedudel** from your desktop or Applications menu.
 
-- **Learn** groups the lessons into Start, Build, Master, and Reference. Chapter and Section stay visible as you scroll. **Load & play** opens the code beside the lesson and plays it. **Undo** brings back your draft.
+- **Learn** groups the lessons into Start, Build, Master, and Reference. The chapter list stays in view while the lesson text scrolls. Narrow panes use fixed Chapter and Section selectors. **Play** beside an example opens its code and plays it. **Undo** brings back your draft.
 
   - **Start:** cycles, notes, subdivisions, and a first beat you can save.
   - **Build:** drum grooves, synthesis, harmony, mixing, and track recipes.
@@ -40,7 +40,7 @@ Type `bassl` on an empty line and accept **bassline** with **Enter**. The editor
 | Find a part in a long track | Place the cursor on a local variable or a property of a named object literal. **F12** selects its declaration, and **Alt+Left** returns. Both actions also appear in **Draft tools & snapshots**. |
 | Edit repeated words | Select a word, then press **Ctrl+D** to add each next match. Type to replace the selections together. Click a gutter arrow to fold or unfold a multiline `stack(...)`, arrangement, or block. |
 
-Suggestions work offline. They use the function atlas, strudelgedudel helpers, built-in synths and names in your draft. **Esc** dismisses the suggestion list first during playback.
+Suggestions work offline using the function atlas, strudelgedudel helpers, built-in synths and names in your draft. Next to **Suggest code**, choose **By use** for grouped results or **A–Z** for a flat alphabetical list. The choice is saved on this device. **Esc** dismisses the suggestion list first during playback.
 
 - Double-click a note inside `"c4 e4 g4"` to select the phrase. Type `[` to turn it into `"[c4 e4 g4]"`. The inner text stays selected. Parentheses, square brackets, braces, angle brackets, both quotes and backticks work on selections, including multiple lines. **Ctrl+Z** unwraps the selection. With an empty selection, typing `note(` supplies the closing parenthesis. Typing the closer moves the cursor past it.
 - Choose **Find / replace** or press **Ctrl+F** in Code. **F3** finds the next match. **Esc** closes the search panel. **Draft tools & snapshots → Go to line** jumps within longer tracks.
@@ -48,11 +48,11 @@ Suggestions work offline. They use the function atlas, strudelgedudel helpers, b
 
 ### Learn beside the code
 
-Open **Tools → Learning** and scroll through track basics, effects and lessons. The chapter index jumps to a topic. **Chapters** returns to the index. Search filters explanations and code. Each example has a **Load code** or **Load example** button, and **Undo** restores your draft.
+Open **Learn** and use the chapter list or the Chapter and Section selectors to jump. Search filters explanations and code. The action column beside each example holds its star and load controls. **Undo** restores your draft after a load.
 
 Click **☆** to save an item, then **Favorites** to find it again. Favorites work in Learning and Functions and travel with project JSON files. Split panes keep separate searches and scroll positions.
 
-**Functions** shows each signature, explanation and code example in the list. Filter by category or search. Related names jump within the reference. **Open beside** keeps a second reference visible.
+**Functions** groups entries by category and shows the signature and example together. Open **Notes** for the explanation, exercise and related functions. **Load**, **Beside**, the star and the docs link stay in the slim column to the right.
 
 In **Effects**, load an example and press **Play** to hear alternating plain and processed bars. **Download guide** saves either cheat sheet as Markdown.
 
@@ -98,7 +98,7 @@ To bring work over from the earlier browser version, use **Export project** and 
 ## What you can do
 
 - **Arrange your workspace.** Every pane has a content selector, **Split right**, **Split below**, **Focus / Restore**, and **Close**. Drag dividers or focus them and use the arrow keys (Shift for larger steps). Up to 12 panes can show different references or tools. Presets provide function, lesson, song, reference, and six-tool layouts; the pane layout is saved separately from your project.
-- **Compare individual cards.** Function and extension references, lesson steps, documentation topics, song voices, and song sections have **Open beside** controls. Browsing does not overwrite the code draft. Individual song cards edit the same arrangement as the main Song builder. All Code panes intentionally share one draft; function and lesson panes keep their own selections.
+- **Compare individual cards.** Function and extension references, saved songs, documentation topics, song voices, and song sections can open in adjacent panes. Browsing does not overwrite the code draft. Individual song cards edit the same arrangement as the main Song builder. All Code panes intentionally share one draft; function and lesson panes keep their own selections.
 - **Find functions by name or purpose.** Search patterns, rhythm, pitch, signals, synthesis, envelopes, filters, space, and transformations. Each entry includes example code, an explanation, an experiment, related techniques, and an official documentation link.
 - **Follow guided lessons.** Learn through small edits, from the first loop to harmony, musical form, and manual reconstruction of a reference passage.
 - **Hear and inspect actual Strudel patterns.** The bundled interpreter drives Web Audio. A four-cycle event grid and raw event data show real queried haps; the display is capped at 512 events and is separate from the sound's envelope and effect tails.

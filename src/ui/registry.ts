@@ -1,4 +1,4 @@
-import { action, esc } from "./views";
+import { action, esc, referenceActions } from "./views";
 import { SONG_KINDS, officialSongUrl, searchSongs, sectionTimeline, supportsStudy, type SongRecord } from "../lib/registry";
 import { EXTENSION_PRELUDE } from "../lib/extensions";
 import type { Panel } from "../lib/workspace";
@@ -7,9 +7,24 @@ export const recordSource = (song: SongRecord) => `setcps(${song.bpm} / 60 / 4)\
 export const clockTime = (seconds: number) => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
 const entryButton = (name: string, label: string, id: string, attrs = "") => action(name, label, `data-song-id="${esc(id)}" ${attrs}`);
 export function registryResults(p: Panel, bundled: SongRecord[], saved: SongRecord[]) {
-  const songs = p.category === "saved" ? saved : p.category === "bundled" ? bundled : [...saved, ...bundled];
-  const found = searchSongs(songs, p.query);
-  return found.map((song) => `<article class="function-row"><div class="row-heading"><h3>${entryButton("read-song", esc(song.title), song.id, 'class="text-button"')}</h3><span class="muted">${bundled.some(s => s.id === song.id) ? "Included" : "Saved here"}</span></div><p>${esc(song.artist || "Uncredited")} · ${esc(song.kind)} · ${song.bpm} BPM${song.key ? ` · ${esc(song.key)}` : ""}</p><p>${esc(song.summary)}</p><div class="actions">${entryButton("song-beside", "Open beside", song.id)}${entryButton("load-record", "Load code", song.id)}</div></article>`).join("") || '<p>No songs match. Save the current draft or import a registry JSON file.</p>';
+  const groups = [
+    { category: "saved", heading: "Saved here", songs: saved },
+    { category: "bundled", heading: "Included", songs: bundled },
+  ];
+  return groups.map(({ category, heading, songs }) => {
+    if (p.category && p.category !== "all" && p.category !== category) return "";
+    const matches = searchSongs(songs, p.query);
+    if (!matches.length) return "";
+    return `<section class="reference-group"><h2>${heading}</h2>${matches.map(song => `<article class="song-row reference-row">
+      <div class="reference-copy">
+        <h3>${entryButton("read-song", esc(song.title), song.id, 'class="text-button"')}</h3>
+        <p class="muted">${[song.artist, song.kind, `${song.bpm} BPM`, song.key].filter(Boolean).map(esc).join(" · ")}</p>
+        ${song.summary ? `<p>${esc(song.summary)}</p>` : ""}
+      </div>
+      ${referenceActions(song.title, entryButton("load-record", "Load", song.id, 'aria-label="Load code" title="Load song code into the draft"') +
+        entryButton("song-beside", "Beside", song.id, 'aria-label="Open beside" title="Open the song beside the list"'))}
+    </article>`).join("")}</section>`;
+  }).join("") || '<p role="status">No songs match. Save the current draft or import a registry JSON file.</p>';
 }
 export function registryView(p: Panel, bundled: SongRecord[], saved: SongRecord[], canUndo: boolean) {
   return `<div class="catalog-filters"><label>Search songs<input data-field="registry-search" type="search" placeholder="Title, artist, key, or tag" value="${esc(p.query || "")}"></label><label>Show<select data-field="registry-origin"><option value="all">All songs</option><option value="saved" ${p.category === "saved" ? "selected" : ""}>Saved here</option><option value="bundled" ${p.category === "bundled" ? "selected" : ""}>Included songs</option></select></label></div><div class="actions">${canUndo ? action("undo-delete-song", "Undo removal") : ""}</div><div class="registry-results">${registryResults(p, bundled, saved)}</div><details><summary>Import, export, and storage</summary><div class="actions">${action("import-registry", "Import songs")}${action("export-registry", "Export saved songs")}</div><p class="help">Saved songs stay on this device. Export JSON for backup or another device. Opening an entry preserves the draft; Load code replaces it without playing.</p></details>`;

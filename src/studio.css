@@ -13,9 +13,8 @@ button, select, input, textarea { background-color: #20282a; border-radius: 5px;
 button:hover, .pane-actions button:hover { background: #303d3d; border-color: #627673; }
 button.primary, button.playing { background: var(--mint); color: #11241b; border-color: var(--mint); }
 button.primary:hover { background: #b1eaca; }
-.app-header { background: #141a1c; padding: 9px 14px; gap: 8px 15px; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: -.5px; margin-right: 5px; }
-.brand img { width: 25px; height: 25px; }
+.app-header { background: #141a1c; padding: 6px 12px; gap: 6px 12px; min-height: 44px; }
+.brand { flex: 0 0 auto; font-size: 15px; font-weight: 650; letter-spacing: -.5px; }
 .desktop-studio #engine-mount { position: absolute; left: 0; bottom: 0; width: 2px; height: 2px; overflow: hidden; pointer-events: none; }
 .desktop-studio #engine-mount iframe { width: 2px; height: 2px; }
 #workspace { margin: 6px; }
@@ -104,10 +103,8 @@ button.primary:hover { background: #b1eaca; }
 
 .editor-mount .sounding-token, .editor-mount .sounding-token * { color: #241f14 !important; }
 
-.app-header { gap: 10px 16px; }
-.global-tempo { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
-.global-tempo input { width: 64px; padding: 6px; font-variant-numeric: tabular-nums; }
-.tool-nav { margin-left: auto; }
+.global-tempo { display: flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; font-size: 11px; color: var(--muted); }
+.global-tempo input { width: 53px; padding: 5px; font-variant-numeric: tabular-nums; }
 #more-tools { position: fixed; inset: 58px 12px auto auto; margin: 0; width: 200px; padding: 6px; border: 1px solid #51625d; border-radius: 7px; background: #1d2626; color: var(--ink); box-shadow: 0 8px 24px #0007; }
 #more-tools:popover-open { display: grid; gap: 3px; }
 #more-tools button { text-align: left; background: transparent; border-color: transparent; width: 100%; margin: 0; }
@@ -117,14 +114,17 @@ button.primary:hover { background: #b1eaca; }
 #save-version-dialog h2 { margin: 0 0 16px; font-size: 20px; }
 #save-version-dialog input { width: 100%; margin: 7px 0 16px; }
 #save-error { color: #ffb6a8; }
-.main-transport, .tool-nav, .add-tool-row, .editor-secondary { display: flex; align-items: center; gap: 6px; }
-#main-transport { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 84px; font-size: 14px; padding: 6px 12px; }
+.transport-controls, .tool-nav, .utility-nav, .add-tool-row, .editor-secondary { display: flex; align-items: center; gap: 6px; }
+.transport-controls { margin-inline-start: auto; }
+.transport-controls button { white-space: nowrap; }
+#main-transport { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 68px; font-size: 13px; padding: 5px 9px; }
 #main-transport.is-running { background: #25332e; border-color: #789787; color: #d5ebdd; }
 .transport-symbol { font-size: .76em; }
-.tool-nav { padding-left: 13px; border-left: 1px solid var(--line); }
-.tool-nav button { padding: 6px 10px; font-size: 13px; border-color: transparent; background: transparent; }
-.tool-nav button:hover { background: #25302e; }
-.tool-nav button[aria-current="location"] { color: #d9f3e3; background: #26332e; border-color: #435d51; }
+.tool-nav, .utility-nav { gap: 2px; }
+.tool-nav button, .utility-nav button { padding: 6px 8px; white-space: nowrap; border-color: transparent; background: transparent; }
+.tool-nav button:hover, .utility-nav button:hover { background: #25302e; }
+.tool-nav button[aria-current="location"], .utility-nav button[aria-current="location"] { color: var(--mint); background: #26332e; border-color: #435d51; }
+.utility-nav button { color: var(--muted); }
 .apply-edits { color: #17251e; background: #b0dfbd; border-color: #b0dfbd; font-weight: 600; }
 .apply-edits:hover { background: #c5edcf; color: #17251e; }
 #workspace-button { margin-left: auto; padding: 6px 10px; }
@@ -137,25 +137,18 @@ button.primary:hover { background: #b1eaca; }
 .add-tool-row button { flex: none; }
 .editor-heading { margin-top: 0; }
 .editor-secondary { margin-top: 8px; gap: 12px; flex-wrap: wrap; }
+.suggestion-tools { display: flex; align-items: center; gap: 4px; }
+.suggestion-tools select { width: auto; padding: 5px 4px; font-size: 12px; }
+.suggestion-tools button { white-space: nowrap; }
 .editor-secondary input { max-width: 65px; }
 .editor-secondary button, .editor-tools { font-size: 12px; }
 .back-link { margin: 0 0 8px; color: var(--mint); padding-left: 0; background: transparent; border-color: transparent; }
-@media (max-width: 820px) {
-  .app-header { gap: 6px 9px; }
-  .tool-nav { gap: 2px; padding-left: 6px; }
-  .tool-nav button { padding-inline: 6px; }
+@media (max-width: 860px) {
+  .app-header { padding-inline: 8px; gap: 5px 8px; }
+  .app-header .brand { display: none; }
+  .tool-nav button, .utility-nav button { padding-inline: 6px; }
+  .transport-controls { gap: 4px; }
 }
-
-/* Primary actions stay in two predictable rows; tool-specific options stay in their pane. */
-.app-header { display: block; padding: 8px 14px 0; }
-.transport-row, .navigation-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.transport-row { min-height: 36px; }
-.transport-row .brand { margin-right: auto; font-size: 15px; letter-spacing: 0; }
-.navigation-row { justify-content: space-between; margin-top: 8px; border-top: 1px solid var(--line); }
-.tool-nav, .utility-nav { display: flex; align-items: center; gap: 3px; margin: 0; padding: 0; border: 0; }
-.tool-nav button, .utility-nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 9px 13px; font-size: 13px; background: transparent; }
-.tool-nav button[aria-current="location"], .utility-nav button[aria-current="location"], .utility-nav button[aria-pressed="true"] { color: var(--mint); background: transparent; border-bottom-color: var(--mint); }
-.utility-nav button { color: var(--muted); }
 .pane-header { flex-wrap: nowrap; padding: 6px 12px; background: transparent; min-height: 37px; }
 .pane-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-actions { flex-wrap: nowrap; }
@@ -167,9 +160,3 @@ button.primary:hover { background: #b1eaca; }
 .pane-menu-content label { font-size: 12px; margin: 0 0 7px; }
 .pane-menu-content select { width: 100%; margin-top: 5px; }
 .pane-menu-content button, .pane-menu-content .close-pane { text-align: left; font-size: 12px; line-height: 1.5; padding: 5px 8px; }
-.reader-reference { margin-top: 7px; }
-@media (max-width: 820px) {
-  .app-header { padding-inline: 9px; }
-  .transport-row { gap: 7px; }
-  .tool-nav button, .utility-nav button { padding: 8px 10px; }
-}

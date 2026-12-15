@@ -9,6 +9,7 @@ import {
   type Section,
 } from "../lib/song";
 import type { EditorMode, Panel } from "../lib/workspace";
+import type { SuggestionOrder } from "../lib/code-assist";
 import { matchesQuery } from "../lib/library";
 
 export const esc = (value: unknown) =>
@@ -25,6 +26,8 @@ export const action = (name: string, label: string, attrs = "") =>
 export const favoriteButton = (id: string, title: string, favorites: string[]) =>
   action("favorite", favorites.includes(id) ? "★" : "☆",
     `class="favorite-button" data-subject="${esc(id)}" aria-label="Favorite ${esc(title)}" aria-pressed="${favorites.includes(id)}" title="Favorite"`);
+export const referenceActions = (title: string, controls: string) =>
+  `<div class="reference-actions" role="group" aria-label="Actions for ${esc(title)}">${controls}</div>`;
 const link = (url: string, label: string) =>
   `<a href="${esc(url)}" target="_blank" rel="noreferrer">${label} ↗</a>`;
 const pre = (code: string) =>
@@ -35,66 +38,80 @@ const beside = (view: string, subject: string, label = "Open beside") =>
     label,
     `data-view="${view}" data-subject="${esc(subject)}"`,
   );
-export const categories = [
-  "All categories",
-  ...new Set(functions.map((f) => f.category)),
-  "Studio extensions",
-];
+const catalog = [...functions, ...extensionCards.map(card => ({
+  ...card, id: "extension:" + card.id, category: "Studio extensions", summary: card.description,
+  example: card.code, docs: card.source, explanation: "", challenge: "", related: [], tags: [],
+}))];
+const catalogById = new Map(catalog.map(entry => [entry.id, entry]));
+const categories = ["All categories", ...new Set(catalog.map(entry => entry.category))];
 
 export function catalogResults(p: Panel, favorites: string[] = []) {
-  const query = (p.query || "").trim().toLowerCase(),
-    category = p.category || categories[0];
-  const matches = functions.filter(
-    (f) =>
+  const query = p.query || "", category = p.category || categories[0];
+  const groups = new Map<string, typeof catalog>();
+  for (const f of catalog) {
+    if (
       (category === categories[0] || category === f.category) &&
       (!p.favoritesOnly || favorites.includes(`function:${f.id}`)) &&
-      matchesQuery(query, f.name, f.summary, f.explanation, f.example, f.category, ...f.tags),
-  );
-  const extensions =
-    category === categories[0] || category === "Studio extensions"
-      ? extensionCards.filter((f) =>
-          (!p.favoritesOnly || favorites.includes(`function:extension:${f.id}`)) &&
-          matchesQuery(query, f.name, f.description, f.code),
-        )
-      : [];
-  const row = (id: string) =>
-    `<article class="function-row" data-reader-anchor="${esc(id)}" tabindex="-1">${detailView({ ...p, subject: id }, favorites)}</article>`;
-  return (
-    matches.map((f) => row(f.id)).join("") +
-      extensions
-        .map((f) =>
-          row(`extension:${f.id}`),
-        )
-        .join("") || `<p role="status">${p.favoritesOnly ? "No favorites match. Star a function in All." : "No matches."}</p>`
-  );
+      matchesQuery(query, f.name, f.signature, f.summary, f.explanation, f.example, f.category, ...f.tags)
+    ) {
+      const entries = groups.get(f.category) || [];
+      entries.push(f);
+      groups.set(f.category, entries);
+    }
+  }
+  return [...groups].map(([heading, entries]) => `<section class="reference-group">
+    <h2>${esc(heading)}</h2>${entries.map(f => functionRow(f, favorites)).join("")}</section>`).join("") ||
+    `<p role="status">${p.favoritesOnly ? "No favorites match. Star a function in All." : "No matches."}</p>`;
 }
+
 export function catalogView(p: Panel, favorites: string[] = []) {
-  return `<div class="reader-controls"><div class="catalog-filters"><label>Search functions<input type="search" data-field="search" value="${esc(p.query || "")}" placeholder="Name, sound or effect"></label><label>Category<select data-field="category">${categories.map((c) => `<option ${c === (p.category || categories[0]) ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label></div><div class="reader-tabs">${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}</div></div><div class="catalog-results">${catalogResults(p, favorites)}</div>`;
+  return `<div class="reader-view">
+    <div class="reader-controls function-filters">
+      <input type="search" data-field="search" aria-label="Search functions" value="${esc(p.query || "")}" placeholder="Find a function">
+      <select data-field="category" aria-label="Category">${categories.map(c =>
+        `<option${c === (p.category || categories[0]) ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      <div class="reader-tabs">${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}</div>
+    </div>
+    <div class="reader-scroll" tabindex="0" role="region" aria-label="Function results">
+      <div class="catalog-results">${catalogResults(p, favorites)}</div>
+    </div>
+  </div>`;
 }
+
 export function functionCode(subject?: string) {
-  return subject?.startsWith("extension:")
-    ? extensionCards.find((x) => x.id === subject.slice(10))?.code
-    : functions.find((f) => f.id === subject)?.example;
+  return subject ? catalogById.get(subject)?.example : undefined;
 }
+
 export function detailView(p: Panel, favorites: string[] = []) {
-  const x = p.subject?.startsWith("extension:")
-    ? extensionCards.find((x) => x.id === p.subject!.slice(10))
-    : undefined;
-  if (x)
-    return `<div class="row-heading"><h2>${esc(x.name)}</h2>${favoriteButton(`function:extension:${x.id}`, x.name, favorites)}</div><code class="signature">${esc(x.signature)}</code><p>${esc(x.description)}</p>${pre(x.code)}<div class="actions">${action("load-function", "Load code", `data-subject="extension:${x.id}"`)}${beside("detail", `extension:${x.id}`)}${link(x.source, "Docs")}</div>`;
-  const f = functions.find((f) => f.id === p.subject) || functions[0];
-  return `<div class="row-heading"><h2>${esc(f.name)}</h2>${favoriteButton(`function:${f.id}`, f.name, favorites)}</div><code class="signature">${esc(f.signature)}</code><p>${esc(f.explanation)}</p>${pre(f.example)}<div class="actions">${action("load-function", "Load code", `data-subject="${f.id}"`)}${beside("detail", f.id)}${link(f.docs, "Docs")}</div><p class="exercise"><strong>Try</strong> ${esc(f.challenge)}</p><div class="actions related-functions"><span>Related</span>${f.related
-    .map((r) => {
-      const target = functions.find(
-        (f) => f.id === r || f.name === r || f.name === `.${r}`,
-      );
-      return target
-        ? action("read-here", esc(r), `data-subject="${target.id}"`)
-        : "";
-    })
-    .join("")}</div>`;
+  return functionRow(catalogById.get(p.subject || "") ?? catalog[0], favorites, true);
 }
-export function editorView(mode: EditorMode | undefined) {
+
+function functionRow(f: typeof catalog[number], favorites: string[], expanded = false) {
+  const related = f.related.map(name => {
+    const target = catalogById.get(name) || catalogById.get("." + name);
+    return target ? action("read-here", esc(name), `data-subject="${esc(target.id)}"`) : "";
+  }).join("");
+  const explanation = f.explanation !== f.summary && f.explanation ? `<p>${esc(f.explanation)}</p>` : "";
+  const exercise = f.challenge ? `<p class="exercise"><strong>Try</strong> ${esc(f.challenge)}</p>` : "";
+  const notes = explanation + exercise + (related ? `<div class="actions related-functions"><span>Related</span>${related}</div>` : "");
+  const signature = `<code class="function-signature">${esc(f.signature)}</code>`;
+  return `<article class="function-row reference-row" data-reader-anchor="${esc(f.id)}" tabindex="-1">
+    <div class="reference-copy">
+      ${expanded ? `<h2>${signature}</h2>` : `<h3>${signature}</h3>`}
+      <p>${esc(f.summary)}</p>
+      ${pre(f.example)}
+      ${notes ? `<details class="function-notes" data-disclosure="notes:${esc(f.id)}"${expanded ? " open" : ""}>
+        <summary>Notes</summary>${notes}
+      </details>` : ""}
+    </div>
+    ${referenceActions(f.name, favoriteButton(`function:${f.id}`, f.name, favorites) +
+      action("load-function", "Load", `data-subject="${esc(f.id)}" aria-label="Load code" title="Load code into the draft"`) +
+      action("open-beside", "Beside", `data-view="detail" data-subject="${esc(f.id)}" aria-label="Open beside" title="Open this function beside the list"`) +
+      link(f.docs, "Docs"))}
+  </article>`;
+}
+
+export function editorView(mode: EditorMode | undefined, order: SuggestionOrder) {
   return `<div class="editor-heading">
     <div class="editor-modes" role="group" aria-label="Coding mode">
       ${action("editor-mode", "Development", `data-mode="development" aria-pressed="${mode !== "performance"}"`)}
@@ -108,7 +125,17 @@ export function editorView(mode: EditorMode | undefined) {
     <aside class="compile-problem" aria-label="Compilation error" hidden><div><strong data-error-location></strong> <span data-error-message></span></div>
       ${action("go-to-error", "Go to error", "hidden")}<details hidden><summary>Compiler details</summary><code data-error-detail></code></details></aside>
     <div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Space · Suggestions &nbsp; Ctrl+Enter · Play / apply edits</span></div>
-    <div class="editor-secondary">${action("suggest-code", "Suggest code", 'title="Show suggestions at the cursor (Ctrl+Space)"')}${action("find-code", "Find / replace", 'title="Find or replace text in this editor (Ctrl+F)"')}${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}</div>
+    <div class="editor-secondary">
+      <div class="suggestion-tools">
+        ${action("suggest-code", "Suggest code", 'title="Show suggestions at the cursor (Ctrl+Space)"')}
+        <select data-field="suggestion-order" aria-label="Suggestion order" title="Sort code suggestions">
+          <option value="use-case"${order === "use-case" ? " selected" : ""}>By use</option>
+          <option value="alphabetic"${order === "alphabetic" ? " selected" : ""}>A–Z</option>
+        </select>
+      </div>
+      ${action("find-code", "Find / replace", 'title="Find or replace text in this editor (Ctrl+F)"')}
+      ${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}
+    </div>
     <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary>
     <p class="code-key"><span class="code-track">Tracks</span><span class="code-signal">Modulation</span><span class="code-time">Timing</span><span class="code-pitch">Pitch</span><span class="code-sound">Sound &amp; mix</span></p>
     <p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
@@ -185,7 +212,13 @@ const docs = [
 ];
 export function researchView(p: Panel) {
   const selected = docs.find((d) => d[0] === p.subject);
-  return `${selected ? action("all-docs", "All documentation topics") : ""}${(selected ? [selected] : docs).map(([id, title, body, url]) => `<article class="doc-card"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="actions">${beside("research", id)}${link(url, "Official documentation")}</div></article>`).join("")}<p>${link(`${sourceUrl}/blob/main/docs/RESEARCH.md`, "Full research notebook")}</p><p>${link(sourceUrl, "Source repository")} · AGPL-3.0-or-later</p>`;
+  return `${selected ? action("all-docs", "All documentation topics") : ""}${(selected ? [selected] : docs).map(([id, title, body, url]) =>
+    `<article class="doc-card reference-row">
+      <div class="reference-copy"><h2>${esc(title)}</h2><p>${esc(body)}</p></div>
+      ${referenceActions(title, link(url, "Docs") +
+        action("open-beside", "Beside", `data-view="research" data-subject="${esc(id)}" aria-label="Open beside"`))}
+    </article>`).join("")}
+    <p>${link(`${sourceUrl}/blob/main/docs/RESEARCH.md`, "Full research notebook")}</p><p>${link(sourceUrl, "Source repository")} · AGPL-3.0-or-later</p>`;
 }
 export function replView() {
   return `<p class="help">Official strudel.cc editor with its own audio controls. Load sends the current draft in the URL fragment. Reload it after changing the draft. Close this pane to unload it.</p><div class="actions">${action("load-repl", "Load current draft")}${action("unload-repl", "Unload")}</div><div class="repl-mount"><p>The official editor has not been loaded.</p></div>`;

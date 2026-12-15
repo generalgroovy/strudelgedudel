@@ -5,6 +5,7 @@ import { setDiagnostics, lintGutter } from "@codemirror/lint";
 import { clearSnippet, closeBrackets, closeBracketsKeymap, closeCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { bracketMatching, ensureSyntaxTree, HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { codeAssistance } from "./code-assist";
+import type { SuggestionOrder } from "../lib/code-assist";
 import { semanticColors } from "./semantic-colors";
 import { createPerformance } from "./performance";
 import { gotoLine, openSearchPanel, search, searchKeymap } from "@codemirror/search";
@@ -69,7 +70,9 @@ const syntax = HighlightStyle.define([
   { tag: tags.function(tags.variableName), color: "#a9cbde" },
   { tag: tags.propertyName, color: "#d1c7df" },
 ]);
-export function createEditor(parent: HTMLElement, stage: HTMLElement, source: string, changed: (code: string, changes: ChangeSet) => void, notify: (message: string) => void) {
+export function createEditor(parent: HTMLElement, stage: HTMLElement, source: string,
+  changed: (code: string, changes: ChangeSet) => void, notify: (message: string) => void,
+  suggestionOrder: () => SuggestionOrder) {
   const performance = createPerformance(stage);
   let lastKey = "";
   let lastProblem: CompileProblem | null = null;
@@ -93,7 +96,7 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
   const view = new EditorView({
     parent,
     state: EditorState.create({ doc: source, extensions: [
-      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, closeBrackets(), bracketMatching(), codeAssistance(), syntaxHighlighting(syntax), semanticColors,
+      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, closeBrackets(), bracketMatching(), codeAssistance(suggestionOrder), syntaxHighlighting(syntax), semanticColors,
       EditorView.darkTheme.of(true), targets, EditorView.lineWrapping, lintGutter(), selectQuotedText, search({ top: true }),
       EditorView.contentAttributes.of({ role: "textbox", "aria-label": "Strudel code", "aria-multiline": "true", spellcheck: "false" }),
       keymap.of([{ key: "Mod-h", run: openSearchPanel }, { key: "F12", run: goToDefinition }, { key: "Alt-ArrowLeft", run: goBack },

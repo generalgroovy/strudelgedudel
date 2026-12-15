@@ -47,6 +47,11 @@ async function exerciseBuilder(top, play) {
   assert.equal(await page.locator(".pane").count(), 1);
   assert.equal(await page.getByRole("region", {name: "Learning pane"}).isVisible(), true);
   const original = await project();
+  const chapterList = page.getByRole("navigation", { name: "Chapter list", exact: true });
+  await chapterList.getByRole("button", { name: "Mini-notation", exact: true }).click();
+  assert.equal(await chapterList.getByRole("button", { name: "Mini-notation", exact: true }).getAttribute("aria-current"), "location");
+  assert.ok(await page.getByRole("region", { name: "Lesson content" }).evaluate(el => el.scrollTop > 0));
+  assert.equal((await project()).code, original.code);
   for (const name of ["Rework", "Learn", "Songs", "Experiment"]) {
     await openStudioTool(page, name);
     assert.equal(await page.locator(".pane").count(), 1, "main navigation reuses a single pane");
@@ -196,6 +201,14 @@ try {
   await page.getByLabel("Workspace view").selectOption("split");
   await waitFor(() => !document.querySelector("#workspace").classList.contains("stacked"));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  assert.ok(await top.evaluate(el => {
+    const groups = [...el.querySelectorAll(".tool-nav, .transport-controls, .utility-nav")];
+    const centers = groups.map(group => {
+      const { top, height } = group.getBoundingClientRect();
+      return top + height / 2;
+    });
+    return Math.max(...centers) - Math.min(...centers) < 2;
+  }), "transport and navigation fit on one row at a narrow desktop width");
   await page.getByLabel("Workspace view").selectOption("auto");
   await page.keyboard.press("Escape");
   await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), size);
@@ -214,12 +227,15 @@ try {
   await search.fill("slow");
   const slow = page.locator('[data-reader-anchor="slow"]');
   assert.ok((await slow.locator("pre").innerText()).includes("slow"));
+  const side = slow.getByRole("group", { name: "Actions for slow", exact: true });
+  assert.ok(await side.evaluate(el => el.getBoundingClientRect().left >= el.previousElementSibling.getBoundingClientRect().right));
   await slow.getByRole("button", { name: "Favorite slow", exact: true }).click();
   const reference = page.getByRole("region", { name: "Functions pane" });
   await reference.getByRole("button", { name: "Favorites", exact: true }).click();
   assert.equal(await reference.locator(".function-row").count(), 1);
   await reference.getByRole("button", { name: "All", exact: true }).click();
   assert.equal(await search.inputValue(), "slow");
+  await slow.getByText("Notes", { exact: true }).click();
   await slow.locator('[data-action="read-here"]').first().click();
   assert.equal(await search.inputValue(), "");
   assert.equal(await reference.locator(".function-row:focus").count(), 1);
@@ -326,6 +342,7 @@ try {
   await learning.getByRole("searchbox", { name: "Search learning" }).fill("");
   const chapter = learning.getByRole("combobox", { name: "Chapter", exact: true });
   const section = learning.getByRole("combobox", { name: "Section", exact: true });
+  const offset = (await chapter.boundingBox()).y;
   await chapter.selectOption("sheet:effects");
   const secondGroup = await section.locator("option").nth(1).getAttribute("value");
   await section.selectOption(secondGroup);
@@ -337,9 +354,10 @@ try {
     return section.getBoundingClientRect().top >= controls.getBoundingClientRect().bottom - 1;
   });
   assert.ok(chapterBelowControls);
-  await learning.locator(".pane-body").evaluate(el => { el.scrollTop = 0; });
+  await learning.getByRole("region", { name: "Lesson content" }).evaluate(el => { el.scrollTop = 0; });
   await waitFor(() => document.querySelector('[data-field="learning-chapter"]').value === "first-loop");
   assert.equal(await section.inputValue(), "first-loop:0");
+  assert.equal((await chapter.boundingBox()).y, offset, "chapter picker stays still during lesson scrolling");
   if (process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT)
     await page.screenshot({ path: process.env.STRUDELGEDUDEL_LEARNING_SCREENSHOT.replace(".png", "-narrow.png") });
   await openStudioTool(page, "Workspace");

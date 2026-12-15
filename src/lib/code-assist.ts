@@ -179,6 +179,29 @@ export function proposeCode(context: CompletionContext): CompletionResult | null
   return { from: word?.from ?? pos, options: [...options, ...roots.filter(option => !names.has(option.label))], validFor: /^[\w$]*$/ };
 }
 
+export type SuggestionOrder = "use-case" | "alphabetic";
+const alphabetic = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+export function orderedProposals(context: CompletionContext, order: SuggestionOrder): CompletionResult | null {
+  const result = proposeCode(context);
+  if (!result || order === "use-case") return result;
+  const query = context.state.sliceDoc(result.from, result.to ?? context.pos).toLowerCase();
+  const options = result.options
+    .filter(option => option.label.toLowerCase().includes(query))
+    .sort((a, b) => alphabetic.compare(a.label, b.label))
+    .map(option => ({ ...option, section: undefined }));
+  if (!options.length) return null;
+  // CodeMirror's comparison hook only breaks scoring ties. Supply the order
+  // directly for A–Z and requery on each edit to update the matches.
+  return {
+    from: result.from, to: result.to, options, filter: false,
+    getMatch(option) {
+      const start = option.label.toLowerCase().indexOf(query);
+      return query ? [start, start + query.length] : [];
+    },
+  };
+}
+
 export function symbolHelp(state: EditorState, pos: number, side: -1 | 1) {
   const node = nodeAt(state, pos, side);
   const help = helpFor(state, node);

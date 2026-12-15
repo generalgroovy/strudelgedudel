@@ -3,7 +3,7 @@ import { exampleTrack, sheets, type SheetId } from "../data/cheatsheets";
 import { matchesQuery } from "../lib/library";
 import type { Panel } from "../lib/workspace";
 import { sheetEntries } from "./cheatsheets";
-import { action, esc, favoriteButton } from "./views";
+import { action, esc, favoriteButton, referenceActions } from "./views";
 
 export function learningResults(p: Panel, completed: string[], favorites: string[]): string {
   const chapters: { id: string; title: string; level: string; body: string }[] = [];
@@ -28,18 +28,21 @@ export function learningResults(p: Panel, completed: string[], favorites: string
     const steps = lesson.steps.flatMap((step, i) => {
       const subject = `${lesson.id}:${i}`, key = `lesson:${subject}`;
       if ((p.favoritesOnly && !favorites.includes(key)) || !matches(step)) return [];
-      return [`<article class="lesson-step" data-reader-anchor="${esc(subject)}" data-reader-section="${esc(step.title)}" tabindex="-1">
-        <div class="row-heading"><h3>${esc(step.title)}</h3>${favoriteButton(key, step.title, favorites)}</div>
-        <p>${esc(step.body)}</p><pre class="example"><code>${esc(step.code)}</code></pre>
-        <p class="exercise"><strong>Try</strong> ${esc(step.task)}</p>
-        <div class="actions">${action("load-lesson", "Load code", `data-subject="${esc(subject)}"`)}
-        ${action("load-lesson", "Load &amp; play", `data-subject="${esc(subject)}" data-play="true"`)}</div></article>`];
+      return [`<article class="lesson-step reference-row" data-reader-anchor="${esc(subject)}" data-reader-section="${esc(step.title)}" tabindex="-1">
+        <div class="reference-copy"><h3>${esc(step.title)}</h3>
+          <p>${esc(step.body)}</p><pre class="example"><code>${esc(step.code)}</code></pre>
+          <p class="exercise"><strong>Try</strong> ${esc(step.task)}</p>
+        </div>
+        ${referenceActions(step.title,
+          favoriteButton(key, step.title, favorites) +
+          action("load-lesson", "Load", `data-subject="${esc(subject)}" aria-label="Load code" title="Load code into the draft"`) +
+          action("load-lesson", "Play", `data-subject="${esc(subject)}" data-play="true" aria-label="Load &amp; play" title="Load and play this example"`))}
+      </article>`];
     }).join("");
     const notes = p.favoritesOnly ? "" : (lesson.reading ?? []).map((step, i) => matches(step) ?
       `<article class="lesson-step reading-step" data-reader-anchor="${lesson.id}:reading-${i}" data-reader-section="${esc(step.title)}" tabindex="-1">
         <h3>${esc(step.title)}</h3><p>${esc(step.body)}</p><pre class="example"><code>${esc(step.code)}</code></pre>
         <p class="exercise"><strong>Try</strong> ${esc(step.task)}</p>
-        <a href="https://strudel.cc/" target="_blank" rel="noreferrer">Open official REPL ↗</a>
       </article>` : "").join("");
     if (!steps && !notes) continue;
     const sources = lesson.sources?.map(([label, url]) =>
@@ -48,6 +51,7 @@ export function learningResults(p: Panel, completed: string[], favorites: string
       body: `<p class="help">${esc(lesson.subtitle)}</p>${steps}${notes}<div class="sheet-footer">
         ${action("lesson-complete", completed.includes(lesson.id) ? "Completed" : "Mark complete",
           `data-subject="${lesson.id}" aria-pressed="${completed.includes(lesson.id)}"`)}
+        ${notes ? '<a href="https://strudel.cc/" target="_blank" rel="noreferrer">Open official REPL ↗</a>' : ""}
         ${sources}</div>` });
   }
   if (!chapters.length) return `<p role="status">${p.favoritesOnly ? "No favorites match. Star an item in All." : "No matches."}</p>`;
@@ -63,25 +67,35 @@ export function learningResults(p: Panel, completed: string[], favorites: string
 }
 
 export function learningView(p: Panel, completed: string[], favorites: string[]): string {
-  return `<div class="reader-controls">
-    <div class="learning-search-row">
-      <label>Search learning<input type="search" data-field="learning-search" value="${esc(p.query || "")}" placeholder="Topic, code or effect"></label>
-      <div class="reader-tabs">
-        ${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}
-        ${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}
-        ${action("open-tool", "Functions", 'data-tool="functions"')}
+  return `<div class="reader-view learning-view">
+    <div class="reader-controls">
+      <div class="learning-search-row">
+        <input type="search" data-field="learning-search" aria-label="Search learning" value="${esc(p.query || "")}" placeholder="Find a lesson">
+        <div class="reader-tabs">
+          ${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}
+          ${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}
+          ${action("open-tool", "Functions", 'data-tool="functions"')}
+        </div>
+      </div>
+      <nav class="learning-outline" aria-label="Chapters">
+        <label class="chapter-picker">Chapter<select data-field="learning-chapter"></select></label>
+        <label>Section<select data-field="learning-section"></select></label>
+      </nav>
+    </div>
+    <div class="learning-layout">
+      <nav class="chapter-list" aria-label="Chapter list"></nav>
+      <div class="reader-scroll" tabindex="0" role="region" aria-label="Lesson content">
+        <div class="learning-results">${learningResults(p, completed, favorites)}</div>
       </div>
     </div>
-    <nav class="learning-outline" aria-label="Chapters">
-      <label>Chapter<select data-field="learning-chapter"></select></label>
-      <label>Section<select data-field="learning-section"></select></label>
-    </nav>
-    </div><div class="learning-results">${learningResults(p, completed, favorites)}</div>`;
+  </div>`;
 }
 
 export function updateLearningOutline(body: HTMLElement, rebuild = false) {
   const chapterSelect = body.querySelector<HTMLSelectElement>('[data-field="learning-chapter"]')!;
   const sectionSelect = body.querySelector<HTMLSelectElement>('[data-field="learning-section"]')!;
+  const index = body.querySelector<HTMLElement>(".chapter-list")!;
+  const scroller = body.querySelector<HTMLElement>(".reader-scroll")!;
   const chapters = [...body.querySelectorAll<HTMLElement>("[data-reader-chapter]")];
   if (rebuild) {
     const groups = new Map<string, HTMLOptGroupElement>();
@@ -97,9 +111,15 @@ export function updateLearningOutline(body: HTMLElement, rebuild = false) {
     }
     chapterSelect.replaceChildren(...groups.values());
     chapterSelect.disabled = chapters.length === 0;
+    index.innerHTML = [...groups].map(([label, group]) => `<div class="chapter-group">
+      <p>${esc(label)}</p>
+      ${[...group.children].map(option => {
+        const { text, value } = option as HTMLOptionElement;
+        return action("reader-jump", esc(text), `data-subject="${esc(value)}"`);
+      }).join("")}
+    </div>`).join("");
   }
-  const controls = body.querySelector(".reader-controls")!;
-  const edge = controls.getBoundingClientRect().bottom + 4;
+  const edge = scroller.getBoundingClientRect().top + 10;
   const chapter = chapters.filter(item => item.getBoundingClientRect().top <= edge).at(-1) ?? chapters[0];
   const sections = chapter ? [...chapter.querySelectorAll<HTMLElement>("[data-reader-section]")] : [];
   const chapterId = chapter?.dataset.readerAnchor ?? "";
@@ -109,6 +129,14 @@ export function updateLearningOutline(body: HTMLElement, rebuild = false) {
     sectionSelect.replaceChildren(...sections.map(section =>
       new Option(section.dataset.readerSection, section.dataset.readerAnchor)));
     sectionSelect.disabled = sections.length === 0;
+    index.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    const active = index.querySelector<HTMLElement>(`[data-subject="${CSS.escape(chapterId)}"]`);
+    if (active) {
+      active.setAttribute("aria-current", "location");
+      const bounds = index.getBoundingClientRect(), item = active.getBoundingClientRect();
+      if (item.top < bounds.top) index.scrollTop += item.top - bounds.top;
+      else if (item.bottom > bounds.bottom) index.scrollTop += item.bottom - bounds.bottom;
+    }
   }
   const section = sections.filter(item => item.getBoundingClientRect().top <= edge).at(-1) ?? sections[0];
   sectionSelect.value = section?.dataset.readerAnchor ?? "";

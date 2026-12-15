@@ -12,6 +12,8 @@ async function replaceDraft(box, source) {
 async function exerciseSuggestions(page, editor, box, current, selection) {
   const menu = page.locator(".atlas-completions [role=listbox]");
   const selected = menu.locator('[aria-selected="true"] .cm-completionLabel');
+  const order = editor.getByRole("combobox", { name: "Suggestion order" });
+  assert.equal(await order.inputValue(), "use-case");
   async function write(source) {
     await replaceDraft(box, source);
     await box.press("Control+End");
@@ -83,6 +85,23 @@ async function exerciseSuggestions(page, editor, box, current, selection) {
   await menu.getByText("Percussion & noise", { exact: true }).waitFor();
   await menu.getByRole("option", { name: /sbd/ }).click();
   assert.equal(await current(), 's("sbd")');
+
+  await order.selectOption("alphabetic");
+  await write('s("s")');
+  await box.press("ArrowLeft"); await box.press("ArrowLeft");
+  await box.press("Control+Space");
+  await menu.waitFor();
+  const alphabetic = await menu.locator(".cm-completionLabel").allTextContents();
+  assert.deepEqual(alphabetic, ["pulse", "sawtooth", "sbd", "sine", "square", "supersaw"]);
+  assert.equal(await menu.locator("completion-section").count(), 0);
+  await page.keyboard.type("q");
+  await page.waitForFunction(() => {
+    const choices = document.querySelectorAll(".atlas-completions .cm-completionLabel");
+    return choices.length === 1 && choices[0].textContent === "square";
+  });
+  await box.press("Enter");
+  assert.equal(await current(), 's("square")');
+  await order.selectOption("use-case");
 
   await write("const kit = { hit(level) { return level; }, name: 'kick' }; kit.hi");
   await box.press("Control+Space");

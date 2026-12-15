@@ -2,28 +2,24 @@ import { action } from "./views";
 
 export function studioToolbar(paneOptions: string, displayMode: string) {
   return `<header class="app-header">
-    <div class="transport-row">
     <strong class="brand">strudelgedudel</strong>
-    <div class="main-transport" role="group" aria-label="Playback">
-      <button class="primary" id="main-transport" data-action="toggle-play" title="Play the current code" aria-keyshortcuts="Space"><span aria-hidden="true" class="transport-symbol">▶</span><span data-transport-label>Play</span></button>
-      ${action("apply-edits", "Apply edits", 'class="apply-edits" title="Play the edited code from the beginning (Ctrl+Enter)" hidden')}
-    </div>
-    <label class="global-tempo">BPM<input type="number" min="30" max="240" data-field="bpm" aria-label="Tempo (BPM)"></label>
-    ${action("undo-code", "Undo", 'id="undo-load" title="Undo the last control change or load" disabled')}
-    ${action("save-version", "Save", 'title="Save a named version in Songs"')}
-    </div>
-    <div class="navigation-row">
     <nav class="tool-nav" aria-label="Studio tools">
       ${action("open-tool", "Learn", 'data-tool="lessons"')}
       ${action("transcribe", "Transcribe", 'data-tool="reference"')}
       ${action("open-tool", "Experiment", 'data-tool="builder"')}
     </nav>
+    <div class="transport-controls" role="group" aria-label="Playback and draft">
+      <button class="primary" id="main-transport" data-action="toggle-play" title="Play the current code" aria-keyshortcuts="Space"><span aria-hidden="true" class="transport-symbol">▶</span><span data-transport-label>Play</span></button>
+      ${action("apply-edits", "Apply", 'class="apply-edits" aria-label="Apply edits" title="Play the edited code from the beginning (Ctrl+Enter)" hidden')}
+      <label class="global-tempo">BPM<input type="number" min="30" max="240" data-field="bpm" aria-label="Tempo (BPM)"></label>
+      ${action("undo-code", "Undo", 'id="undo-load" title="Undo the last control change or load" disabled')}
+      ${action("save-version", "Save", 'title="Save a named version in Songs"')}
+    </div>
     <nav class="utility-nav" aria-label="Files and tools">
       ${action("show-registry", "Songs", 'data-tool="registry"')}
       ${action("open-tool", "Code", 'data-tool="editor"')}
       <button id="more-button" popovertarget="more-tools">Tools <span aria-hidden="true">▾</span></button>
     </nav>
-    </div>
     <nav id="more-tools" popover aria-label="More tools">
       ${action("open-tool", "Player", 'data-tool="player"')}
       ${action("open-tool", "Functions", 'data-tool="functions"')}

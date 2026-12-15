@@ -39,50 +39,105 @@
 .sheet-entry + .sheet-entry { border-top: 1px solid #2c3638; }
 .sheet-entry h4 { margin: 0; font-size: 14px; }
 .sheet-entry p { margin-bottom: 4px; color: #c3cfcb; }
-.sheet-entry button { margin-top: 3px; font-size: 12px; }
 .sheet-footer { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; }
 .sheet-footer p { margin: 13px 0 2px; }
+.pane-body:has(> .reader-view) { display: flex; padding: 0; overflow: hidden; }
+.reader-view { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.reader-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 8px 14px 14px;
+}
+.reader-scroll:focus-visible { outline-offset: -2px; }
 .reader-controls {
-  position: sticky;
-  top: -14px;
-  z-index: 2;
-  padding: 8px 0;
+  flex: 0 0 auto;
+  padding: 8px 14px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .reader-controls label { margin: 0; }
-.reader-tabs { display: flex; gap: 5px; margin-top: 7px; }
+.reader-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .reader-tabs button { padding: 4px 10px; font-size: 12px; }
 .reader-tabs button[aria-pressed="true"] { color: var(--mint); border-color: var(--mint); }
-.learning-search-row { display: flex; flex-wrap: wrap; align-items: end; gap: 5px 12px; }
-.reader-controls:has(.learning-outline) { top: 0; max-width: 65ch; margin-inline: auto; box-shadow: 0 -14px var(--surface); }
-.learning-search-row > label { flex: 1 1 165px; }
-.learning-search-row input { width: 100%; }
-.learning-outline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 8px; }
+.learning-search-row, .function-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.reader-controls input[type="search"] { flex: 1 1 135px; }
+.function-filters > select { flex: 0 1 145px; }
+.learning-layout { display: flex; flex: 1; min-height: 0; }
+.learning-outline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 6px; }
+.chapter-list { display: none; }
 .learning-outline select { width: 100%; min-width: 0; color: var(--mint); text-overflow: ellipsis; }
-.learning-outline label { color: var(--muted); font-size: 12px; }
+.learning-outline label { color: var(--muted); font-size: 11px; }
 .learning-results { max-width: 65ch; margin-inline: auto; padding-bottom: 32vh; }
-.lesson-step [data-play] { border-color: #57796a; color: var(--mint); }
+.reference-actions [data-play] { border-color: #57796a; color: var(--mint); }
 .chapter-next { display: block; margin-top: 12px; text-align: left; color: var(--mint); }
-.reader-chapter { padding: 22px 0; border-top: 1px solid var(--line); }
-.reader-chapter h2 { font-size: 20px; }
-.reader-chapter h2 { border-left: 3px solid var(--mint); padding-left: 10px; }
+.reader-chapter { padding: 14px 0; }
+.reader-chapter + .reader-chapter { border-top: 1px solid var(--line); }
+.reader-chapter h2 { font-size: 20px; border-left: 3px solid var(--mint); padding-left: 10px; }
 .reader-chapter h3 { font-size: 15px; }
-.lesson-step { padding: 15px 0; }
+.lesson-step { padding: 12px 0; }
 .lesson-step + .lesson-step { border-top: 1px solid var(--line); }
-.favorite-button, .sheet-entry .favorite-button { flex: 0 0 auto; min-width: 32px; margin: 0; padding: 2px 6px; border-color: transparent; font-size: 23px; line-height: 1.2; color: var(--muted); }
+.favorite-button { flex: 0 0 auto; min-width: 32px; margin: 0; padding: 2px 6px; border-color: transparent; font-size: 23px; line-height: 1.2; color: var(--muted); }
 .favorite-button[aria-pressed="true"] { color: #f1d397; }
-.function-row { padding: 22px 0; }
-.function-row h2 { font: 600 18px/1.4 Consolas, "Liberation Mono", monospace; }
-.function-row .signature { margin-top: 8px; }
-.function-row .example { white-space: pre-wrap; overflow-wrap: anywhere; }
-.function-row p, .lesson-step p { max-width: 65ch; line-height: 1.55; }
+.reference-row { display: grid; grid-template-columns: minmax(0, 1fr) 57px; gap: 10px; align-items: start; }
+.reference-copy { min-width: 0; overflow-wrap: anywhere; }
+.reference-copy :is(h2,h3,h4) { margin: 0; }
+.reference-copy .example { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reference-actions { display: grid; gap: 4px; }
+.reference-actions :is(button,a) {
+  display: block; width: 100%; padding: 4px 3px; text-align: center;
+  font-size: 11px; line-height: 1.4; white-space: nowrap;
+}
+.reference-actions > a { border: 1px solid var(--line); border-radius: 5px; text-decoration: none; }
+.reference-actions > a:hover { background: #303d3d; border-color: #627673; }
+.reference-actions button.favorite-button { font-size: 19px; padding-block: 0; }
+.catalog-results { max-width: 80ch; margin-inline: auto; padding-bottom: 24vh; }
+.reference-group + .reference-group { margin-top: 15px; }
+.reference-group > h2 { color: var(--muted); font-size: 12px; margin: 6px 0 0; padding: 4px 0 6px; border-bottom: 1px solid var(--line); }
+.reference-group > .reference-row { border-top: 0; border-bottom: 1px solid var(--line); }
+.reference-group > .reference-row:last-child { border-bottom: 0; }
+.function-row, .song-row { padding: 10px 0; }
+.function-signature { color: var(--mint); font: 600 14px/1.4 Consolas, "Liberation Mono", monospace; }
+.function-row p, .song-row p, .lesson-step p { max-width: 65ch; line-height: 1.5; margin: 5px 0 7px; }
+.function-notes { margin-top: 6px; font-size: 12px; }
+.function-notes summary { color: var(--muted); }
 .exercise { color: #c0cdca; }
 .exercise strong { font-weight: 600; }
 .related-functions { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .related-functions button { padding: 2px 5px; font-size: 12px; }
 .sheet-footer { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
 [data-reader-anchor]:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
-@container (max-width: 360px) {
-  .reader-controls .catalog-filters { grid-template-columns: 1fr; gap: 6px; }
+@container (min-width: 720px) {
+  .chapter-list {
+    display: block;
+    flex: 0 0 212px;
+    padding: 8px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-right: 1px solid var(--line);
+  }
+  .chapter-group p { color: var(--muted); font-size: 11px; margin: 4px 6px; }
+  .chapter-group + .chapter-group { margin-top: 10px; }
+  .chapter-group button {
+    display: block; width: 100%; padding: 4px 6px; text-align: left;
+    border-color: transparent; background: transparent; font-size: 12px;
+  }
+  .chapter-group button:hover { background: #26332e; }
+  .chapter-group button[aria-current="location"] {
+    background: #26332e; border-color: #435d51; color: var(--mint);
+  }
+  .learning-view .reader-controls { display: flex; gap: 12px; align-items: center; }
+  .learning-search-row { flex: 1; }
+  .learning-outline { grid-template-columns: minmax(0, 1fr); flex: 0 1 40%; padding: 0; }
+  .learning-outline .chapter-picker { display: none; }
+  .learning-outline label { flex-direction: row; align-items: center; }
+}
+@container (max-width: 355px) {
+  .reader-controls, .reader-scroll { padding-inline: 8px; }
+  .reference-row { grid-template-columns: minmax(0, 1fr) 49px; gap: 7px; }
+  .reference-actions :is(button,a) { padding-inline: 2px; }
+  .reader-controls input[type="search"] { flex-basis: 100%; }
 }

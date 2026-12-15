@@ -3,7 +3,7 @@ import test from "node:test";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { foldable } from "@codemirror/language";
-import { callHelp, parameterNames, proposeCode, symbolHelp } from "../src/lib/code-assist.ts";
+import { callHelp, orderedProposals, parameterNames, proposeCode, symbolHelp } from "../src/lib/code-assist.ts";
 import { definitionAt } from "../src/lib/draft-symbols.ts";
 import { codeColor } from "../src/lib/editor-semantics.ts";
 import { ensureSyntaxTree } from "@codemirror/language";
@@ -17,6 +17,20 @@ function at(source: string) {
   const result = proposeCode(new CompletionContext(state, pos, true));
   return { state, pos, options: result?.options ?? [], labels: result?.options.map(o => o.label) ?? [], prefix: result && state.sliceDoc(result.from, pos) };
 }
+test("A–Z orders matching instruments without changing what accepting a proposal inserts", () => {
+  const { state, pos } = at('s(|)');
+  const context = new CompletionContext(state, pos, true);
+  const byUse = orderedProposals(context, "use-case")!;
+  const az = orderedProposals(context, "alphabetic")!;
+  assert.ok(byUse.options.every(option => option.section));
+  assert.ok(az.options.every(option => option.section === undefined));
+  assert.equal(az.filter, false);
+  assert.deepEqual(az.options.map(option => option.label), byUse.options.map(option => option.label).sort());
+  assert.equal(az.options.find(option => option.label === "triangle")?.apply, '"triangle"');
+  const match = at('s("SA|")');
+  const filtered = orderedProposals(new CompletionContext(match.state, match.pos, true), "alphabetic")!;
+  assert.deepEqual(filtered.options.map(option => option.label), ["sawtooth", "supersaw"]);
+});
 test("inferred receiver values separate pattern, JavaScript and local callable lists", () => {
   const sectionName = (option: (ReturnType<typeof at>)["options"][number]) =>
     typeof option.section === "string" ? option.section : option.section?.name;
