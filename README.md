@@ -25,6 +25,20 @@ Type a dot after a pattern for methods grouped by job. Inside `sound()` or `s()`
 
 [Windows and Linux downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest)
 
+## Architecture and design
+
+The studio keeps the code being edited, the pattern playing and the saved song as separate states. You can try an edit in one pane, compare it in another and keep listening to the last working pattern until you apply the change.
+
+| Boundary | How it works |
+| --- | --- |
+| Desktop and workspace | [Electron](desktop/main.cjs) serves bundled assets over the internal `atlas` protocol. [Workspace operations](src/lib/workspace.ts) split and resize a tree of panes. [The host](src/main.ts) synchronises their [editors](src/ui/editor.ts) with one draft while preserving pane-specific views. |
+| Evaluation and playback | [The audio bridge](src/lib/audio.ts) sends code, tempo and a request ID to [the Strudel engine](src/engine.ts) in an iframe. The engine evaluates the pattern and queries events. A play request also starts or updates playback. |
+| Library and recovery | [The registry](src/lib/registry.ts) normalises imported songs and resolves ID collisions when merging. Saved entries, the working draft and the layout have separate storage keys. |
+
+**Why the request ID matters.** Pressing Stop during an evaluation invalidates the pending request and replaces the engine frame. Late messages must match the current frame and channel, and playback results must match the current request. The host can recover without closing the editor or losing the draft.
+
+Both Play and Inspect execute JavaScript. Only run code you trust. See [runtime and code trust](#runtime-privacy-and-code-trust) and the [editor checks](scripts/check-editor.mjs).
+
 ## Use the player
 
 ### Work in Code
