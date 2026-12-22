@@ -10,6 +10,7 @@ import { exerciseRework } from "./check-rework.mjs";
 import { exerciseLengths } from "./check-loop-length.mjs";
 import { exerciseControllers } from "./check-controllers.mjs";
 import { exerciseWorkbench } from "./check-workbench.mjs";
+import { exerciseParts } from "./check-parts.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const testRoot = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
@@ -461,6 +462,7 @@ try {
   await exerciseNewSong();
   await exerciseControllers(page);
   await exerciseWorkbench(page);
+  await exerciseParts(page);
   await app.close(); app = undefined;
   await launch();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "pine");

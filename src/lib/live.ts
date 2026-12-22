@@ -22,21 +22,21 @@ interface TriggerHap {
   value: unknown;
 }
 
-export function sourceRanges(hap: Pick<TriggerHap, "context">, prefix: number, size: number) {
+export function sourceRanges(hap: Pick<TriggerHap, "context">, prefix: number, size: number, position = (at: number) => at) {
   const ranges: SourceRange[] = [];
   for (const { start, end } of hap.context?.locations ?? []) {
-    const from = start - prefix, to = end - prefix;
+    const from = position(start - prefix), to = position(end - prefix);
     if (Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= size && from < to
       && !ranges.some(r => r.from === from && r.to === to)) ranges.push({ from, to });
   }
   return ranges;
 }
 
-export function scheduledHit(hap: TriggerHap, at: number, cps: number, prefix: number, size: number): ScheduledHit | undefined {
+export function scheduledHit(hap: TriggerHap, at: number, cps: number, prefix: number, size: number, position?: (at: number) => number): ScheduledHit | undefined {
   const cycle = Number(hap.whole.begin);
   const length = Number(hap.duration);
   if (![at, cps, cycle, length].every(Number.isFinite) || cps <= 0 || length <= 0) return;
-  const ranges = sourceRanges(hap, prefix, size);
+  const ranges = sourceRanges(hap, prefix, size, position);
   const value = (hap.value && typeof hap.value === "object" ? hap.value : { note: hap.value }) as Record<string, unknown>;
   const voice = String(value.s ?? (value.note != null ? "sine" : "pattern")).slice(0, 48);
   const label = String(value.note ?? value.n ?? voice).slice(0, 64);

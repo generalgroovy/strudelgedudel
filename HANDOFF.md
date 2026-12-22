@@ -2,7 +2,11 @@
 
 The public source repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). The app runs in its own Electron window on Windows and Linux. It serves bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
-## Current source (0.16.0)
+## Current source (0.17.0)
+
+**Code → Parts** opens a mixer per pane with shared, session-only switches. `src/lib/parts.ts` reads output expressions with Acorn and plans insertions for a single CodeMirror undo step. The part picker reuses the New song generators. Adding parts leaves tempo, existing text and starter preferences intact. Custom expressions can remain a single lane.
+
+`src/lib/mix.ts` wraps recognized pattern outputs in the evaluation copy and translates mini-notation offsets back to the draft. The engine applies mute and solo on subsequent pattern queries. Switching the mix never evaluates edits. Scheduled notes and effect tails can finish. Loading a draft clears the mix, and lesson previews bypass it. Keep this separate from source-level routing and saved songs.
 
 Ctrl+K searches tools, lessons, saved songs, functions and runtime names. Ctrl+Shift+K jumps to a name in the draft. Preview uses the shared transport and keeps the draft intact. Tools → Workspace saves theme, density and code size. See the [design prompt](docs/STUDIO-BRIEF.md) and [research and runtime analysis](docs/WORKBENCH-RESEARCH.md).
 
@@ -18,7 +22,7 @@ Code offers Split right and Split below in the pane header. Split editors start 
 
 Tools → Controllers has a monitor and learnable transport and tempo assignments. `src/lib/controllers.ts` decodes MIDI buttons and X1 Mk1 reports. `src/ui/controllers.ts` handles Gamepad, Web MIDI and WebUSB in the studio window. The desktop permission handlers limit controller access to that window. The packaged test uses simulated gamepad, MIDI and X1 events to exercise learning and dispatch. Physical device checks depend on connection, driver mode and a control event.
 
-The 289 Node tests include actual interpreter checks for solo instruments, drum timing, live layers and sparse arrangements. Windows desktop checks cover shortcut migration, offscreen cursor recovery in split editors, setup cancellation, blank and custom drafts, playback, Undo and saved choices after restart. Controller tests use simulated input.
+All 294 Node tests passed locally. The interpreter checks cover shared patterns, drum styles, repeated sections, numeric notes, event offsets and the final bar of Breakbeat 199. The packaged desktop suite checks adding over a selection, undo, mixer sync between splits and live switching without evaluating twice. It also checks shortcut migration, cursor recovery, song setup and restart. Controller tests use simulated input.
 
 The window uses one toolbar. In Code, By use preserves the grouped suggestions and A–Z alphabetizes the same contextual choices. Suggestion order saves locally for all Code panes. Development and Performance modes remain per pane. The existing editor stays mounted on a mode change, so source, history and playback survive. src/lib/editor-semantics.ts infers roles from the JavaScript tree. Completion groups and semantic colors use the existing function catalog. The stage in src/ui/performance.ts draws timed Strudel events and respects reduced motion.
 

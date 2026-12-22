@@ -66,7 +66,13 @@ function drumCode(id: Drum, rhythm: SongSetup["rhythm"]) {
   } else {
     pattern = `.struct("${rhythm === "compact" ? compact : euclid}")`;
   }
-  return `const ${id} = ${source}\n  ${pattern}\n  ${tone}`;
+  return `${source}\n  ${pattern}\n  ${tone}`;
+}
+
+export function partCode(id: Part, rhythm: SongSetup["rhythm"], name: string = id) {
+  const voice = music[id as Voice];
+  const expression = voice ? `${voice.pattern}\n  ${voice.tone}` : drumCode(id as Drum, rhythm);
+  return `const ${name} = ${expression}`;
 }
 
 const stack = (ids: Part[]) => ids.length === 1 ? ids[0] : "stack(" + ids.join(", ") + ")";
@@ -106,8 +112,8 @@ export function buildNewSong(setup: SongSetup) {
   const modes = form === "song" ? ["song", "loop"] : ["loop"];
   const solo = form === "song" || (form === "loop" && ids.length > 1);
   if (solo) blocks.push(`const PLAY = '${form}' // ${[...modes, ...ids].join(", ")}`);
-  if (kit.length) blocks.push(hints[rhythm], ...kit.map(id => drumCode(id, rhythm)));
-  if (pitched.length) blocks.push(...pitched.map(id => `const ${id} = ${music[id].pattern}\n  ${music[id].tone}`));
+  if (kit.length) blocks.push(hints[rhythm]);
+  blocks.push(...[...kit, ...pitched].map(id => partCode(id, rhythm)));
   if (form === "live") {
     blocks.push("// Comment out a line to mute that part.\n" + ids.map(id => "$: " + id).join("\n"));
   } else if (solo) {

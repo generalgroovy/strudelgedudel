@@ -43,7 +43,7 @@ export function songChoices(state: EditorState) {
     const [, name, value, options] = match, values = options.split(", ");
     const from = line.from + line.text.indexOf("'") + 1, to = from + value.length;
     const literal = tree.resolveInner(from, 1);
-    if (values.includes(value) && values.length <= 16 && literal.name === "String" && literal.from === from - 1 &&
+    if (values.includes(value) && values.length <= 128 && literal.name === "String" && literal.from === from - 1 &&
         literal.to === to + 1 && literal.parent?.parent?.name === "Script")
       choices.push({ name, value, values, from, to });
   }

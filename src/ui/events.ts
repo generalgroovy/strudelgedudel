@@ -33,7 +33,7 @@ export function eventsView(events: Hap[], total: number, inspected: boolean, sta
   }).join("");
   return `<div class="row-heading"><span>${total} events · 4 cycles${total > events.length ? " · first " + events.length + " shown" : ""}</span>
     ${action("inspect", "Inspect again")}</div>
-    ${stale ? '<p class="notice">Draft changed. Inspect again to locate notes.</p>' : ""}
+    ${stale ? '<p class="notice">Inspect again to refresh notes and locations.</p>' : ""}
     <div class="event-roll"><div class="hit-voice"><span>Cycle</span><div class="hit-ruler"><b>0</b><b>1</b><b>2</b><b>3</b></div></div>${lanes}</div>
     <div class="hit-info" aria-live="polite">${events.length ? "Select an event to see its values." : "No events in this range."}</div>
     <details><summary>Event values (first 64)</summary><pre class="event-data">${esc(JSON.stringify(events.slice(0, 64), null, 2))}</pre></details>`;

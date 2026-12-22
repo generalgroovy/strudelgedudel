@@ -2,6 +2,7 @@ import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini, stru
 import { runtimeIndex } from "./lib/runtime-index";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { compileProblem } from "./lib/diagnostics";
+import { prepareMix } from "./lib/mix";
 
 import { audibleTime, playbackFrame, scheduledHit, sourceRanges, type ScheduledHit, type LiveFrame } from "./lib/live";
 
@@ -16,6 +17,7 @@ let activeRequest = 0;
 let compilingRequest: number | undefined;
 let compilationLog = "";
 let sourceSize = 0;
+let mix = prepareMix("");
 let hits: ScheduledHit[] = [];
 let clockSegments: { at: number; cycle: number; cps: number }[] = [];
 let monitor: ReturnType<typeof setInterval> | undefined;
@@ -84,7 +86,7 @@ async function boot() {
       const revision = activeRequest;
       return pattern.onTrigger((hap: any, _time: number, cps: number, at: number) => {
         if (revision !== activeRequest || monitor === undefined) return;
-        const hit = scheduledHit(hap, at, cps, prefix.length, sourceSize);
+        const hit = scheduledHit(hap, at, cps, prefix.length, sourceSize, mix.position);
         if (hit) {
           hits.push(hit);
           if (hits.length > 2048) hits.shift();
@@ -105,6 +107,10 @@ window.addEventListener("message", async (event) => {
   if (event.source !== parent || event.data?.channel !== channel || !repl)
     return;
   const { type, code, bpm, request } = event.data;
+  if (type === "mix" && request === activeRequest && Array.isArray(event.data.muted)) {
+    mix.set(event.data.muted);
+    return;
+  }
   if (type === "stop") {
     activeRequest = request;
     compilingRequest = undefined;
@@ -132,7 +138,9 @@ window.addEventListener("message", async (event) => {
   try {
     if (!keepClock) hush();
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
-    const pattern = await repl.evaluate(prefix + code, false);
+    mix = prepareMix(code, event.data.muted);
+    Object.assign(globalThis, { __sgPart: mix.gate });
+    const pattern = await repl.evaluate(prefix + mix.code, false);
     if (request !== activeRequest) return;
     if (!pattern || repl.state.evalError) {
       throw repl.state.evalError || new Error("End your code with a Strudel pattern.");
@@ -144,7 +152,7 @@ window.addEventListener("message", async (event) => {
         begin: Number(hap.part.begin),
         end: Number(hap.part.end),
         onset: hap.hasOnset(),
-        ranges: sourceRanges(hap, prefix.length, code.length),
+        ranges: sourceRanges(hap, prefix.length, code.length, mix.position),
         value: JSON.parse(JSON.stringify(hap.value)),
       }));
     if (compilationLog) throw new Error(compilationLog);

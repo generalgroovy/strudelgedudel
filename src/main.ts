@@ -40,7 +40,8 @@ import {
 } from "./lib/song";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { bundledSongs } from "./data/registry";
-import { openNewSong } from "./ui/new-song";
+import { openSongPicker } from "./ui/new-song";
+import { createMixer } from "./ui/parts";
 import {
   REGISTRY_STORAGE, REGISTRY_LIMITS, normalizeRecord, parseRegistry, mergeRegistry,
   registryDocument, newSongId, songFragment, songIdFromFragment, studySource,
@@ -262,6 +263,7 @@ const narrowViewport = matchMedia("(max-width:760px)");
 $("#app").innerHTML = studioToolbar(viewOptions("lessons"), displayMode);
 $<HTMLInputElement>('.global-tempo input').value = String(bpm);
 const workspace = $("#workspace");
+const mixer = createMixer(workspace, () => code);
 workspace.addEventListener("toggle", event => {
   const el = event.target;
   if (el instanceof HTMLDetailsElement && el.matches("[data-implementation]")) void revealImplementation(el);
@@ -277,7 +279,7 @@ function clearPreview() {
 }
 function previewExample(button: HTMLElement, source: string) {
   if (preview?.button === button) return stopPlayback();
-  audio.evaluate(source, bpm, true);
+  audio.evaluate(source, bpm, true, true);
   preview = previewTarget(button, source);
   paintPlayback();
 }
@@ -304,6 +306,7 @@ function pauseReferences() {
   $$<HTMLAudioElement>(".reference-audio").forEach((a) => a.pause());
 }
 const audio = createAudioClient($("#engine-mount"), {
+  muted: mixer.blocked,
   status,
   ready(names) {
     runtimeNames = names;
@@ -494,6 +497,7 @@ function loadCode(value: string, nextBpm?: number, nextLoop?: Loop, showEditor =
   }
   if (nextBpm !== undefined) setTempo(nextBpm);
   code = value.replace(/\r\n?/g, "\n");
+  mixer.reset();
   save();
   syncCode();
   if (nextLoop) panels(layout).filter(p => p.view === "builder").forEach(renderBody);
@@ -507,14 +511,15 @@ function loadCode(value: string, nextBpm?: number, nextLoop?: Loop, showEditor =
   );
 }
 function startNewSong() {
-  openNewSong((source, tempo) => {
+  openSongPicker({ load(source, tempo) {
     loadCode(source, tempo);
     openTool("editor");
     editors.get(activeId)?.reveal({ from: 0, to: 0 });
     if (!source) status("Type a pattern to begin.");
-  });
+  } });
 }
 function syncCode(exceptId?: string, changes?: ChangeSet) {
+  mixer.schedule();
   if (failedDraft && failedDraft.source !== code) {
     failedDraft = null;
     queueMicrotask(() => paintProblems());
@@ -736,6 +741,7 @@ function renderBody(p: Panel) {
         else addPane("detail", subject, p.id);
       }, () => codeFormat));
     if (failedDraft) paintProblems();
+    mixer.paint();
     body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = p.editorFollow ?? defaultFollow;
     refreshSnapshots();
   }
@@ -1546,6 +1552,21 @@ document.addEventListener("click", (event) => {
   }
   if (name === "navigate") goTo();
   if (name === "outline") goTo("Draft");
+  if (name === "parts") mixer.togglePanel(el);
+  if (name === "add-parts" && p) {
+    openSongPicker({ insert: (ids, rhythm) => editors.get(p.id)?.addParts(ids, rhythm) });
+  }
+  if (name === "go-part" && subject && p) {
+    const lane = mixer.find(subject);
+    if (lane) editors.get(p.id)?.reveal({ from: lane.from, to: lane.from });
+  }
+  if (name === "reset-mix" || name === "mute" || name === "solo") {
+    if (name === "reset-mix") mixer.reset();
+    else if (subject) mixer.toggle(name, subject);
+    audio.setMix();
+    if (inspected && !eventsStale) { eventsStale = true; refreshEvents(); }
+    if (preview) toast("Play the draft to hear this mix.");
+  }
   if (name === "language-example" && subject) navigate({ kind: "Functions", target: subject, label: "", detail: "" });
   if (name === "notation-load" && notation[Number(el.dataset.index)]) loadCode(notation[Number(el.dataset.index)][3]);
   if (name === "more-language" && p) paintLanguage(paneElements.get(p.id)!.querySelector<HTMLElement>(".pane-body")!, runtimeNames, Number(el.dataset.limit));

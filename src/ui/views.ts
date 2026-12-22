@@ -126,13 +126,20 @@ export function editorView(mode: EditorMode | undefined, order: SuggestionOrder,
       ${action("editor-mode", "Development", `data-mode="development" aria-pressed="${mode !== "performance"}"`)}
       ${action("editor-mode", "Performance", `data-mode="performance" aria-pressed="${mode === "performance"}"`)}
     </div>
+    ${action("parts", "Parts", 'title="Add, mute or solo parts" aria-expanded="false"')}
     ${action("outline", "Outline", 'title="Jump to a definition (Ctrl+Shift+K)"')}
     <label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
     <div class="song-choices" role="group" aria-label="Song variations" hidden></div>
     <figure class="performance-stage"${mode === "performance" ? "" : " hidden"}>
       <canvas aria-hidden="true"></canvas><figcaption data-stage-caption>Play to animate the pattern</figcaption>
     </figure>
-    <div class="editor-mount"></div>
+    <div class="editor-mount">
+      <aside class="part-mixer" aria-label="Song parts" hidden>
+        <div class="mix-head">${action("add-parts", "+ Add", 'aria-label="Add parts" title="Insert parts into this song"')}
+          ${action("reset-mix", "Reset", 'aria-label="Reset mix" title="Clear mute and solo" disabled')}</div>
+        <div class="mix-rows"></div>
+      </aside>
+    </div>
     <aside class="compile-problem" aria-label="Compilation error" hidden><div><strong data-error-location></strong> <span data-error-message></span></div>
       ${action("go-to-error", "Go to error", "hidden")}<details hidden><summary>Compiler details</summary><code data-error-detail></code></details></aside>
     <div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Space Suggest &nbsp; Ctrl+Enter Play</span><span data-caret></span></div>

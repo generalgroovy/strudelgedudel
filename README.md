@@ -23,6 +23,14 @@ Type a dot after a pattern for methods grouped by job. Inside `sound()` or `s()`
 
 **Play**, **BPM**, **Undo** and **Save** are shared. Click the bar and beat display for the live player. **Songs** opens saved versions. **Code** opens beside the current tool. **Tools → Workspace** sets the layout, theme, code size and spacing.
 
+### Add and mix parts
+
+Open **Code → Parts → + Add**. Pick instruments and click **Add to song**. The editor keeps your selection’s text, gives each new part its own name and connects it to the song. **Ctrl+Z** undoes the entire addition. Press **Ctrl+Enter** to hear the edit.
+
+Click a name to jump to its code. **M** mutes a part. **S** solos it. Solo several to hear them together. **Reset** clears the mix. These switches affect upcoming notes across all Code panes and leave the saved song unchanged. Loading a draft clears the switches.
+
+The mixer follows live labels, stacks, arrangements and the song templates. A custom expression can appear as one part. To control its layers separately, give them their own `$:` lines or `stack()` arguments. Solo respects the current section and the template’s **Part** selector.
+
 ### Start a song
 
 Press **Ctrl+N** or choose **Songs → New song**. Use **Clear** to start with nothing, then select the parts you want. **Beat** selects kick, snare and closed hat. **Starter** adds bassline, chords and melody. Set the tempo and choose a drum pattern. The 32nd-note grid uses four brackets per bar, one for each beat.
@@ -33,7 +41,7 @@ Press **Ctrl+N** or choose **Songs → New song**. Use **Clear** to start with n
 | --- | --- |
 | Loop | Selected parts playing together. Use **Part** to solo an instrument. |
 | Song | A 28-bar arrangement built from the selected parts. |
-| Live layers | One `$:` line per instrument. Comment out a line to mute it. |
+| Live layers | One `$:` line per instrument. **Parts** lets you mute or solo while playing. |
 
 **Create song** remembers the setup on this device. With no parts selected, **Create blank** opens an empty editor. **Cancel** leaves playback and your draft alone. **Undo** restores the previous draft and tempo.
 

@@ -16,6 +16,8 @@ import { definitionAt } from "../lib/draft-symbols";
 import { callHelp, symbolHelp } from "../lib/code-assist";
 import { formatCode, type CodeFormat } from "../lib/format-code";
 import { songChoices } from "../lib/controls";
+import { addParts } from "../lib/parts";
+import type { Part, SongSetup } from "../lib/new-song";
 
 const delimiters = new Map([["(", ")"], ["[", "]"], ["{", "}"], ["<", ">"], ['"', '"'], ["'", "'"], ["`", "`"]]);
 export function quotedContents(state: EditorState, pos: number, side: -1 | 1): SourceRange | null {
@@ -184,6 +186,16 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
     if (range.from === 0) view.scrollDOM.scrollTop = 0;
   }
   return {
+    addParts(ids: Part[], rhythm: SongSetup["rhythm"]) {
+      try {
+        const { changes, position } = addParts(view.state.doc.toString(), ids, rhythm);
+        view.dispatch({ changes, selection: { anchor: position }, scrollIntoView: true,
+          annotations: isolateHistory.of("full"), userEvent: "input.parts" });
+        view.focus();
+      } catch (error) {
+        notify(error instanceof SyntaxError ? "Finish the current code before adding parts." : (error as Error).message);
+      }
+    },
     format() { view.focus(); format(view, true); },
     setIndentation(width: number) {
       view.dispatch({ effects: indentation.reconfigure(indentUnit.of(" ".repeat(width))) });

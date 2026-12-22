@@ -7,6 +7,9 @@ import { notation } from "../src/data/notation.ts";
 import { runtimeIndex } from "../src/lib/runtime-index.ts";
 import { allParts, buildNewSong, drums, rhythms, songSetup, type SongSetup } from "../src/lib/new-song.ts";
 import { songChoices } from "../src/lib/controls.ts";
+import { addParts, songLanes } from "../src/lib/parts.ts";
+import { prepareMix } from "../src/lib/mix.ts";
+import { sourceRanges } from "../src/lib/live.ts";
 import { lessons } from "../src/data/lessons.ts";
 import { globals, methods, scaleValues, chordValues, trackSnippets } from "../src/data/code-assist.ts";
 import { EXTENSION_PRELUDE } from "../src/lib/extensions.ts";
@@ -33,6 +36,114 @@ const { evaluate, transpiler } = await import("@strudel/transpiler");
 await core.evalScope(core, mini, tonal);
 const repl = core.repl({ transpiler, getTime: () => 0, defaultOutput: () => {} });
 const template = (await readFile(new URL("../songs/new-song.strudel", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+
+function layer(code: string, parts: SongSetup["parts"]) {
+  const { changes, position } = addParts(code, parts, "compact");
+  const before = EditorState.create({ doc: code });
+  const edit = before.update({ changes });
+  edit.changes.iterChangedRanges((a, b) => assert.equal(a, b));
+  assert.equal(edit.changes.invert(before.doc).apply(edit.newDoc).toString(), code);
+  assert.equal(edit.newDoc.sliceString(position, position + 6), "const ");
+  return edit.newDoc.toString();
+}
+
+async function mixSong(code: string) {
+  const mix = prepareMix(code);
+  const prefix = EXTENSION_PRELUDE + "\n";
+  Object.assign(globalThis, { __sgPart: mix.gate });
+  const pattern = await repl.evaluate(prefix + mix.code, false);
+  assert.ifError(repl.state.evalError);
+  const lanes = songLanes(code);
+  return {
+    lanes,
+    hear: (...labels: string[]) => mix.set(lanes.filter(lane => !labels.includes(lane.label)).map(lane => lane.id)),
+    hits: (bar = 0): any[] => pattern.queryArc(bar, bar + 1),
+    targets: (h: any) => sourceRanges(h, prefix.length, code.length, mix.position).map(r => code.slice(r.from, r.to)),
+  };
+}
+
+test("insertion keeps existing comments, names, selection content and return paths in playable Strudel", async () => {
+  for (const draft of ["", "// notes only", "setcps(.6);", "const kick = 1", "s('bd')",
+    'const kick = s("sbd");\n(kick); // end',
+    'stack(s("sbd"), /* tail */ ); // keep', 's("sbd").gain(.2); // keep',
+    'const kick = s("sbd")\n$: kick\n$: note(60)', 'lead: note(60)\nall(x => x.gain(.2))',
+    "note(60).p('keys')", 'const beats = [s("sbd"), s("pink")]\nstack(...beats)']) {
+    const next = layer(draft, ["kick", "melody"]);
+    assert.ok(next.includes(draft.includes("const kick") ? "const kick2 =" : "const kick ="));
+    const song = await mixSong(next);
+    assert.ok(song.hits().length);
+    song.hear("melody");
+    assert.deepEqual(new Set(song.hits().map(h => h.value.s)), new Set(["sine"]));
+    song.hear();
+    assert.equal(song.hits().length, 0);
+  }
+  assert.throws(() => addParts('s("unfinished', ["hat"], "grid"), SyntaxError);
+  assert.throws(() => addParts("//" + "a".repeat(59990), ["hat"], "steps"), /60,000/);
+});
+
+test("dynamic gates distinguish identical sounds, shared and numeric notes and retain exact beat offsets", async () => {
+  for (const code of [
+    'const base = s("sine")\nstack(base.note(60), base.note(67))',
+    '$: note(60).s("sine")\n$: note(67).s("sine")',
+    'stack(note(60), note(67)).gain(.25)',
+    'stack(note(60), note(67),).slow(1)',
+  ]) {
+    const { lanes, hits, hear } = await mixSong(code);
+    assert.equal(lanes.length, 2);
+    hear(lanes[1].label);
+    assert.deepEqual(hits().map(h => h.value.note), [67]);
+    hear(lanes[0].label);
+    assert.deepEqual(hits().map(h => h.value.note), [60]);
+    hear(...lanes.map(lane => lane.label));
+    assert.equal(hits().length, 2);
+  }
+  const { hits, targets, hear } = await mixSong('stack(s("sbd [white pink]"), note("c3").s("sine"))');
+  assert.deepEqual(hits().flatMap(targets).sort(), ["sbd", "white", "pink", "c3", "sine"].sort());
+  hear("note");
+  assert.deepEqual(hits().flatMap(targets).sort(), ["c3", "sine"]);
+  assert.equal(prepareMix("s(").code, "s(");
+});
+
+test("the full example keeps drum voices separate across drum styles, including the intro hat", async () => {
+  for (const style of Object.keys(rhythms)) {
+    const song = await mixSong(template.replace("DRUMS = 'grid'", "DRUMS = '" + style + "'"));
+    song.hear("hat");
+    for (const bar of [0, 4]) assert.deepEqual(new Set(song.hits(bar).map(h => h.value.s)), new Set(["pink"]));
+    song.hear("kick");
+    assert.equal(song.hits(0).length, 0);
+    assert.deepEqual(new Set(song.hits(4).map(h => h.value.s)), new Set(["sbd"]));
+  }
+});
+
+test("layering each template twice keeps the loop, individual selectors and all song sections independent", async () => {
+  for (const draft of [template, ...["loop", "song", "live"].map(form =>
+    buildNewSong(songSetup({ form, parts: ["kick", "bass", "hat"] })))]) {
+    const next = layer(layer(draft, ["clap"]), ["clap", "pad"]);
+    const options = songChoices(EditorState.create({ doc: next }))[0];
+    if (options) assert.deepEqual(options.values.slice(-3), ["clap", "clap2", "pad"]);
+    for (const part of options ? options.values.filter(p => ["loop", "song", "bass"].includes(p)) : ["live"]) {
+      const code = options ? next.slice(0, options.from) + part + next.slice(options.to) : next;
+      const song = await mixSong(code);
+      song.hear("clap2");
+      for (const bar of [0, 4, 12, 16, 23, 24, 28]) {
+        assert.equal(song.hits(bar).length, part === "bass" ? 0 : 3, part + " at " + bar);
+      }
+    }
+  }
+});
+
+test("identifiable arrangement parts share one mute across repeated sections and preserve the practice song ending", async () => {
+  const input = 'const a = note(60)\nconst b = note(72)\nconst both = stack(a, b)\narrange([1, a], [1, both])';
+  const song = await mixSong(layer(input, ["pad"]));
+  song.hear("b");
+  assert.equal(song.hits(0).length, 0);
+  assert.deepEqual(song.hits(1).map(h => h.value.note), [72]);
+  const practice = (await readFile(new URL("../songs/breakbeat-199.strudel", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  const added = await mixSong(layer(practice, ["clap"]));
+  added.hear("clap");
+  assert.equal(added.hits(0).length, 3);
+  assert.equal(added.hits(158).length, 0);
+});
 
 test("notation cards produce events in the installed interpreter", async () => {
   for (const [symbol, , , code] of notation) {
