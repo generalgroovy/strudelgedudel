@@ -22,7 +22,7 @@ export function languageView(p: Panel) {
 
 function entryNotes(entry: RuntimeEntry) {
   const control = entry.canonical;
-  for (const key of [entry.name, control, control?.replace(/^(fm[a-z]*)\d+$/, "$1")]) {
+  for (const key of [entry.name, control, control?.replace(/^(fm[a-z]*)\d+$/, "$1"), entry.name.startsWith("_") && entry.name.slice(1)]) {
     if (notes && key && Object.hasOwn(notes, key)) return notes[key];
   }
 }
@@ -56,7 +56,7 @@ function row(entry: RuntimeEntry) {
       ${summary ? `<p>${esc(summary)}</p>` : ""}
       ${doc?.params.map(param => `<div class="language-param">${esc(param)}</div>`).join("") ?? ""}
       ${doc?.returns ? `<p>Returns ${esc(doc.returns)}</p>` : ""}
-      ${doc ? `<small>Strudel · ${esc(doc.file)}</small>` : ""}
+      ${doc ? `<small>${name.startsWith("_") ? "Related notes" : "Strudel"} · ${esc(doc.file)}</small>` : ""}
       ${help?.reference ? action("language-example", "Example", `data-subject="${esc(help.reference)}"`) : ""}
       <details data-implementation="${esc(name)}" data-studio="${origin === "Studio"}" data-canonical="${esc(entry.canonical)}">
         <summary>Implementation</summary><pre></pre>

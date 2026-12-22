@@ -77,7 +77,7 @@ Click **☆** to save an item, then **Favorites** to find it again. Favorites wo
 
 **Functions** groups entries by category and shows the signature and example together. The arrow before a function or cheat sheet example opens its **Notes**. **Load**, **Beside**, the star and the docs link stay in the slim column to the right.
 
-**Tools → Language** searches mini-notation, global names, Pattern members, controls and internal helpers in this build. Expand an entry for its form, event field and available parameter notes. **Implementation** shows indexed definitions from the installed packages. Some generated names have no individual documentation or single definition.
+**Tools → Language** searches mini-notation, global names, Pattern members, controls and internal helpers in this build. Expand an entry for its form, event field and available parameter notes. **Implementation** shows the local definition or the code that generates it. Search for `parse` to see the mini-notation grammar, `samples` for loading audio or `_fast` for a method that takes plain values. Some names share definitions or lack individual parameter notes.
 
 In **Effects**, press **Preview** to compare plain and processed bars. **Download guide** saves either cheat sheet as Markdown.
 

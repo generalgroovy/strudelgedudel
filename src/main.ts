@@ -12,7 +12,7 @@ import { setupAppearance } from "./ui/appearance";
 import { previewTarget, transportMeter } from "./ui/transport";
 import { eventsView, showEvent } from "./ui/events";
 import { createNavigator } from "./ui/navigator";
-import { destinations, type Destination } from "./lib/navigate";
+import { createDestinationIndex, type Destination } from "./lib/navigate";
 import { notation } from "./data/notation";
 import { languageView, paintLanguage, revealImplementation } from "./ui/language";
 import type { RuntimeEntry } from "./lib/runtime-index";
@@ -940,6 +940,7 @@ function navigate(item: Destination) {
   }
   if (Object.hasOwn(PANEL_VIEWS, target)) openTool(target as PanelView);
 }
+const destinations = createDestinationIndex();
 const goTo = createNavigator(() => destinations(code, [...savedSongs, ...bundledSongs], runtimeNames), navigate);
 function switchTool(p: Panel, view: PanelView, subject?: string) {
   const history = toolHistory.get(p.id) || {};

@@ -81,14 +81,23 @@ export function draftOutline(source: string): Destination[] {
   return result;
 }
 
-export function destinations(code: string, songs: SongRecord[], names: RuntimeEntry[]): Destination[] {
-  return [
-    ...draftOutline(code),
-    ...staticEntries,
-    ...songs.map(s => ({ kind: "Songs" as const, label: s.title, detail: [s.artist, s.bpm + " BPM"].filter(Boolean).join(" · "), target: s.id })),
-    ...names.map(e => ({ kind: "Language" as const, label: e.name, detail:
-      [e.control && "Control", e.global && "Global", e.member && "Pattern"].filter(Boolean).join(" · "), target: e.name })),
-  ];
+export function createDestinationIndex() {
+  let lastCode: string | undefined, lastNames: RuntimeEntry[] | undefined;
+  let draft: Destination[] = [], language: Destination[] = [];
+  return (code: string, songs: SongRecord[], names: RuntimeEntry[]): Destination[] => {
+    if (lastCode !== code) {
+      draft = draftOutline(code);
+      lastCode = code;
+    }
+    if (lastNames !== names) {
+      language = names.map(e => ({ kind: "Language", label: e.name, detail:
+        [e.control && "Control", e.global && "Global", e.member && "Pattern"].filter(Boolean).join(" · "), target: e.name }));
+      lastNames = names;
+    }
+    const records = songs.map(s => ({ kind: "Songs" as const, label: s.title,
+      detail: [s.artist, s.bpm + " BPM"].filter(Boolean).join(" · "), target: s.id }));
+    return draft.concat(staticEntries, records, language);
+  };
 }
 
 export function searchDestinations(index: Destination[], input: string, section: SearchSection) {
@@ -98,7 +107,7 @@ export function searchDestinations(index: Destination[], input: string, section:
     query = query.slice(1).trim();
   }
   const terms = query.split(/\s+/);
-  const hits: { item: Destination; rank: number }[] = [];
+  const hits: Destination[][] = [[], [], [], []];
   for (const item of index) {
     if (section !== "All" && item.kind !== section) continue;
     if (!query && section === "All" && item.kind !== "Tools") continue;
@@ -113,7 +122,7 @@ export function searchDestinations(index: Destination[], input: string, section:
         rank = 3;
       }
     }
-    hits.push({ item, rank });
+    hits[rank].push(item);
   }
-  return hits.sort((a, b) => a.rank - b.rank).map(hit => hit.item);
+  return hits[0].concat(hits[1], hits[2], hits[3]);
 }

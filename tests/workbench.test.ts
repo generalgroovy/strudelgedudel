@@ -7,7 +7,7 @@ import { studioLanguage } from "../src/ui/code-assist.ts";
 import { languageNotes } from "../scripts/language-notes.ts";
 import { languageSource } from "../scripts/language-source.ts";
 import { numericControl, songChoices } from "../src/lib/controls.ts";
-import { destinations, draftOutline, searchDestinations } from "../src/lib/navigate.ts";
+import { createDestinationIndex, draftOutline, searchDestinations } from "../src/lib/navigate.ts";
 import { runtimeIndex } from "../src/lib/runtime-index.ts";
 import { indexRuntime, proposeCode, symbolHelp } from "../src/lib/code-assist.ts";
 import { eventLanes } from "../src/ui/events.ts";
@@ -22,6 +22,7 @@ test("outline ignores comments, strings and nested variables and preserves sourc
   const outline = draftOutline(code);
   assert.deepEqual(outline.map(d => d.label), ["beat", "kit", "$"]);
   for (const d of outline) assert.equal(code.slice(d.from, d.to), d.label);
+  const destinations = createDestinationIndex();
   const items = destinations(code, [], [{ name: "queryArc", member: "function" }]);
   assert.equal(searchDestinations(items, "@kit", "All")[0].detail.startsWith("Line 3"), true);
   assert.equal(searchDestinations(items, ">new song", "All")[0].target, "new");
@@ -29,6 +30,10 @@ test("outline ignores comments, strings and nested variables and preserves sourc
   assert.equal(searchDestinations(items, "insert rests", "Learn")[0].target, "first-loop:1");
   assert.equal(searchDestinations(items, "lpf", "Functions")[0].label, "lpf");
   assert.equal(searchDestinations(items, "drums", "Songs").length, 0);
+  const changed = destinations("const bass = 1", [], []);
+  assert.equal(searchDestinations(changed, "@kit", "All").length, 0);
+  assert.equal(searchDestinations(changed, "@bass", "All")[0].label, "bass");
+  assert.equal(searchDestinations(changed, "queryArc", "Language").length, 0);
 });
 
 test("parameter control only changes one literal in an appropriate Strudel call", () => {
@@ -70,7 +75,10 @@ test("runtime discovery does not invoke getters and resetting the engine preserv
 test("offline source covers direct, aliased and generated definitions", () => {
   const { byName, blocks } = languageSource();
   for (const [name, expected] of [["lpf", "registerControl"], ["queryArc", "new TimeSpan"], ["setcpm", "setCpm"],
-    ["fmi12", "registerControl"], ["p4", "injectPatternMethods"], ["add", "composers"]])
+    ["fmi12", "registerControl"], ["p4", "injectPatternMethods"], ["add", "composers"],
+    ["_take", "stepRegister"], ["_fast", "Pattern.prototype"], ["duckorbit", "registerControl"],
+    ["plyforeach", "plyForEach"], ["structAll", "keep.out"], ["out", "hows"], ["parse", "krill.pegjs"],
+    ["samples", "fetchSampleMap"], ["pitchwheel", "Pattern.prototype.pitchwheel"]])
     assert.ok(byName[name]?.some(index => blocks[index].text.includes(expected)), name);
 });
 

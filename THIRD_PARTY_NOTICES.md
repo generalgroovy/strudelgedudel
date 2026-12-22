@@ -6,7 +6,7 @@ The app source is AGPL-3.0-or-later; see [LICENSE](LICENSE). Individual dependen
 
 ## Desktop distribution
 
-The offline Language pane includes documentation notes and selected JavaScript definitions from the locked Strudel packages listed below. Copyright Strudel contributors. The build reads the locally installed AGPL-3.0-or-later sources. File names and line numbers refer to those versions. See [the source indexing script](scripts/language-source.ts) and [documentation extractor](scripts/language-notes.ts).
+The offline Language pane includes documentation notes and selected JavaScript definitions and mini-notation grammar from the locked Strudel and SuperDough packages listed below. Copyright Strudel contributors. The build reads the locally installed AGPL-3.0-or-later sources. File names and line numbers refer to those versions. See [the source indexing script](scripts/language-source.ts) and [documentation extractor](scripts/language-notes.ts).
 
 The packaged desktop runtime uses Electron 45.2.3 (MIT), Chromium and their bundled third-party notices. The code editor uses CodeMirror 6, Lezer and their MIT-licensed dependencies. Their supplied license texts are copied into the packaged application’s licenses directory. The executable distribution also carries Electron’s license and Chromium’s license inventory.
 

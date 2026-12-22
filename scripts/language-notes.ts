@@ -1,18 +1,18 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { languagePackages } from "./language-packages.ts";
 
 // Build only. Read the locked AGPL packages, never a remote documentation snapshot.
 // The text is displayed as plain text. A documented name alone never adds a callable.
 export function languageNotes() {
   const notes: Record<string, { file: string; text: string; params: string[]; returns: string }> = Object.create(null);
-  for (const dir of ["core", "mini", "tonal", "webaudio", "web"]) {
-    const folder = join("node_modules", "@strudel", dir);
-    for (const file of readdirSync(folder).filter(file => file.endsWith(".mjs")).sort()) {
+  for (const { dir, folder, files } of languagePackages) {
+    for (const file of files) {
       const source = readFileSync(join(folder, file), "utf8").replace(/\r\n?/g, "\n");
       for (const match of source.matchAll(/\/\*\*([\s\S]*?)\*\/\s*([^\n]*)/g)) {
         const comment = match[1].replace(/^\s*\* ?/gm, "").trim();
         const key = /(?:^|\n)@name\s+([\w$]+)/.exec(comment)?.[1] ??
-          /^(?:export\s+)?(?:(?:async\s+)?function\s+|(?:const|let)\s+)?([\w$]+)\s*[(=]/.exec(match[2])?.[1];
+          /^(?:export\s+)?(?:(?:async\s+)?function\s+|(?:const|let)\s+|Pattern\.prototype\.)?([\w$]+)\s*[(=]/.exec(match[2])?.[1];
         if (!key || key === "constructor") continue;
         const text = comment.split(/(?:^|\n)@\w/)[0].replace(/\s+/g, " ").trim().slice(0, 680);
         const params = [...comment.matchAll(/^@param[ \t]+(.+)/gm)].map(m => m[1].replace(/\{([^}]+)\}\s*(\S+)/, "$2 · $1 ·").replace(/ ·$/, ""));
