@@ -1,9 +1,9 @@
-import { EditorSelection, EditorState, StateEffect, StateField, Transaction, type ChangeSet, type SelectionRange } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, StateEffect, StateField, Transaction, type ChangeSet, type SelectionRange } from "@codemirror/state";
 import { Decoration, EditorView, keymap, lineNumbers, highlightActiveLineGutter, type DecorationSet } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
 import { setDiagnostics, lintGutter } from "@codemirror/lint";
 import { clearSnippet, closeBrackets, closeBracketsKeymap, closeCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
-import { bracketMatching, ensureSyntaxTree, HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { bracketMatching, ensureSyntaxTree, HighlightStyle, indentUnit, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { codeAssistance } from "./code-assist";
 import type { SuggestionOrder } from "../lib/code-assist";
 import { semanticColors } from "./semantic-colors";
@@ -14,6 +14,8 @@ import type { LiveFrame, SourceRange } from "../lib/live";
 import type { CompileProblem } from "../lib/diagnostics";
 import { definitionAt } from "../lib/draft-symbols";
 import { callHelp, symbolHelp } from "../lib/code-assist";
+import { formatCode, type CodeFormat } from "../lib/format-code";
+import { songChoices } from "../lib/controls";
 
 const delimiters = new Map([["(", ")"], ["[", "]"], ["{", "}"], ["<", ">"], ['"', '"'], ["'", "'"], ["`", "`"]]);
 export function quotedContents(state: EditorState, pos: number, side: -1 | 1): SourceRange | null {
@@ -75,8 +77,40 @@ type EditorPosition = { selection: EditorSelection; scroll: ReturnType<EditorVie
 
 export function createEditor(parent: HTMLElement, stage: HTMLElement, source: string,
   changed: (code: string, changes: ChangeSet) => void, notify: (message: string) => void,
-  suggestionOrder: () => SuggestionOrder, openReference: (id: string) => void) {
+  suggestionOrder: () => SuggestionOrder, openReference: (id: string) => void, codeFormat: () => CodeFormat) {
   const performance = createPerformance(stage);
+  const indentation = new Compartment();
+  const choices = parent.parentElement!.querySelector<HTMLElement>(".song-choices")!;
+  const caret = parent.parentElement!.querySelector<HTMLElement>("[data-caret]")!;
+  function showPosition(state: EditorState) {
+    const pos = state.selection.main.head, line = state.doc.lineAt(pos);
+    const label = "Ln " + line.number + "  Col " + (pos - line.from + 1);
+    if (caret.textContent !== label) caret.textContent = label;
+  }
+  let choiceKey = "";
+  function refreshChoices(state: EditorState) {
+    const options = songChoices(state);
+    const key = options.map(c => c.name + ":" + c.values.join(",")).join("/");
+    if (key !== choiceKey) {
+      choiceKey = key;
+      choices.hidden = !options.length;
+      choices.replaceChildren(...options.map(c => {
+        const label = document.createElement("label"), select = document.createElement("select");
+        const title = c.name === "PLAY" ? "Part" : c.name[0] + c.name.slice(1).toLowerCase();
+        select.setAttribute("aria-label", "Template " + title);
+        select.replaceChildren(...c.values.map(value => new Option(value, value)));
+        select.onchange = () => {
+          const current = songChoices(view.state).find(row => row.name === c.name);
+          if (!current?.values.includes(select.value)) return;
+          view.dispatch({ changes: { from: current.from, to: current.to, insert: select.value },
+            annotations: isolateHistory.of("full"), userEvent: "input.variation" });
+        };
+        label.append(title, select);
+        return label;
+      }));
+    }
+    options.forEach((c, i) => { choices.children[i].querySelector("select")!.value = c.value; });
+  }
   let lastKey = "";
   let lastProblem: CompileProblem | null = null;
   let previousLocation: SelectionRange | null = null;
@@ -86,7 +120,7 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
     if (!target) {
       const help = symbolHelp(editor.state, origin.head, -1)?.help ?? symbolHelp(editor.state, origin.head, 1)?.help ??
         callHelp(editor.state, origin.head)?.help;
-      if (help?.reference) openReference(help.reference);
+      if (help) openReference(help.reference ?? "runtime:" + help.name);
       else notify("Place the cursor on a draft name or a Strudel function.");
       return true;
     }
@@ -102,29 +136,49 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
     editor.focus();
     return true;
   }
+  function format(editor: EditorView, wholeIfEmpty: boolean) {
+    const selected = editor.state.selection.ranges.filter(range => !range.empty);
+    if (!selected.length && !wholeIfEmpty) return openSearchPanel(editor);
+    const ranges = selected.length ? selected : [{ from: 0, to: editor.state.doc.length }];
+    const changes = formatCode(editor.state, ranges, codeFormat());
+    if (!changes.empty) editor.dispatch({ changes, annotations: isolateHistory.of("full"), userEvent: "input.format" });
+    else notify("No formatting changes.");
+    return true;
+  }
   const view = new EditorView({
     parent,
     state: EditorState.create({ doc: source, extensions: [
       lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, closeBrackets(), bracketMatching(), codeAssistance(suggestionOrder), syntaxHighlighting(syntax), semanticColors,
       EditorView.darkTheme.of(true), targets, EditorView.lineWrapping, lintGutter(), selectQuotedText, search({ top: true }),
+      indentation.of(indentUnit.of(" ".repeat(codeFormat().indent))),
       EditorView.contentAttributes.of({ role: "textbox", "aria-label": "Strudel code", "aria-multiline": "true", spellcheck: "false" }),
-      keymap.of([{ key: "Mod-h", run: openSearchPanel }, { key: "F12", run: goToDefinition }, { key: "Alt-ArrowLeft", run: goBack },
+      keymap.of([{ key: "Mod-f", run: editor => format(editor, false) }, { key: "Mod-Shift-f", run: editor => format(editor, true) },
+        { key: "Mod-h", run: openSearchPanel }, { key: "F12", run: goToDefinition }, { key: "Alt-ArrowLeft", run: goBack },
         ...closeBracketsKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab]),
       EditorView.updateListener.of(update => {
+        if (update.selectionSet || update.docChanged) showPosition(update.state);
         if (update.docChanged) {
+          refreshChoices(update.state);
           previousLocation = previousLocation?.map(update.changes) ?? null;
           lastKey = ""; changed(update.state.doc.toString(), update.changes);
         }
       }),
     ] }),
   });
+  showPosition(view.state);
+  refreshChoices(view.state);
   function reveal(range: SourceRange, select: boolean) {
-    if (range.from < 0 || range.to > view.state.doc.length || range.from >= range.to) return;
+    if (range.from < 0 || range.to > view.state.doc.length || range.from > range.to) return;
     view.dispatch({ ...(select ? { selection: { anchor: range.from, head: range.to } } : {}),
-      effects: EditorView.scrollIntoView(range.from, { y: "nearest", yMargin: 36 }) });
+      effects: EditorView.scrollIntoView(range.from, { y: range.from === 0 ? "start" : "nearest", yMargin: 36 }) });
     if (select) view.focus();
+    if (range.from === 0) view.scrollDOM.scrollTop = 0;
   }
   return {
+    format() { view.focus(); format(view, true); },
+    setIndentation(width: number) {
+      view.dispatch({ effects: indentation.reconfigure(indentUnit.of(" ".repeat(width))) });
+    },
     position: (): EditorPosition => ({ selection: view.state.selection, scroll: view.scrollSnapshot() }),
     restorePosition(position: EditorPosition) {
       view.dispatch({ selection: position.selection, effects: position.scroll });

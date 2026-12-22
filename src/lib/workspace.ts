@@ -4,6 +4,7 @@ export const PANEL_VIEWS = {
   rework: "Rework a song",
   sheets: "Cheat sheets",
   functions: "Functions",
+  language: "Language",
   detail: "Function reference",
   player: "Live player",
   editor: "Code",

@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { openStudioTool } from "./studio-navigation.mjs";
+
+export async function exerciseWorkbench(page) {
+  const box = page.getByRole("textbox", { name: "Strudel code" }).first();
+  const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem("strudel-atlas-v1")).code);
+  const old = await draft();
+  const go = async (label, key = "Control+k") => {
+    await page.keyboard.press(key);
+    const input = page.locator("#navigator input");
+    await input.fill(label);
+    await input.press("Enter");
+    await page.locator("#navigator").waitFor({ state: "hidden" });
+  };
+  await openStudioTool(page, "Workspace");
+  await page.locator('[data-studio-style="theme"]').selectOption("pine");
+  await page.locator('[data-studio-style="size"]').selectOption("16");
+  await page.locator('[data-studio-style="compact"]').check();
+  await page.locator("#layout-preset").selectOption("lessons");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "pine");
+  assert.equal(await page.locator(".cm-editor").first().evaluate(el => getComputedStyle(el).fontSize), "16px");
+  await go("Insert rests");
+  const lesson = page.locator('[data-reader-anchor="first-loop:1"]');
+  await lesson.locator('[data-action="preview-lesson"]').click();
+  await lesson.locator("pre mark").first().waitFor();
+  await page.locator("#transport-position .current").waitFor();
+  await page.keyboard.press("Control+k");
+  await page.locator("#navigator input").press("Escape");
+  await page.locator("#navigator").waitFor({ state: "hidden" });
+  assert.equal(await page.locator("[data-transport-label]").textContent(), "Stop");
+  await page.locator("#main-transport").click();
+  assert.equal(await draft(), old);
+  assert.equal(await lesson.locator("mark").count(), 0);
+
+  await go("queryArc");
+  await page.locator('[data-runtime-name="queryArc"][open] .language-param').first().waitFor();
+  assert.match(await page.locator('[data-runtime-name="queryArc"]').innerText(), /Hap/);
+  await page.locator('[data-implementation="queryArc"] summary').click();
+  await page.locator('[data-implementation="queryArc"] pre').filter({ hasText: "new TimeSpan" }).waitFor();
+  assert.equal(await draft(), old);
+  const search = page.getByRole("searchbox", { name: "Search language" });
+  await search.fill("wtdecay");
+  await page.locator('[data-runtime-name="wtdecay"] > summary').click();
+  assert.match(await page.locator('[data-runtime-name="wtdecay"]').innerText(), /seconds/);
+  await go("New song");
+  const initial = await draft();
+  await page.waitForFunction(() => document.querySelector(".cm-scroller")?.scrollTop === 0, undefined, { timeout: 5000 });
+  await page.getByLabel("Template Drums").selectOption("euclid");
+  assert.equal(await draft(), initial.replace("const DRUMS = 'grid'", "const DRUMS = 'euclid'"));
+  await box.press("Control+z");
+  assert.equal(await draft(), initial);
+  await go("kickGrid", "Control+Shift+KeyK");
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), "kickGrid");
+
+  const input = 'note("[c4,e4] g4").s("triangle").lpf(900)';
+  await box.press("Control+a");
+  await page.keyboard.insertText(input);
+  await box.press("ArrowLeft");
+  await page.getByRole("slider", { name: "Adjust lpf" }).press("ArrowRight");
+  assert.equal(await draft(), input.replace("900", "910"));
+  await box.press("Control+z");
+  assert.equal(await draft(), input);
+  await page.getByRole("button", { name: "Inspect events", exact: true }).click();
+  const roll = page.getByRole("region", { name: "Events pane" });
+  await roll.locator("[data-hit]").first().waitFor();
+  assert.equal(await roll.locator(".hit-row").count(), 2);
+  await roll.locator("[data-hit]").filter({ hasText: "e4" }).first().click();
+  await roll.locator('[data-action="event-location"]').filter({ hasText: "e4" }).click();
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), "e4");
+  await page.keyboard.insertText("f4");
+  assert.equal(await draft(), input.replace("e4", "f4"));
+  await roll.locator("[data-hit]").first().click();
+  assert.equal(await roll.locator('[data-action="event-location"]').count(), 0);
+  assert.equal(await roll.locator(".notice").isVisible(), true);
+  console.log("Workbench passed preview, search, outline, runtime notes, style settings, song controls, parameter editing and event source jumps.");
+}

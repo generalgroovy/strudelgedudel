@@ -15,7 +15,8 @@ export function sheetEntries(paneId: string, id: SheetId, query = "", favorites:
         <div class="reference-copy"><div class="reference-heading">${notesButton(notesId, row.title)}<h4>${esc(row.title)}</h4></div>
           <pre><code>${esc(row.code)}</code></pre><div id="${esc(notesId)}" class="reference-notes" hidden><p>${esc(row.explanation)}</p></div></div>
         ${referenceActions(row.title, favoriteButton(`sheet:${id}:${row.id}`, row.title, favorites) +
-          (id === "effects" ? action("sheet-compare", "Load", `data-effect="${row.id}" aria-label="Load example for ${esc(row.title)}" title="Load effect example"`) : ""))}
+          (id === "effects" ? action("preview-effect", "Preview", `data-effect="${row.id}" title="Compare dry and processed bars" aria-pressed="false"`) +
+            action("sheet-compare", "Load", `data-effect="${row.id}" aria-label="Load example for ${esc(row.title)}" title="Load effect example"`) : ""))}
       </article>`;
     }).join("")}</section>`;
   }).join("");

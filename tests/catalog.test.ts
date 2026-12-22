@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
+import { readFile } from "node:fs/promises";
 import { functions, categories } from "../src/data/catalog.ts";
+import { notation } from "../src/data/notation.ts";
+import { runtimeIndex } from "../src/lib/runtime-index.ts";
 import { lessons } from "../src/data/lessons.ts";
 import { globals, methods, scaleValues, chordValues, trackSnippets } from "../src/data/code-assist.ts";
 import { EXTENSION_PRELUDE } from "../src/lib/extensions.ts";
@@ -27,6 +30,75 @@ const tonal = await import("@strudel/tonal");
 const { evaluate, transpiler } = await import("@strudel/transpiler");
 await core.evalScope(core, mini, tonal);
 const repl = core.repl({ transpiler, getTime: () => 0, defaultOutput: () => {} });
+const template = (await readFile(new URL("../songs/new-song.strudel", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+
+test("notation cards produce events in the installed interpreter", async () => {
+  for (const [symbol, , , code] of notation) {
+    const pattern = await repl.evaluate(code, false);
+    assert.ifError(repl.state.evalError);
+    assert.ok(pattern.queryArc(0, 4).length > 0, symbol);
+  }
+});
+
+test("technical index covers the scope, aliases, getters and evaluation-time names", async () => {
+  await repl.evaluate(EXTENSION_PRELUDE + "\nsilence", false);
+  const index = runtimeIndex(core.strudelScope, core.Pattern.prototype, core.isControlName, core.getControlName);
+  const byName = new Map(index.map(row => [row.name, row]));
+  for (const name of Object.keys(core.strudelScope)) assert.ok(byName.get(name)?.global, name);
+  for (const name of Object.getOwnPropertyNames(core.Pattern.prototype))
+    if (name !== "constructor") assert.ok(byName.get(name)?.member, name);
+  assert.equal(byName.get("queryArc")?.member, "function");
+  assert.equal(byName.get("p1")?.member, "getter");
+  assert.equal(byName.get("cutoff")?.control, true);
+  assert.equal(byName.get("lpf")?.canonical, "cutoff");
+  assert.equal(byName.get("setcpm")?.origin, "REPL");
+  assert.equal(byName.get("atlasGhost")?.member, "function");
+});
+
+async function newSongPattern(choices: Record<string, string> = {}) {
+  const source = Object.entries(choices).reduce((code, [key, value]) =>
+    code.replace(new RegExp("^const " + key + " = '[^']+'", "m"), "const " + key + " = '" + value + "'"), template);
+  const pattern = await repl.evaluate(source, false);
+  assert.ifError(repl.state.evalError);
+  return pattern;
+}
+
+test("new-song drum lanes use even 32nds including pickups and consecutive last slots", async () => {
+  for (const style of ["grid", "steps"]) {
+    const pattern = await newSongPattern({ PLAY: "drums", DRUMS: style });
+    const events = pattern.queryArc(0, 1);
+    const slots = (sound: string) => events.filter((event: any) => event.value.s === sound)
+      .map((event: any) => Number(event.part.begin) * 32).sort((a: number, b: number) => a - b);
+    assert.deepEqual(slots("sbd"), [0, 14, 16, 28]);
+    assert.deepEqual(slots("white"), [8, 24]);
+    assert.deepEqual(slots("pink"), [0, 4, 8, 11, 12, 16, 20, 24, 28, 30, 31]);
+    assert.ok(events.every((event: any) => Number(event.part.end) - Number(event.part.begin) === 1 / 32));
+  }
+});
+
+test("new-song alternatives all produce usable events and the full form repeats after 28 bars", async () => {
+  for (const [part, control, choices] of [
+    ["drums", "DRUMS", ["compact", "euclid"]],
+    ["bass", "BASS", ["notes", "degrees"]],
+    ["chords", "CHORDS", ["symbols", "notes", "voices"]],
+    ["melody", "MELODY", ["notes", "degrees", "midi", "frequency", "generated", "chordTones"]],
+  ] as const) {
+    for (const choice of choices) {
+      const pattern = await newSongPattern({ PLAY: part, [control]: choice });
+      for (let bar = 0; bar < 4; bar++) {
+        const events = pattern.queryArc(bar, bar + 1);
+        assert.ok(events.length && events.every((event: any) => Number.isFinite(event.value.gain)), `${part} ${choice}, bar ${bar + 1}`);
+      }
+    }
+  }
+  const song = await newSongPattern();
+  const sounds = (bar: number) => new Set(song.queryArc(bar, bar + 1).map((event: any) => event.value.s));
+  for (let bar = 0; bar < 28; bar++) assert.ok(sounds(bar).size, `bar ${bar + 1}`);
+  assert.deepEqual(sounds(0), new Set(["pink", "triangle"]));
+  assert.ok(sounds(4).has("sbd"));
+  assert.ok(sounds(16).has("sine"));
+  assert.deepEqual(sounds(28), sounds(0));
+});
 
 test("proposed scale and chord spellings produce Strudel notes", async () => {
   const modes = scaleValues.filter(value => value.startsWith("F#4:"));

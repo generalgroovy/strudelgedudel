@@ -35,8 +35,9 @@ export function learningResults(p: Panel, completed: string[], favorites: string
         </div>
         ${referenceActions(step.title,
           favoriteButton(key, step.title, favorites) +
+          action("preview-lesson", "Preview", `data-subject="${esc(subject)}" title="Hear this example without loading it" aria-pressed="false"`) +
           action("load-lesson", "Load", `data-subject="${esc(subject)}" aria-label="Load code" title="Load code into the draft"`) +
-          action("load-lesson", "Play", `data-subject="${esc(subject)}" data-play="true" aria-label="Load &amp; play" title="Load and play this example"`))}
+          action("load-lesson", "Load ▶", `data-subject="${esc(subject)}" data-play="true" aria-label="Load &amp; play" title="Load and play this example"`))}
       </article>`];
     }).join("");
     const notes = p.favoritesOnly ? "" : (lesson.reading ?? []).map((step, i) => matches(step) ?
@@ -91,13 +92,25 @@ export function learningView(p: Panel, completed: string[], favorites: string[])
   </div>`;
 }
 
+const outlines = new WeakMap<HTMLElement, { chapter: HTMLElement; sections: HTMLElement[] }[]>();
+
+function currentAt<T>(items: T[], element: (item: T) => HTMLElement, edge: number) {
+  let low = 0, high = items.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (element(items[mid]).getBoundingClientRect().top <= edge) low = mid + 1;
+    else high = mid;
+  }
+  return items[Math.max(0, low - 1)];
+}
 export function updateLearningOutline(body: HTMLElement, rebuild = false) {
   const chapterSelect = body.querySelector<HTMLSelectElement>('[data-field="learning-chapter"]')!;
   const sectionSelect = body.querySelector<HTMLSelectElement>('[data-field="learning-section"]')!;
   const index = body.querySelector<HTMLElement>(".chapter-list")!;
   const scroller = body.querySelector<HTMLElement>(".reader-scroll")!;
-  const chapters = [...body.querySelectorAll<HTMLElement>("[data-reader-chapter]")];
-  if (rebuild) {
+  if (rebuild || !outlines.has(body)) {
+    const chapters = [...body.querySelectorAll<HTMLElement>("[data-reader-chapter]")];
+    outlines.set(body, chapters.map(chapter => ({ chapter, sections: [...chapter.querySelectorAll<HTMLElement>("[data-reader-section]")] })));
     const groups = new Map<string, HTMLOptGroupElement>();
     for (const chapter of chapters) {
       const label = chapter.dataset.readerLevel!;
@@ -120,10 +133,10 @@ export function updateLearningOutline(body: HTMLElement, rebuild = false) {
     </div>`).join("");
   }
   const edge = scroller.getBoundingClientRect().top + 10;
-  const chapter = chapters.filter(item => item.getBoundingClientRect().top <= edge).at(-1) ?? chapters[0];
-  const sections = chapter ? [...chapter.querySelectorAll<HTMLElement>("[data-reader-section]")] : [];
-  const chapterId = chapter?.dataset.readerAnchor ?? "";
-  chapterSelect.value = chapterId;
+  const activeChapter = currentAt(outlines.get(body)!, row => row.chapter, edge);
+  const sections = activeChapter?.sections ?? [];
+  const chapterId = activeChapter?.chapter.dataset.readerAnchor ?? "";
+  if (chapterSelect.value !== chapterId) chapterSelect.value = chapterId;
   if (rebuild || sectionSelect.dataset.chapter !== chapterId) {
     sectionSelect.dataset.chapter = chapterId;
     sectionSelect.replaceChildren(...sections.map(section =>
@@ -138,6 +151,6 @@ export function updateLearningOutline(body: HTMLElement, rebuild = false) {
       else if (item.bottom > bounds.bottom) index.scrollTop += item.bottom - bounds.bottom;
     }
   }
-  const section = sections.filter(item => item.getBoundingClientRect().top <= edge).at(-1) ?? sections[0];
-  sectionSelect.value = section?.dataset.readerAnchor ?? "";
+  const selected = currentAt(sections, row => row, edge)?.dataset.readerAnchor ?? "";
+  if (sectionSelect.value !== selected) sectionSelect.value = selected;
 }

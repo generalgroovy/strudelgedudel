@@ -1,0 +1,20 @@
+// The examples are evaluated like a lesson. Search terms may include punctuation.
+export const notation = [
+  ["x y", "Sequence", "Divide a cycle into equal slots.", 'note("c4 e4 g4 a4")'],
+  ["~  -", "Rest", "Leave a slot silent.", 'note("c4 ~ g4 -")'],
+  ["[ ]", "Subdivision", "Fit the group inside one slot.", 'note("c4 [e4 g4]")'],
+  ["< >", "Alternate", "Take one choice per cycle.", 'note("<c4 d4 e4>")'],
+  [",", "Stack", "Start several notes or patterns together.", 'note("[c4,e4,g4] ~")'],
+  ["*", "Repeat faster", "Multiply speed inside a slot.", 'note("c4 e4*3")'],
+  ["/", "Slow down", "Spread a sequence over more time.", 'note("[c4 e4 g4]/2")'],
+  ["!", "Replicate", "Repeat the previous item as separate slots.", 'note("c4!3 e4")'],
+  ["@", "Weight", "Give a slot extra time without retriggering it.", 'note("c4@3 g4")'],
+  ["_", "Continue", "Hold the preceding slot for another step.", 'note("c4 _ g4 _")'],
+  ["(k,n,r)", "Euclidean rhythm", "Spread k hits over n steps. The optional third number rotates the pattern.", 's("sbd(3,8,1)")'],
+  ["?", "Drop hits", "Give each hit a chance of being removed.", 'note("c4 e4? g4 a4?")'],
+  ["|", "Random choice", "Choose one alternative at each visit.", 'note("c4 [e4|g4]")'],
+  [":", "Multiple values", "Pass a pair such as cutoff and resonance together.", 'note("c3 g3").s("sawtooth").lpf("900:3 2100:1")'],
+  ["< >*", "Polymeter", "Run three pitches against four beats. The pitch cycle drifts across the bar.", 'note("<c4 d4 g4>*4")'],
+  ["..", "Range", "Expand a sequence of numbers.", 'n("0 .. 4").scale("D4:minor")'],
+  ["$:", "Parallel voices", "Start each voice on a new labelled line. Use single quotes for ordinary JavaScript strings.", '$: note("c3 g3").gain(.2)\n$: s("~ sbd").gain(.2)'],
+] as const;

@@ -1,8 +1,9 @@
-import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini } from "@strudel/web";
+import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini, strudelScope, Pattern, isControlName, getControlName } from "@strudel/web";
+import { runtimeIndex } from "./lib/runtime-index";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { compileProblem } from "./lib/diagnostics";
 
-import { audibleTime, playbackFrame, scheduledHit, type ScheduledHit, type LiveFrame } from "./lib/live";
+import { audibleTime, playbackFrame, scheduledHit, sourceRanges, type ScheduledHit, type LiveFrame } from "./lib/live";
 
 const prefix = EXTENSION_PRELUDE + "\n";
 const channel =
@@ -98,7 +99,7 @@ async function boot() {
         });
     },
   });
-  send("ready");
+  send("ready", { names: runtimeIndex(strudelScope, Pattern.prototype, isControlName, getControlName) });
 }
 window.addEventListener("message", async (event) => {
   if (event.source !== parent || event.data?.channel !== channel || !repl)
@@ -143,6 +144,7 @@ window.addEventListener("message", async (event) => {
         begin: Number(hap.part.begin),
         end: Number(hap.part.end),
         onset: hap.hasOnset(),
+        ranges: sourceRanges(hap, prefix.length, code.length),
         value: JSON.parse(JSON.stringify(hap.value)),
       }));
     if (compilationLog) throw new Error(compilationLog);

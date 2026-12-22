@@ -1,16 +1,19 @@
-import type { LiveFrame } from "./live";
+import type { LiveFrame, SourceRange } from "./live";
 import type { CompileProblem } from "./diagnostics";
+import type { RuntimeEntry } from "./runtime-index";
 export type Hap = {
   begin: number;
   end: number;
   onset: boolean;
+  ranges: SourceRange[];
   value: Record<string, unknown>;
 };
 type Callbacks = {
+  ready: (names: RuntimeEntry[]) => void;
   diagnostic: (source: string, problem: CompileProblem | null) => void;
   status: (message: string, error?: boolean) => void;
   transport: (playing: boolean, evaluating: boolean) => void;
-  result: (events: Hap[], total: number) => void;
+  result: (events: Hap[], total: number, source: string) => void;
   live: (frame: LiveFrame | null, source: string) => void;
   beforePlay: () => void;
 };
@@ -55,6 +58,10 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     update();
   }
   function evaluate(code: string, bpm: number, play: boolean) {
+    if (code.length > 60000) {
+      callbacks.status("Keep a pattern under 60,000 characters.", true);
+      return;
+    }
     callbacks.diagnostic(code, null);
     revision = undefined;
     if (play) callbacks.beforePlay();
@@ -70,10 +77,6 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       queued = { code, bpm, play };
       update();
       callbacks.status("Waiting for the engine…");
-      return;
-    }
-    if (code.length > 60000) {
-      callbacks.status("Keep a pattern under 60,000 characters.", true);
       return;
     }
     submit(code, bpm, play, false);
@@ -110,6 +113,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     const data = event.data;
     if (data.type === "live" && data.request === request && playing) callbacks.live(data.frame, submitted);
     if (data.type === "ready") {
+      if (!ready && Array.isArray(data.names)) callbacks.ready(data.names);
       ready = true;
       callbacks.status(
         "Ready to play.",
@@ -117,7 +121,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       if (queued) {
         const next = queued;
         queued = undefined;
-        evaluate(next.code, next.bpm, next.play);
+        submit(next.code, next.bpm, next.play, false);
       }
     }
     if (data.type === "result" && data.request === request) {
@@ -130,7 +134,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
         submit(next.code, next.bpm, true, true);
         return;
       }
-      callbacks.result(data.events, data.total);
+      callbacks.result(data.events, data.total, submitted);
       callbacks.status(
         playing
           ? data.audioState === "running"

@@ -73,6 +73,8 @@ button.primary:hover { background: #b1eaca; }
 .editor-foot { margin: 7px 0 0; font-size: 11px; }
 .editor-tools { margin: 7px 0 0; border-top: 1px solid var(--line); }
 .editor-tools summary { font-size: 12px; }
+.format-options .actions { align-items: flex-end; gap: 8px; }
+.format-options label { margin: 0; font-size: 12px; }
 .editor-modes { display: flex; gap: 4px; }
 .editor-modes button { font-size: 12px; padding: 5px 8px; }
 .editor-modes [aria-pressed="true"] { color: var(--mint); border-color: #527963; background: #23332d; }

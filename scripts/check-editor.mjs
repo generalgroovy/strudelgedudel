@@ -222,6 +222,41 @@ async function exerciseEditorSplits(page, editor, box, current) {
   console.log("Mixed Code splits scroll independently, retain separate follow settings and edit the same draft.");
 }
 
+async function exerciseFormatting(editor, box, current) {
+  const previous = await current();
+  const input = 'note("d4 [f4 a4]").s("triangle").attack(.01).release(.2).lpf(900)';
+  await replaceDraft(box, input);
+  await box.press("Control+a");
+  await box.press("Control+f");
+  assert.equal(await current(), 'note("d4 [f4 a4]")\n  .s("triangle")\n  .attack(.01).release(.2)\n  .lpf(900)');
+  await box.press("Control+z");
+  assert.equal(await current(), input);
+  await box.press("Control+End");
+  await box.press("Control+f");
+  const find = editor.locator('input[name="search"]');
+  await find.waitFor();
+  await find.press("Escape");
+
+  await editor.getByText("Draft tools & snapshots", { exact: true }).click();
+  await editor.getByText("Formatting", { exact: true }).click();
+  await editor.getByLabel("Chains", { exact: true }).selectOption("one-per-line");
+  await editor.getByLabel("Indent spaces", { exact: true }).selectOption("4");
+  await editor.getByLabel("Chain indent levels", { exact: true }).selectOption("2");
+  await editor.getByText("Indent by function type", { exact: true }).click();
+  await editor.getByLabel("Function type", { exact: true }).selectOption("Filters");
+  await editor.getByLabel("Type indent levels", { exact: true }).selectOption("1");
+  await box.press("Control+End");
+  await box.press("Control+Shift+KeyF");
+  assert.equal(await current(), 'note("d4 [f4 a4]")\n        .s("triangle")\n        .attack(.01)\n        .release(.2)\n    .lpf(900)');
+  await editor.getByLabel("Type indent levels", { exact: true }).selectOption("0");
+  await editor.getByLabel("Chains", { exact: true }).selectOption("grouped");
+  await editor.getByLabel("Indent spaces", { exact: true }).selectOption("2");
+  await editor.getByLabel("Chain indent levels", { exact: true }).selectOption("1");
+  await editor.getByText("Draft tools & snapshots", { exact: true }).click();
+  await replaceDraft(box, previous);
+  console.log("Packaged formatting groups chains, respects preferences, supports Undo, and keeps Ctrl+F search on an empty selection.");
+}
+
 // Drive the actual packaged CodeMirror surface using the same actions as a desktop user.
 export async function exerciseEditor(page) {
   const editor = page.locator('[data-view="editor"]').first();
@@ -230,6 +265,7 @@ export async function exerciseEditor(page) {
   const selection = () => page.evaluate(() => window.getSelection()?.toString());
   const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 12000 });
   const draft = await current();
+  await exerciseFormatting(editor, box, current);
   await exerciseSuggestions(page, editor, box, current, selection);
   await exercisePerformance(page, editor, box, current);
   await exerciseEditorSplits(page, editor, box, current);

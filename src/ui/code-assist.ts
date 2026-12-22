@@ -1,5 +1,7 @@
 import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
 import { javascriptLanguage } from "@codemirror/lang-javascript";
+import { isolateHistory } from "@codemirror/commands";
+import { numericControl } from "../lib/controls";
 import { foldGutter, foldInside, foldKeymap, foldNodeProp, indentOnInput } from "@codemirror/language";
 import { highlightSelectionMatches } from "@codemirror/search";
 import { EditorState, Prec } from "@codemirror/state";
@@ -26,11 +28,17 @@ const argumentPanel = showPanel.of(view => {
   dom.setAttribute("aria-label", "Function parameters");
   let previous = "";
   function refresh() {
-    const current = view.hasFocus ? callHelp(view.state, view.state.selection.main.head) : null;
+    const current = view.hasFocus || dom.contains(document.activeElement) ? callHelp(view.state, view.state.selection.main.head) : null;
     dom.hidden = !current;
     if (!current) return;
     const { help, argument } = current;
-    const key = help.signature + "/" + argument;
+    const knob = numericControl(view.state, current);
+    const key = help.signature + "/" + argument + "/" + (knob?.from ?? "");
+    const slider = dom.querySelector("input");
+    if (key === previous && slider && knob) {
+      slider.value = knob.raw;
+      dom.querySelector("output")!.value = knob.raw + knob.unit;
+    }
     if (key === previous) return;
     previous = key;
     const signature = document.createElement("code"), params = parameterNames(help.signature);
@@ -45,6 +53,26 @@ const argumentPanel = showPanel.of(view => {
     }
     signature.append(")");
     dom.replaceChildren(signature, document.createTextNode(help.summary));
+    if (knob) {
+      const strip = document.createElement("label"), output = document.createElement("output");
+      const input = document.createElement("input");
+      strip.className = "parameter-control";
+      input.type = "range";
+      input.setAttribute("aria-label", "Adjust " + knob.name);
+      input.min = String(knob.min); input.max = String(knob.max);
+      input.step = String(knob.step); input.value = knob.raw;
+      output.value = knob.raw + knob.unit;
+      input.oninput = () => { output.value = input.value + knob.unit; };
+      input.onchange = () => {
+        const now = numericControl(view.state);
+        if (!now || now.name !== knob.name || now.from !== knob.from || Number(now.raw) === Number(input.value)) return;
+        const insert = input.value;
+        view.dispatch({ changes: { from: now.from, to: now.to, insert }, selection: { anchor: now.from + insert.length },
+          annotations: isolateHistory.of("full"), userEvent: "input.parameter" });
+      };
+      strip.append(input, output);
+      dom.prepend(strip);
+    }
   }
   refresh();
   return { dom, update(update) {

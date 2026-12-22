@@ -100,6 +100,7 @@
 .reference-group > .reference-row { border-top: 0; border-bottom: 1px solid var(--line); }
 .reference-group > .reference-row:last-child { border-bottom: 0; }
 .function-row, .song-row { padding: 10px 0; }
+[data-action="default-record"][aria-pressed="true"] { border-color: #527963; color: var(--mint); }
 .function-signature { color: var(--mint); font: 600 14px/1.4 Consolas, "Liberation Mono", monospace; }
 .function-row p, .song-row p, .lesson-step p { max-width: 65ch; line-height: 1.5; margin: 5px 0 7px; }
 .reference-heading { display: flex; align-items: baseline; gap: 6px; }

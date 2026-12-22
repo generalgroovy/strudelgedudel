@@ -9,6 +9,7 @@ import { openStudioTool } from "./studio-navigation.mjs";
 import { exerciseRework } from "./check-rework.mjs";
 import { exerciseLengths } from "./check-loop-length.mjs";
 import { exerciseControllers } from "./check-controllers.mjs";
+import { exerciseWorkbench } from "./check-workbench.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const testRoot = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
@@ -37,6 +38,32 @@ async function launch(usePreviousProfile = false) {
 const codeBox = () => page.getByRole("textbox", { name: "Strudel code" }).first();
 const waitFor = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 12000 });
 const project = () => page.evaluate(() => JSON.parse(localStorage.getItem("strudel-atlas-v1")));
+async function exerciseNewSong() {
+  const before = await project();
+  await openStudioTool(page, "Songs");
+  const registry = page.getByRole("region", { name: "Song registry pane", exact: true });
+  await registry.getByRole("button", { name: "Breakbeat 199", exact: true }).click();
+  const preference = page.getByRole("region", { name: "Saved song pane" }).getByRole("button", { name: "Default song", exact: true });
+  await preference.click();
+  assert.equal(await preference.getAttribute("aria-pressed"), "true");
+  assert.equal((await project()).code, before.code);
+  await openStudioTool(page, "Songs");
+  await registry.getByRole("button", { name: "New song", exact: true }).click();
+  const starter = await project();
+  assert.match(starter.code, /^\/\/ New song in D minor/);
+  assert.equal(starter.bpm, 120);
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await waitFor(() => document.querySelectorAll(".sounding-token").length > 0);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  assert.equal((await project()).code, before.code);
+  assert.equal((await project()).bpm, before.bpm);
+  await registry.getByRole("button", { name: "Open default", exact: true }).click();
+  assert.match((await project()).code, /^\/\/ Breakbeat 199/);
+  assert.equal((await project()).bpm, 199);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("strudelgedudel-default-song"))), "breakbeat-199");
+  console.log("Packaged New song plays the template, supports Undo, and keeps the selected default song.");
+}
 async function importProject(data) {
   await page.locator("#project-file").setInputFiles({
     name: "project.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),
@@ -392,7 +419,14 @@ try {
   await waitFor(() => document.querySelector("[data-playing-bpm]")?.textContent === "199");
   assert.match((await project()).code, /const PART = 'drums'/);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await exerciseNewSong();
   await exerciseControllers(page);
+  await exerciseWorkbench(page);
+  await app.close(); app = undefined;
+  await launch();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "pine");
+  assert.equal(await page.locator("html.compact").count(), 1);
+  assert.equal(await page.locator(".cm-editor").first().evaluate(el => getComputedStyle(el).fontSize), "16px");
   assert.deepEqual(errors, []);
   console.log("Packaged desktop passed navigation and back, one transport, drum loop and return, undo, holding a live target list, safe shortcuts, edit/apply, split panes, event inspection and restart persistence.");
 } catch (error) {

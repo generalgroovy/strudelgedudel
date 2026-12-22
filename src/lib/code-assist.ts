@@ -6,6 +6,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { globals, methods, pitchValues, instruments, scaleValues, chordValues, startingValues, trackSnippets, type CodeHelp } from "../data/code-assist";
 import { objectProperties, propertyValue } from "./draft-symbols";
 import { inferValue, isPatternValue } from "./editor-semantics";
+import type { RuntimeEntry } from "./runtime-index";
 
 function nodeAt(state: EditorState, pos: number, side: -1 | 1 = -1) {
   const tree = ensureSyntaxTree(state, Math.min(pos + 1, state.doc.length), 35) ?? syntaxTree(state);
@@ -65,6 +66,34 @@ const roots: Completion[] = [...functionOptions(globals, false), ...musicSnippet
   ...javascriptSnippets.filter(option => option.label !== "import").map(option => ({ ...option, section: section("JavaScript") })),
   ...["const", "let", "return"].map(label => ({ label, type: "keyword", section: section("JavaScript") }))];
 const chains = [...functionOptions(methods, true), ...musicSnippets(true)];
+const runtimeRoots = new Map<string, CodeHelp>(), runtimeMembers = new Map<string, CodeHelp>();
+
+// Keep low-level internals out of the default proposals. F12 can still look
+// them up. Replacing the engine must not duplicate the completion options.
+export function indexRuntime(entries: RuntimeEntry[]) {
+  for (const [i, side] of (["global", "member"] as const).entries()) {
+    const target = i ? runtimeMembers : runtimeRoots;
+    const proposals = i ? chains : roots;
+    const extras = new Map<string, CodeHelp>();
+    target.clear();
+    proposals.length = curatedLengths[i];
+    for (const entry of entries) {
+      const { name, control } = entry;
+      if (!entry[side] || (i ? methods : globals).has(name)) continue;
+      const callable = entry[side] === "function";
+      const info = {
+        name, signature: name + (callable ? control ? "(value)" : "(…)" : ""),
+        summary: (control ? "Strudel control" : i ? "Pattern member" : "Strudel global") + " · F12 for details",
+        reference: "runtime:" + name, category: "More controls",
+      };
+      target.set(name, info);
+      if (callable && control && !name.startsWith("_")) extras.set(name, info);
+    }
+    // CodeMirror scores an exact match 100 above a prefix. A short alias
+    // such as lp must leave a preferred prefix such as lpf (+5) first.
+    proposals.push(...functionOptions(extras, !!i).map(option => ({ ...option, boost: -99 })));
+  }
+}
 const valueInsertion = insertName(false, false, miniTail);
 const sounds: Completion[] = instruments.map(({ name, group, detail }) => ({
   label: name, section: section(group), detail, type: "constant", apply: valueInsertion,
@@ -89,6 +118,7 @@ for (const [name, obj] of Object.entries({ Math, JSON, Array, Object, Number, St
   }));
   roots.push({ label: name, type: "namespace", section: section("JavaScript") });
 }
+const curatedLengths = [roots.length, chains.length];
 const instanceMembers = new Map(Object.entries({
   array: ["at", "concat", "filter", "find", "flat", "flatMap", "forEach", "includes", "join", "map", "reduce", "slice", "toReversed", "toSorted", "length"],
   string: ["at", "endsWith", "includes", "padStart", "repeat", "replace", "slice", "split", "startsWith", "toLowerCase", "toUpperCase", "trim", "length"],
@@ -116,9 +146,9 @@ function helpFor(state: EditorState, name: SyntaxNode) {
   if (name.name === "PropertyName") {
     const receiver = name.parent?.firstChild;
     if (receiver && foreignMembers(state, receiver)) return undefined;
-    return methods.get(label);
+    return methods.get(label) ?? runtimeMembers.get(label);
   }
-  if (name.name === "VariableName" && !isLocal(state, name)) return globals.get(label);
+  if (name.name === "VariableName" && !isLocal(state, name)) return globals.get(label) ?? runtimeRoots.get(label);
 }
 
 // Known JavaScript receivers get their own properties. Unknown names may hold
@@ -260,7 +290,7 @@ export function callHelp(state: EditorState, pos: number) {
     for (let child = node.firstChild; child && child.to <= pos; child = child.nextSibling) {
       if (child.name === ",") argument++;
     }
-    return { help, argument };
+    return { help, argument, args: node };
   }
   return null;
 }

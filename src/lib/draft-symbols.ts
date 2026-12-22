@@ -19,7 +19,14 @@ function scopeOf(definition: SyntaxNode) {
 }
 
 export function bindingFor(state: EditorState, use: SyntaxNode, full = true) {
-  const tree = (full ? ensureSyntaxTree(state, state.doc.length, 45) : null) ?? syntaxTree(state);
+  let tree = (full ? ensureSyntaxTree(state, state.doc.length, 45) : null) ?? syntaxTree(state);
+  // A freshly parsed node can be ahead of the tree published in EditorState.
+  // Resolve its bindings in that same parse without blocking on another one.
+  if (tree.length < state.doc.length) {
+    let root = use;
+    while (root.parent) root = root.parent;
+    tree = root.tree ?? tree;
+  }
   let index = indexes.get(tree);
   if (!index) {
     const names = new Map<string, Binding[]>();

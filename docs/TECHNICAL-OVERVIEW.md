@@ -1,5 +1,7 @@
 # strudelgedudel technical breakdown
 
+The [design and implementation study](WORKBENCH-RESEARCH.md) follows a note through parsing, scheduling, playback and inspection.
+
 | Layer | Implementation |
 | --- | --- |
 | Desktop | Electron with a local application protocol. Windows and Linux packaging. |
@@ -21,6 +23,10 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/main.ts | Commands, workspace and persistence |
 | src/lib/audio.ts and src/engine.ts | Interpreter messages and playback |
 | src/lib/live.ts | Audio clock and live event mapping |
+| src/ui/transport.ts and src/ui/events.ts | Shared play position, independent example highlights, polyphonic event roll and source jumps |
+| src/lib/navigate.ts and src/ui/navigator.ts | Search, draft outline, keyboard navigation and grouped results |
+| src/lib/runtime-index.ts, scripts/language-notes.ts and scripts/language-source.ts | Installed globals and Pattern members, offline notes and source definitions loaded on demand |
+| src/lib/controls.ts and src/lib/format-code.ts | Editor parameter controls, template options and syntax-aware formatting |
 | src/lib/loop.ts and src/lib/rework.ts | Pattern generation and transformations |
 | src/ui/editor.ts, src/lib/code-assist.ts, src/lib/editor-semantics.ts | Independently scrolling editor views, contextual proposals and semantic colors |
 | src/ui/performance.ts | Canvas view of scheduled musical events |

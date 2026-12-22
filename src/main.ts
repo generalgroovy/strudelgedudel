@@ -3,10 +3,19 @@ import "./style.css";
 import "./studio.css";
 import "./reference.css";
 import "./loop.css";
+import "./workbench.css";
 import type { ChangeSet } from "@codemirror/state";
 import { createControllers, controllersView } from "./ui/controllers";
 import { controllerActions, type ControllerAction, type ControllerSource } from "./lib/controllers";
 import { studioToolbar } from "./ui/toolbar";
+import { setupAppearance } from "./ui/appearance";
+import { previewTarget, transportMeter } from "./ui/transport";
+import { eventsView, showEvent } from "./ui/events";
+import { createNavigator } from "./ui/navigator";
+import { destinations, type Destination } from "./lib/navigate";
+import { notation } from "./data/notation";
+import { languageView, paintLanguage, revealImplementation } from "./ui/language";
+import type { RuntimeEntry } from "./lib/runtime-index";
 import { learningView, learningResults, updateLearningOutline } from "./ui/learning";
 import { normalizeFavorites } from "./lib/library";
 import { effectComparison, exampleTrack, sheetMarkdown, sheets } from "./data/cheatsheets";
@@ -17,7 +26,8 @@ import { normalizeRework, reworkDefaults, reworkCode, type Rework } from "./lib/
 import { reworkView } from "./ui/rework";
 import { focusDrumPad, loopView, paintLoop } from "./ui/loop";
 import { createEditor } from "./ui/editor";
-import type { SuggestionOrder } from "./lib/code-assist";
+import { indexRuntime, type SuggestionOrder } from "./lib/code-assist";
+import { normalizeCodeFormat, type CodeFormat } from "./lib/format-code";
 import type { CompileProblem } from "./lib/diagnostics";
 import { paintPlayer, playerView, uniqueRanges } from "./ui/player";
 import type { LiveFrame } from "./lib/live";
@@ -30,6 +40,7 @@ import {
 } from "./lib/song";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { bundledSongs } from "./data/registry";
+import newSongTemplate from "../songs/new-song.strudel?raw";
 import {
   REGISTRY_STORAGE, REGISTRY_LIMITS, normalizeRecord, parseRegistry, mergeRegistry,
   registryDocument, newSongId, songFragment, songIdFromFragment, studySource,
@@ -109,13 +120,18 @@ try {
 let removedSong: SongRecord | undefined;
 let previousRecord: SongRecord | undefined;
 let song: Song = saved.song ? normalizeSong(saved.song) : defaultSong();
+const DEFAULT_SONG_STORAGE = "strudelgedudel-default-song";
+const storedDefaultSong = readStorage(DEFAULT_SONG_STORAGE);
+let defaultSongId = typeof storedDefaultSong === "string" ? storedDefaultSong : "";
+const startupSong = recordFor(defaultSongId);
+const hasDraft = typeof saved.code === "string" && saved.code.length <= 60000;
 let code: string =
-  typeof saved.code === "string" && saved.code.length <= 60000
+  hasDraft
     ? saved.code.replace(/\r\n?/g, "\n")
-    : firstBuild ? loopCode : freshStudio ? starter.code : 'note("c3 [eb3 g3] bb3 g3")\n  .s("triangle")\n  .lpf(sine.range(400, 2400).slow(4))\n  .room(0.35)\n  .gain(0.45)';
+    : startupSong?.code ?? (firstBuild ? loopCode : freshStudio ? starter.code : 'note("c3 [eb3 g3] bb3 g3")\n  .s("triangle")\n  .lpf(sine.range(400, 2400).slow(4))\n  .room(0.35)\n  .gain(0.45)');
 const tempo = (value: unknown) =>
   Math.max(30, Math.min(240, Number(value) || 108));
-let bpm = tempo(firstBuild ? loop.bpm : freshStudio ? starter.bpm : saved.bpm);
+let bpm = tempo(!hasDraft && startupSong ? startupSong.bpm : firstBuild ? loop.bpm : freshStudio ? starter.bpm : saved.bpm);
 let completed: string[] = Array.isArray(saved.completed)
   ? saved.completed.filter((v: unknown) => typeof v === "string").slice(0, 100)
   : [];
@@ -140,6 +156,8 @@ let liveFrame: LiveFrame | null = null, liveSource = "";
 const defaultFollow = readStorage("strudel-atlas-follow").enabled !== false;
 const SUGGESTION_STORAGE = "strudelgedudel-suggestion-order";
 let suggestionOrder: SuggestionOrder = readStorage(SUGGESTION_STORAGE) === "alphabetic" ? "alphabetic" : "use-case";
+const FORMAT_STORAGE = "strudelgedudel-code-format";
+let codeFormat = normalizeCodeFormat(readStorage(FORMAT_STORAGE));
 let focusedId: string | undefined,
   activeId = panels(layout)[0].id;
 let previousCode: string | undefined,
@@ -159,10 +177,12 @@ let referenceUrl = "",
   loopEnabled = false,
   taps: number[] = [];
 const paneElements = new Map<string, HTMLElement>();
+let runtimeNames: RuntimeEntry[] = [];
 const paneResize = new ResizeObserver(() => paintPlayback());
 const toolHistory = new Map<string, Partial<Record<PanelView, Panel>>>();
 const navigationGroup: Partial<Record<PanelView, PanelView>> = {
   sheets: "lessons",
+  language: "language", research: "research",
   builder: "builder", rework: "rework", player: "player", registry: "registry", recording: "registry", lessons: "lessons", functions: "functions", detail: "functions", reference: "reference", song: "song", editor: "editor",
 };
 const dividerElements = new Map<string, HTMLElement>();
@@ -242,8 +262,25 @@ const narrowViewport = matchMedia("(max-width:760px)");
 $("#app").innerHTML = studioToolbar(viewOptions("lessons"), displayMode);
 $<HTMLInputElement>('.global-tempo input').value = String(bpm);
 const workspace = $("#workspace");
+workspace.addEventListener("toggle", event => {
+  const el = event.target;
+  if (el instanceof HTMLDetailsElement && el.matches("[data-implementation]")) void revealImplementation(el);
+}, true);
 if (firstBuild) save();
 const optionsPanel = $("#workspace-options");
+setupAppearance(optionsPanel, toast);
+const paintMeter = transportMeter();
+let preview: ReturnType<typeof previewTarget> | undefined;
+function clearPreview() {
+  preview?.clear();
+  preview = undefined;
+}
+function previewExample(button: HTMLElement, source: string) {
+  if (preview?.button === button) return stopPlayback();
+  audio.evaluate(source, bpm, true);
+  preview = previewTarget(button, source);
+  paintPlayback();
+}
 $("#workspace-button").addEventListener("click", () => $("#more-tools").hidePopover());
 if (nativeStudio) document.body.classList.add("desktop-studio");
 function positionOptions() {
@@ -268,6 +305,11 @@ function pauseReferences() {
 }
 const audio = createAudioClient($("#engine-mount"), {
   status,
+  ready(names) {
+    runtimeNames = names;
+    indexRuntime(names);
+    for (const root of $$('.pane[data-view="language"] .pane-body')) paintLanguage(root, names);
+  },
   diagnostic(source, problem) {
     if (source !== code) {
       if (problem) status("The earlier draft failed. Compile the current edit to check it.", true);
@@ -291,13 +333,15 @@ const audio = createAudioClient($("#engine-mount"), {
   transport(isPlaying, isEvaluating) {
     playing = isPlaying;
     evaluating = isEvaluating;
+    if (!playing && !evaluating) clearPreview();
     paintPlayback();
   },
-  result(nextEvents, total) {
+  result(nextEvents, total, source) {
+    if (preview) return;
     events = nextEvents;
     totalEvents = total;
     inspected = true;
-    eventsStale = false;
+    eventsStale = source !== code;
     refreshEvents();
   },
   live(frame, source) {
@@ -305,7 +349,7 @@ const audio = createAudioClient($("#engine-mount"), {
     liveSource = source;
     paintPlayback();
   },
-  beforePlay: pauseReferences,
+  beforePlay() { clearPreview(); pauseReferences(); },
 });
 function updateTransport() {
   const button = $("#main-transport");
@@ -317,7 +361,13 @@ function updateTransport() {
     button.title = evaluating ? "Cancel the pending evaluation" : playing ? "Stop playback (Esc)" : "Play the current code";
   }
   button.classList.toggle("is-running", playing || evaluating);
-  $('[data-action="apply-edits"]').hidden = !playing || evaluating || code === liveSource;
+  const apply = $('[data-action="apply-edits"]');
+  apply.hidden = !playing || evaluating || (!preview && code === liveSource);
+  const labelApply = preview ? "Play draft" : "Apply";
+  if (apply.textContent !== labelApply) {
+    apply.textContent = labelApply;
+    apply.setAttribute("aria-label", preview ? "Play draft" : "Apply edits");
+  }
   $<HTMLButtonElement>("#undo-load").disabled = previousCode === undefined;
 }
 function paintProblems(scroll = false) {
@@ -338,37 +388,43 @@ function paintProblems(scroll = false) {
 }
 function paintPlayback() {
   const dirty = playing && code !== liveSource;
-  const ranges = !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
+  const ranges = !preview && !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
+  if (preview && liveFrame && preview.source === liveSource) preview.paint(uniqueRanges(liveFrame.active, liveSource.length));
   for (const [id, editor] of editors) {
     const pane = paneElements.get(id);
+    if (pane?.hidden) { editor.paintStage(null); continue; }
     const follow = !pane?.hidden && pane?.querySelector<HTMLInputElement>('[data-field="follow"]')?.checked === true;
     editor.mark(ranges, follow);
-    editor.paintStage(pane?.hidden ? null : liveFrame);
+    editor.paintStage(liveFrame);
+    const state = pane?.querySelector(".draft-state");
+    const message = preview ? "Preview · draft unchanged" : dirty ? "Edited · Apply to hear" : playing ? "Playing this version" : "Local draft";
+    if (state && state.textContent !== message) state.textContent = message;
   }
   const sounding = playing ? liveSource : code;
   const drums = drumEditions.has(sounding);
   const full = fullEditions.has(sounding);
-  const title = drums || full ? starter.title : savedSongs.find(s => s.code === sounding)?.title ||
-    (sounding === loopCode ? loop.title.trim() || "My loop" : "Current draft");
+  const title = preview ? "Preview · " + preview.title : drums || full ? starter.title : savedSongs.find(s => s.code === sounding)?.title ||
+    (sounding === loopCode ? loop.title.trim() || "My loop" : sounding.startsWith("// New song in D minor") ? "New song · D minor" : "Current draft");
+  paintMeter(liveFrame, title);
   const bar = liveFrame?.bar ?? 1;
   const section = full && starterSections.find(s => bar > s.startCycle && bar <= s.startCycle + s.cycles);
   const caption = drums ? "Drums only · " + drumEntry.name : full ? (
     !playing ? "Drums enter at bar " + (drumEntry.startCycle + 1) + "." :
     section ? section.name + " · bars " + (section.startCycle + 1) + "–" + (section.startCycle + section.cycles) : "End of arrangement"
   ) : "";
-  for (const root of $$('[data-view="player"] .pane-body')) {
+  for (const pane of paneElements.values()) {
+    if (pane.hidden || pane.dataset.view !== "player") continue;
+    const root = pane.querySelector<HTMLElement>(".pane-body")!;
     paintPlayer(root, { frame: liveFrame, source: liveSource, title, caption, bpm, playing, dirty,
       practice: !dirty && !evaluating ? (full ? "drums" : drums ? "full" : "") : "" });
   }
-  for (const root of $$(".loop-builder")) {
-    const linked = isLoopDraft() && !dirty;
+  for (const pane of paneElements.values()) {
+    if (pane.hidden || pane.dataset.view !== "builder") continue;
+    const root = pane.querySelector<HTMLElement>(".loop-builder")!;
+    const linked = isLoopDraft() && !dirty && !preview;
     const p = getPanel(root), view = normalizeLoopView(p?.loopView);
     const start = paintLoop(root, linked && playing ? liveFrame : null, linked && playing, loop, view);
     if (p) p.loopView = { ...view, start };
-  }
-  for (const el of $$(".draft-state")) {
-    const label = dirty ? "Edited · apply edits to hear this version" : playing ? "Playing this version" : "Changes save on this device";
-    if (el.textContent !== label) el.textContent = label;
   }
   updateTransport();
 }
@@ -382,6 +438,7 @@ function togglePlayback() {
   else audio.evaluate(code, bpm, true);
 }
 function inspectDraft() {
+  clearPreview();
   const leaves = panels(layout);
   if (leaves.some(p => p.view === "events")) openTool("events");
   else addPane("events", undefined, leaves.find(p => p.view === "editor")?.id || activeId, "rows");
@@ -448,6 +505,11 @@ function loadCode(value: string, nextBpm?: number, nextLoop?: Loop, showEditor =
   status(
     "Code loaded. Press Play to hear it.",
   );
+}
+function startNewSong() {
+  loadCode(newSongTemplate, 120);
+  openTool("editor");
+  editors.get(activeId)?.reveal({ from: 0, to: 0 });
 }
 function syncCode(exceptId?: string, changes?: ChangeSet) {
   if (failedDraft && failedDraft.source !== code) {
@@ -552,15 +614,6 @@ function snapshotsHTML() {
 function refreshSnapshots() {
   $$(".snapshots").forEach((e) => (e.innerHTML = snapshotsHTML()));
 }
-function eventsHTML() {
-  if (!inspected)
-    return `<p>Inspect or play the code draft to see its events.</p>${action("inspect", "Inspect current code")}`;
-  const voices = [
-    ...new Set(events.map((e) => String(e.value.s ?? "pattern"))),
-  ];
-  const height = Math.max(96, Math.min(voices.length, 8) * 29 + 32);
-  return `<div class="row-heading"><p>${totalEvents} events in cycles 0–4${totalEvents > 512 ? " · first 512 shown" : ""}</p>${action("inspect", "Inspect again")}</div>${eventsStale ? '<p class="notice">Code has changed since this inspection.</p>' : ""}<div class="timeline" style="height:${height}px"><div class="ruler">${[0, 1, 2, 3].map((i) => `<span>${i}</span>`).join("")}</div><div class="event-grid">${events.map((e) => `<span class="event" style="left:${Math.max(0, (e.begin / 4) * 100)}%;width:${Math.max(0.35, ((Math.min(4, e.end) - Math.max(0, e.begin)) / 4) * 100)}%;top:${Math.min(7, voices.indexOf(String(e.value.s ?? "pattern"))) * 29 + 6}px" title="${esc(JSON.stringify(e.value))} · ${e.begin.toFixed(3)}–${e.end.toFixed(3)} cycles">${esc(e.value.note ?? e.value.s ?? "•")}</span>`).join("")}</div></div><p class="help">Horizontal position is time in cycles; width is event duration. Rows group sounds (up to eight). Hover an event for values.</p><details><summary>Event values (first 64)</summary><pre class="event-data">${esc(JSON.stringify(events.slice(0, 64), null, 2))}</pre></details>`;
-}
 function refreshEvents() {
   panels(layout)
     .filter((p) => p.view === "events")
@@ -577,22 +630,24 @@ function bodyFor(p: Panel): string {
       return reworkView(rework, [...bundledSongs, ...savedSongs], p.subject, code);
     case "functions":
       return catalogView(p, favorites);
+    case "language":
+      return languageView(p);
     case "detail":
       return action("back-functions", "Back to functions", 'class="back-link"') + detailView(p, favorites);
     case "editor":
-      return editorView(p.editorMode, suggestionOrder);
+      return editorView(p.editorMode, suggestionOrder, codeFormat);
     case "controllers":
       return controllersView();
     case "player":
       return playerView();
     case "events":
-      return eventsHTML();
+      return eventsView(events, totalEvents, inspected, eventsStale);
     case "lessons":
       return learningView(p, completed, favorites);
     case "registry":
-      return registryView(p, bundledSongs, savedSongs, !!removedSong);
+      return registryView(p, bundledSongs, savedSongs, !!removedSong, recordFor(defaultSongId));
     case "recording":
-      return action("show-registry", "Back to songs", 'class="back-link"') + recordingView(p, recordFor(p.subject), bundledSongs.some(s => s.id === p.subject));
+      return action("show-registry", "Back to songs", 'class="back-link"') + recordingView(p, recordFor(p.subject), bundledSongs.some(s => s.id === p.subject), p.subject === defaultSongId);
     case "song":
     case "track":
     case "section":
@@ -652,6 +707,7 @@ function renderBody(p: Panel) {
   }
   el.dataset.editorMode = p.editorMode ?? "development";
   el.dataset.readerSubject = p.subject || "";
+  if (p.view === "language") paintLanguage(body, runtimeNames);
   if (p.view === "controllers") controllers.paint(body.querySelector(".controller-panel")!);
   if (["lessons", "functions"].includes(p.view) && p.subject &&
       (previousSubject !== p.subject || previousView !== p.view)) scrollReader(p, p.subject);
@@ -671,10 +727,11 @@ function renderBody(p: Panel) {
     editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, body.querySelector(".performance-stage")!,
       code, (value, changes) => editSource(value, p.id, changes), toast, () => suggestionOrder,
       subject => {
+        if (subject.startsWith("runtime:")) return openLanguage(subject.slice(8));
         const existing = panels(layout).find(pane => pane.view === "detail");
         if (existing) { changePanel(existing, { subject }); openTool("detail"); }
         else addPane("detail", subject, p.id);
-      }));
+      }, () => codeFormat));
     if (failedDraft) paintProblems();
     body.querySelector<HTMLInputElement>('[data-field="follow"]')!.checked = p.editorFollow ?? defaultFollow;
     refreshSnapshots();
@@ -832,6 +889,58 @@ function updateToolNavigation() {
     else button.removeAttribute("aria-current");
   }
 }
+function targetEditor() {
+  const id = editors.has(activeId) ? activeId : editors.keys().next().value;
+  if (id) {
+    if (focusedId && focusedId !== id) { focusedId = undefined; renderWorkspace(); }
+    activate(id);
+  } else openTool("editor");
+  return editors.get(activeId);
+}
+function openLanguage(key: string) {
+  const mini = key.startsWith("mini:") ? Number(key.slice(5)) : -1;
+  const query = mini >= 0 ? notation[mini]?.[1] : key;
+  openTool("language");
+  const p = panels(layout).find(p => p.id === activeId && p.view === "language");
+  if (!p) return;
+  changePanel(p, { query, category: mini >= 0 ? "Mini-notation" : "All names" });
+  const row = paneElements.get(p.id)?.querySelector<HTMLDetailsElement>(
+    mini >= 0 ? `[data-notation="${mini}"]` : `[data-runtime-name="${CSS.escape(key)}"]`);
+  if (row) { row.open = true; row.querySelector("summary")?.focus(); }
+}
+function navigate(item: Destination) {
+  const { kind, target } = item;
+  if (kind === "Songs") return showRecord(target);
+  if (kind === "Draft") return targetEditor()?.reveal({ from: item.from!, to: item.to! });
+  if (kind === "Language") return openLanguage(target);
+  if (kind === "Functions" || kind === "Learn") {
+    const view = kind === "Functions" ? "functions" : "lessons";
+    openTool(view);
+    const p = panels(layout).find(p => p.id === activeId && p.view === view);
+    if (p) {
+      changePanel(p, { subject: target, query: "", category: undefined, favoritesOnly: false });
+      scrollReader(p, target, true);
+    }
+    return;
+  }
+  if (target === "new") return startNewSong();
+  if (target === "save") return $('[data-action="save-version"]').click();
+  if (target === "workspace") return optionsPanel.showPopover();
+  if (target === "reference") return $('[data-action="transcribe"]').click();
+  if (target === "editor") return targetEditor()?.focus();
+  if (target === "format") return targetEditor()?.format();
+  if (target === "formatting" || target === "snapshot" || target.startsWith("split-")) {
+    if (!targetEditor()) return;
+    const pane = paneElements.get(activeId)!;
+    if (target !== "formatting") return pane.querySelector<HTMLButtonElement>(`[data-action="${target}"]`)?.click();
+    pane.querySelector<HTMLButtonElement>('[data-mode="development"]')!.click();
+    for (const el of pane.querySelectorAll<HTMLDetailsElement>(".editor-tools, .format-options")) el.open = true;
+    pane.querySelector<HTMLElement>("[data-code-format]")?.focus();
+    return;
+  }
+  if (Object.hasOwn(PANEL_VIEWS, target)) openTool(target as PanelView);
+}
+const goTo = createNavigator(() => destinations(code, [...savedSongs, ...bundledSongs], runtimeNames), navigate);
 function switchTool(p: Panel, view: PanelView, subject?: string) {
   const history = toolHistory.get(p.id) || {};
   history[p.view] = p;
@@ -1098,6 +1207,13 @@ document.addEventListener("keydown", (event) => {
 });
 window.addEventListener("keydown", event => {
   const target = event.target as Element;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.code === "KeyK") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) goTo(event.shiftKey ? "Draft" : "All");
+    return;
+  }
+  if (target.closest("dialog[open]")) return;
   if (event.key === "Escape") {
     const menu = document.querySelector<HTMLDetailsElement>(".pane-menu[open]");
     if (menu) {
@@ -1131,10 +1247,35 @@ window.addEventListener("keydown", event => {
   }
 }, true);
 
+function syncTypeIndent(row: Element) {
+  const kind = row.querySelector<HTMLSelectElement>("[data-chain-category]")!.value;
+  row.querySelector<HTMLSelectElement>("[data-chain-type-depth]")!.value = String(codeFormat.typeDepths[kind] ?? 0);
+}
+function updateCodeFormat(next: CodeFormat) {
+  const width = codeFormat.indent;
+  codeFormat = normalizeCodeFormat(next);
+  for (const selector of $$<HTMLSelectElement>("[data-code-format]"))
+    selector.value = String(codeFormat[selector.dataset.codeFormat as keyof CodeFormat]);
+  $$(".type-indent").forEach(syncTypeIndent);
+  if (width !== codeFormat.indent) for (const editor of editors.values()) editor.setIndentation(codeFormat.indent);
+  try { localStorage.setItem(FORMAT_STORAGE, JSON.stringify(codeFormat)); }
+  catch { toast("Could not save formatting preferences."); }
+}
 document.addEventListener("input", (event) => {
   const el = event.target as HTMLInputElement,
     field = el.dataset.field,
     p = getPanel(el);
+  const row = el.closest(".type-indent");
+  if (row) {
+    if (el.matches("[data-chain-category]")) return syncTypeIndent(row);
+    const category = row.querySelector<HTMLSelectElement>("[data-chain-category]")!.value;
+    return updateCodeFormat({ ...codeFormat, typeDepths: { ...codeFormat.typeDepths, [category]: Number(el.value) } });
+  }
+  const setting = el.dataset.codeFormat as Exclude<keyof CodeFormat, "typeDepths"> | undefined;
+  if (setting && Object.hasOwn(codeFormat, setting)) {
+    updateCodeFormat({ ...codeFormat, [setting]: setting === "chains" ? el.value : Number(el.value) });
+    return;
+  }
   if (field === "follow" && p?.view === "editor") {
     changePanel(p, { editorFollow: el.checked }, false);
     return;
@@ -1149,6 +1290,10 @@ document.addEventListener("input", (event) => {
     paneElements.get(p.id)!.querySelector(".catalog-results")!.innerHTML =
       catalogResults({ ...p, query: el.value }, favorites);
     paneScroller(paneElements.get(p.id)!.querySelector(".pane-body")!).scrollTop = 0;
+  }
+  if ((field === "language-search" || field === "language-scope") && p) {
+    changePanel(p, field === "language-search" ? { query: el.value } : { category: el.value }, false);
+    paintLanguage(paneElements.get(p.id)!.querySelector<HTMLElement>(".pane-body")!, runtimeNames);
   }
   if (field === "learning-search" && p) {
     changePanel(p, { query: el.value }, false);
@@ -1384,7 +1529,17 @@ document.addEventListener("click", (event) => {
   if (optionsPanel.contains(el)) optionsPanel.hidePopover();
   if ($("#more-tools").contains(el)) $("#more-tools").hidePopover();
   if (name === "back-functions") openTool("functions");
-  if (name === "open-tool") openTool(el.dataset.tool as PanelView);
+  if (name === "open-tool") {
+    const view = el.dataset.tool as PanelView;
+    openTool(view);
+    if (view === "editor") editors.get(activeId)?.focus();
+  }
+  if (name === "navigate") goTo();
+  if (name === "outline") goTo("Draft");
+  if (name === "language-example" && subject) navigate({ kind: "Functions", target: subject, label: "", detail: "" });
+  if (name === "notation-load" && notation[Number(el.dataset.index)]) loadCode(notation[Number(el.dataset.index)][3]);
+  if (name === "more-language" && p) paintLanguage(paneElements.get(p.id)!.querySelector<HTMLElement>(".pane-body")!, runtimeNames, Number(el.dataset.limit));
+  if (name === "new-song") startNewSong();
   if (name === "toggle-notes") setNotes(el, el.getAttribute("aria-expanded") !== "true");
   if (name === "toggle-controller" && ["pad", "midi", "x1"].includes(el.dataset.controllerSource || ""))
     void controllers.toggle(el.dataset.controllerSource as ControllerSource);
@@ -1441,6 +1596,7 @@ document.addEventListener("click", (event) => {
   if (name === "loop-mute" && el.dataset.voice && Object.hasOwn(loop.muted, el.dataset.voice))
     changeLoop(() => { const voice = el.dataset.voice as keyof Loop["muted"]; loop.muted[voice] = !loop.muted[voice]; });
   if (name === "find-code" && p) editors.get(p.id)?.find();
+  if (name === "format-code" && p) editors.get(p.id)?.format();
   if (name === "suggest-code" && p) editors.get(p.id)?.suggest();
   if (name === "definition-code" && p) editors.get(p.id)?.definition();
   if (name === "back-code" && p) editors.get(p.id)?.back();
@@ -1463,9 +1619,10 @@ document.addEventListener("click", (event) => {
       pane.querySelector<HTMLElement>('.reader-tabs [aria-pressed="true"]'))?.focus({ preventScroll: true });
   }
   if (name === "sheet-track") loadCode(exampleTrack, 120);
-  if (name === "sheet-compare") {
+  if (name === "sheet-compare" || name === "preview-effect") {
     const effect = sheets.effects.groups.flatMap(group => group.entries).find(row => row.id === el.dataset.effect);
-    if (effect) loadCode(effectComparison(effect), 120);
+    if (effect && name === "preview-effect") previewExample(el, effectComparison(effect));
+    else if (effect) loadCode(effectComparison(effect), 120);
   }
   if (name === "save-sheet" && (el.dataset.sheet === "track" || el.dataset.sheet === "effects"))
     download("strudel-" + el.dataset.sheet + ".md", sheetMarkdown(el.dataset.sheet), "text/markdown");
@@ -1528,6 +1685,11 @@ document.addEventListener("click", (event) => {
     const value = functionCode(subject);
     if (value) loadCode(value);
   }
+  if (name === "preview-function") {
+    const source = functionCode(subject);
+    if (source) previewExample(el, source);
+  }
+  if (name === "preview-lesson" && p) previewExample(el, lessonState({ ...p, subject }).step.code);
   if (name === "locate-token" && event.detail === 0) locateToken(el);
   if (name === "toggle-play") togglePlayback();
   if (name === "apply-edits") {
@@ -1535,6 +1697,12 @@ document.addEventListener("click", (event) => {
     (editors.get(activeId) || editors.values().next().value)?.focus();
   }
   if (name === "inspect") inspectDraft();
+  if (name === "inspect-hit" && p?.view === "events") {
+    const hit = events[Number(el.dataset.hit)];
+    if (hit) showEvent(paneElements.get(p.id)!, el, hit, eventsStale ? null : code);
+  }
+  if (name === "event-location" && !eventsStale)
+    targetEditor()?.reveal({ from: Number(el.dataset.from), to: Number(el.dataset.to) });
   if (name === "practice" && (fullEditions.has(code) || drumEditions.has(code))) {
     loadCode(drumEditions.has(code) ? starter.code : drumLoop, starter.bpm);
     audio.evaluate(code, bpm, true);
@@ -1741,6 +1909,18 @@ document.addEventListener("click", (event) => {
   }
   const entry = recordFor(el.dataset.songId);
   if (entry) {
+    if (name === "default-record") {
+      const next = entry.id === defaultSongId ? "" : entry.id;
+      try {
+        localStorage.setItem(DEFAULT_SONG_STORAGE, JSON.stringify(next));
+        defaultSongId = next;
+        refreshRegistry();
+        if (p) paneElements.get(p.id)?.querySelector<HTMLElement>('[data-action="default-record"]')?.focus({ preventScroll: true });
+        toast(next ? "Default song set to " + entry.title + "." : "Default song cleared.");
+      } catch {
+        toast("Could not save the default song.");
+      }
+    }
     if (name === "section-beside" && p) {
       const ids = new Set(panels(layout).map(p => p.id));
       addPane("recording", entry.id, p.id);
@@ -1871,7 +2051,8 @@ window.addEventListener("pagehide", () => {
 
 declare global { interface Window { atlasDesktop?: { onCommand(callback: (command: string) => void): void } } }
 window.atlasDesktop?.onCommand(command => {
-  if (command === "play") audio.evaluate(code, bpm, true);
+  if (command === "new-song") startNewSong();
+  else if (command === "play") audio.evaluate(code, bpm, true);
   else if (command === "inspect") inspectDraft();
   else if (command === "stop") stopPlayback();
   else if (command === "build-loop") openTool("builder");

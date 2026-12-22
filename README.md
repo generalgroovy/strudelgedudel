@@ -6,7 +6,9 @@ A standalone Windows and Linux music studio for learning Strudel, playing patter
 
 Open **strudelgedudel** from your desktop or Applications menu.
 
-- **Learn** groups the lessons into Start, Build, Master, and Reference. The chapter list stays in view while the lesson text scrolls. Narrow panes use fixed Chapter and Section selectors. **Play** beside an example opens its code and plays it. **Undo** brings back your draft.
+Press **Ctrl+K** to find a tool, lesson, function, language entry or song. Type **@** to jump to a draft name or **>** for commands. **Ctrl+Shift+K** opens the draft outline.
+
+- **Learn** keeps the chapter list in view. Narrow panes use fixed Chapter and Section selectors. **Preview** plays an example on the shared transport and leaves your draft intact. **Load** puts it in Code. **Load ▶** also plays it. **Undo** brings back your draft.
 
   - **Start:** cycles, notes, subdivisions, and a first beat you can save.
   - **Build:** drum grooves, synthesis, harmony, mixing, and track recipes.
@@ -19,9 +21,13 @@ In Code, choose **Development** for editing and inspection or **Performance** fo
 
 Type a dot after a pattern for methods grouped by job. Inside `sound()` or `s()`, choose a built-in synth, percussion sound or sample named in a literal `samples({…})` call in the draft. Known JavaScript values and local object methods get their own proposals.
 
-**Play**, **BPM**, **Undo** and **Save** are shared. **Songs** opens saved versions. **Code** opens beside the current tool. **Tools** holds the player, Rework, arrangement and workspace settings.
+**Play**, **BPM**, **Undo** and **Save** are shared. Click the bar and beat display for the live player. **Songs** opens saved versions. **Code** opens beside the current tool. **Tools → Workspace** sets the layout, theme, code size and spacing.
 
-[Technical breakdown](docs/TECHNICAL-OVERVIEW.md) covers the stack, playback, storage and source files.
+Choose **Songs → New song** to load the commented [song template](songs/new-song.strudel). The top controls select a part to audition or a way to write its pattern. The default beat aligns kick, snare and hats across eight 32nd-note slots per beat. **Save** gives your version a name.
+
+Open a saved song's details and choose **Default song** to make it available from **Songs → Open default**. The app resumes your last draft on startup and uses the default when there is no draft to resume.
+
+[Technical breakdown](docs/TECHNICAL-OVERVIEW.md) · [Design prompt](docs/STUDIO-BRIEF.md) · [IDE, DAW and Strudel research](docs/WORKBENCH-RESEARCH.md)
 
 [Windows and Linux downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest)
 
@@ -49,6 +55,7 @@ Type `bassl` on an empty line and accept **bassline** with **Enter**. The editor
 | --- | --- |
 | Find a function or a snippet | Start typing, press **Ctrl+Space**, or click **Suggest code**. Use the arrow keys and **Enter** to insert. Try `drumloop`, `layers`, or `songform` on an empty line. |
 | Add an effect | Type `.lp` after a pattern and choose `lpf`. **Ctrl+Space** inside the empty call offers starting cutoff values. `filterSweep` and `echoSend` insert editable effect chains. |
+| Adjust a value | Click inside `.lpf(900)` and move the slider. It edits one number. **Ctrl+Z** restores the old value. **Ctrl+Enter** applies the edit to playback. |
 | Pick a musical value | Suggest instruments in `sound()`, pitches in `note()`, scales in `.scale()` and chord symbols in `chord()`. Empty calls insert quotes for these values. In a pattern string the editor completes the current token. |
 | Understand an unfamiliar call | Hover to read its signature or press **F12** on the Strudel function to open its reference beside Code. Inside a call, the strip below the code marks the current parameter. |
 | Find a part in a long track | Place the cursor on a local variable or a property of a named object literal. **F12** selects its declaration, and **Alt+Left** returns. Both actions also appear in **Draft tools & snapshots**. |
@@ -57,8 +64,10 @@ Type `bassl` on an empty line and accept **bassline** with **Enter**. The editor
 Suggestions work offline using the function atlas, strudelgedudel helpers, built-in synths and names in your draft. Next to **Suggest code**, choose **By use** for grouped results or **A–Z** for a flat alphabetical list. The choice is saved on this device. **Esc** dismisses the suggestion list first during playback.
 
 - Double-click a note inside `"c4 e4 g4"` to select the phrase. Type `[` to turn it into `"[c4 e4 g4]"`. The inner text stays selected. Parentheses, square brackets, braces, angle brackets, both quotes and backticks work on selections, including multiple lines. **Ctrl+Z** unwraps the selection. With an empty selection, typing `note(` supplies the closing parenthesis. Typing the closer moves the cursor past it.
-- Choose **Find / replace** or press **Ctrl+F** in Code. **F3** finds the next match. **Esc** closes the search panel. **Draft tools & snapshots → Go to line** jumps within longer tracks.
+- **Ctrl+F** formats selected code. With an empty selection it opens Find. **Format** or **Ctrl+Shift+F** formats the selection or the whole draft. Search for **Formatting settings** to choose a layout, spacing and chain depth. **Indent by function type** overrides the depth for individual groups such as Filters or Envelopes. **Ctrl+Z** undoes a format.
+- **Find / replace** opens search at any time. **F3** finds the next match. **Esc** closes search. **Draft tools & snapshots → Go to line** jumps within longer tracks.
 - Press **Ctrl+Enter** to compile and play, or choose **Inspect events** to compile silently. If the draft fails, the Code pane displays the reason. A gutter marker and underline identify the source when a position is available. **Go to error** selects the relevant text. Editing clears the old diagnostic.
+- Select a block in **Events** to see its timing and parameters. Choose a token under **In code** to locate the note. Inspect again after a source edit.
 
 ### Learn beside the code
 
@@ -68,7 +77,9 @@ Click **☆** to save an item, then **Favorites** to find it again. Favorites wo
 
 **Functions** groups entries by category and shows the signature and example together. The arrow before a function or cheat sheet example opens its **Notes**. **Load**, **Beside**, the star and the docs link stay in the slim column to the right.
 
-In **Effects**, load an example and press **Play** to hear alternating plain and processed bars. **Download guide** saves either cheat sheet as Markdown.
+**Tools → Language** searches mini-notation, global names, Pattern members, controls and internal helpers in this build. Expand an entry for its form, event field and available parameter notes. **Implementation** shows indexed definitions from the installed packages. Some generated names have no individual documentation or single definition.
+
+In **Effects**, press **Preview** to compare plain and processed bars. **Download guide** saves either cheat sheet as Markdown.
 
 [Track basics](docs/TRACK-CHEAT-SHEET.md) · [Effects](docs/EFFECTS-CHEAT-SHEET.md)
 
@@ -76,7 +87,7 @@ In **Effects**, load an example and press **Play** to hear alternating plain and
 
 ### Follow playback
 
-Open **Tools → Songs → Breakbeat 199 → Load full song**, then choose **Player** to explore the original 199 BPM arrangement.
+Open **Songs → Breakbeat 199 → Load full song**, then choose **Tools → Player** to explore the original 199 BPM arrangement.
 
 1. Press **Play** to hear the full song, or **Play drum loop** to hear the percussion immediately. The player shows which section is sounding. **Play full song** returns from practice to the arrangement.
 2. Watch the amber words in the code as the notes play. Choose **Hold list** under **Playing code** to keep the current words available. Select one to jump to its line. **Resume list** follows the music again.

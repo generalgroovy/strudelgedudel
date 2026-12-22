@@ -1,0 +1,82 @@
+import { sections, searchDestinations, type SearchSection, type Destination } from "../lib/navigate";
+import { esc } from "./views";
+
+export function createNavigator(index: () => Destination[], open: (item: Destination) => void) {
+  const dialog = document.createElement("dialog");
+  dialog.id = "navigator";
+  dialog.setAttribute("aria-label", "Go to");
+  dialog.innerHTML = `<div class="go-input"><input role="combobox" aria-controls="go-list" aria-autocomplete="list" aria-expanded="true"
+    aria-label="Go to" autofocus autocomplete="off" placeholder="Search tools, code, lessons and songs">
+    <button aria-label="Close navigator" title="Close">Esc</button></div>
+    <div class="go-tabs" role="group" aria-label="Search in">${sections.map(s => `<button>${s}</button>`).join("")}</div>
+    <div id="go-list" role="listbox" aria-label="Results"></div>
+    <div class="go-footer"><span>↑ ↓ Select &nbsp; Enter Open</span><span>@ Draft &nbsp; &gt; Tools</span></div>`;
+  document.body.append(dialog);
+  const input = dialog.querySelector("input")!;
+  const list = dialog.querySelector<HTMLElement>("#go-list")!;
+  const tabs = [...dialog.querySelectorAll<HTMLButtonElement>(".go-tabs button")];
+  let all: Destination[] = [], results: Destination[] = [], current = 0, shown = 0;
+  let section: SearchSection = "All";
+  function append() {
+    const previous = shown;
+    shown = Math.min(shown + 40, results.length);
+    list.insertAdjacentHTML("beforeend", results.slice(previous, shown).map((item, offset) => {
+      const i = previous + offset;
+      return `<div role="option" aria-selected="false" id="go-${i}" data-go="${i}"><strong>${esc(item.label)}</strong><span>${esc(item.detail)}</span><small>${item.kind}</small></div>`;
+    }).join(""));
+  }
+  function select(index: number) {
+    if (!results.length) return;
+    list.children[current]?.setAttribute("aria-selected", "false");
+    current = Math.max(0, Math.min(results.length - 1, index));
+    while (current >= shown) append();
+    const item = list.children[current];
+    item.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", item.id);
+    if (current === 0) list.scrollTop = 0;
+    else item.scrollIntoView({ block: "nearest" });
+  }
+  function search() {
+    for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.textContent === section));
+    results = searchDestinations(all, input.value, section);
+    shown = current = 0;
+    list.replaceChildren();
+    input.removeAttribute("aria-activedescendant");
+    if (results.length) { append(); select(0); }
+    else list.innerHTML = '<p role="status">No matches.</p>';
+  }
+  function choose(i: number) {
+    const item = results[i];
+    if (!item) return;
+    dialog.close();
+    open(item);
+  }
+  dialog.querySelector(".go-input button")!.addEventListener("click", () => dialog.close());
+  for (const [i, tab] of tabs.entries()) tab.onclick = () => { section = sections[i]; search(); input.focus(); };
+  list.onscroll = () => {
+    if (shown < results.length && list.scrollTop + list.clientHeight >= list.scrollHeight - 80) append();
+  };
+  list.onclick = e => {
+    const option = (e.target as Element).closest<HTMLElement>("[data-go]");
+    if (option) choose(Number(option.dataset.go));
+  };
+  input.oninput = search;
+  input.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === "Enter") choose(current);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") select(current + (e.key === "ArrowDown" ? 1 : -1));
+    else return;
+    e.preventDefault();
+  };
+  dialog.addEventListener("close", () => { all = []; results = []; shown = 0; list.replaceChildren(); });
+  return (scope: SearchSection = "All") => {
+    if (dialog.open) { dialog.close(); return; }
+    if (document.querySelector("dialog[open]")) return;
+    all = index();
+    input.value = "";
+    section = scope;
+    dialog.showModal();
+    search();
+    input.focus();
+  };
+}

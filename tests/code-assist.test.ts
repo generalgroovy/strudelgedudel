@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
+import { javascriptLanguage } from "@codemirror/lang-javascript";
 import { foldable } from "@codemirror/language";
 import { callHelp, orderedProposals, parameterNames, proposeCode, symbolHelp } from "../src/lib/code-assist.ts";
 import { definitionAt } from "../src/lib/draft-symbols.ts";
@@ -58,6 +59,13 @@ test("semantic colors distinguish tracks, modulation and shadowed JavaScript var
   assert.equal(role(source.indexOf("bass")), "track");
   assert.equal(role(source.indexOf("wobble")), "signal");
   assert.equal(role(source.lastIndexOf("sine")), undefined);
+});
+test("semantic colors use a fresh parse before the editor has published it", () => {
+  const doc = "const wave = sine; { const sine = 3; sine; }";
+  const state = EditorState.create({ doc });
+  const tree = javascriptLanguage.parser.parse(doc);
+  assert.equal(codeColor(state, tree.resolveInner(doc.indexOf("sine") + 1)), "signal");
+  assert.equal(codeColor(state, tree.resolveInner(doc.lastIndexOf("sine") + 1)), undefined);
 });
 test("the same prefix offers the correct globals, methods, local variables and object keys", () => {
   const root = at("st|").labels, chain = at('note("c4").|').labels;

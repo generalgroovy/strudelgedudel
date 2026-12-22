@@ -1,0 +1,97 @@
+// New song in D minor
+// Play, then edit one part at a time. One cycle is one 4/4 bar.
+// The app starts this draft at 120 BPM. Use the BPM control to change it.
+// setcpm(120 / 4) // Uncomment to set the tempo in portable code.
+
+const PLAY = 'song' // song, loop, drums, bass, chords, melody, arp, fill
+const DRUMS = 'grid' // grid, compact, euclid, steps
+const BASS = 'notes' // notes, degrees
+const CHORDS = 'symbols' // symbols, notes, voices
+const MELODY = 'notes' // notes, degrees, midi, frequency, generated, chordTones
+
+// 1. Drums
+// Four beat groups per lane. Each bracket has eight 32nd-note slots.
+// Replace a ~ with a hit to keep the bar length. The sounds work offline.
+const kick = p => p.decay(0.13).sustain(0).release(0.03).gain(0.44)
+const snare = p => p.hpf(1450).decay(0.07).sustain(0).release(0.03).gain(0.21)
+const hat = p => p.hpf(6200).decay(0.025).sustain(0).release(0.02).gain(0.095)
+
+const kickGrid = kick(s(`
+  [sbd ~ ~ ~ ~ ~ ~ ~] [~ ~ ~ ~ ~ ~ sbd ~]
+  [sbd ~ ~ ~ ~ ~ ~ ~] [~ ~ ~ ~ sbd ~ ~ ~]
+`))
+const snareGrid = snare(s(`
+  [~ ~ ~ ~ ~ ~ ~ ~] [white ~ ~ ~ ~ ~ ~ ~]
+  [~ ~ ~ ~ ~ ~ ~ ~] [white ~ ~ ~ ~ ~ ~ ~]
+`))
+const hatGrid = hat(s(`
+  [pink ~ ~ ~ pink ~ ~ ~] [pink ~ ~ pink pink ~ ~ ~]
+  [pink ~ ~ ~ pink ~ ~ ~] [pink ~ ~ ~ pink ~ pink pink]
+`))
+
+const drumPatterns = {
+  grid: stack(kickGrid, snareGrid, hatGrid),
+  // * repeats. Nested brackets divide just that beat into smaller hits.
+  compact: stack(kick(s("sbd ~ sbd [~ sbd]")), snare(s("~ white ~ white")), hat(s("[pink*2] [pink*2] [pink*2] [pink ~ pink pink]"))),
+  // Euclidean (hits, slots, rotation) for evenly spread syncopation.
+  euclid: stack(kick(s("sbd(3,8)")), snare(s("~ white ~ white")), hat(s("pink(7,16,2)"))),
+  // beat uses numbered slots starting at zero. Commas layer the positions.
+  steps: stack(kick(s("sbd").beat("0,14,16,28", 32)), snare(s("white").beat("8,24", 32)), hatGrid)
+}
+const drums = drumPatterns[DRUMS]
+const fill = snare(s("~ ~ ~ [white ~ white [white white]]")).gain(0.12)
+// For a sample kit, load it with samples(...) and replace synth names
+// with the kit's kick, snare and hat names. See Learn → Samples, MIDI and other outputs.
+
+// 2. Bass and harmony
+// Angle brackets advance one item per bar. Keep roots and chords in the same order.
+const progression = "<Dm7 Bb^7 F^7 C7>"
+const bassPatterns = {
+  notes: note("<[d2 ~ d2 a2] [bb1 ~ bb1 f2] [f2 ~ f2 c3] [c2 ~ c2 g2]>"),
+  // Scale degrees start at 0. Negative degrees reach below the tonic.
+  degrees: n("<[0 ~ 0 4] [-2 ~ -2 2] [2 ~ 2 6] [-1 ~ -1 3]>").scale("D2:minor")
+}
+const bass = bassPatterns[BASS].sound("triangle").lpf(760).decay(0.16).sustain(0.35).release(0.1).gain(0.22)
+
+const chordPatterns = {
+  // Chord symbols choose notes from a voicing dictionary. Try a higher anchor.
+  symbols: chord(progression).anchor("a4").voicing(),
+  // Write exact notes with commas, or stack separate moving parts.
+  notes: note("<[d3,f3,a3,c4] [bb2,d3,f3,a3] [f3,a3,c4,e4] [c3,e3,g3,bb3]>"),
+  voices: stack(note("<d3 bb2 f3 c3>"), note("<f3 f3 a3 e3>"), note("<a3 a3 c4 g3>"), note("<c4 d4 e4 bb3>"))
+}
+const chords = chordPatterns[CHORDS].sound("triangle").attack(0.045).release(0.24).lpf(1900).room(0.16).gain(0.13)
+
+// 3. Melody and arpeggio
+// seq puts several events in one bar. cat plays each phrase on a separate bar.
+const chordTones = n("0 1 2 1 0 2 3 2").chord(progression).anchor("d5").voicing()
+const melodyPatterns = {
+  notes: note("<[a4 ~ d5 f5] [f5 ~ d5 a4] [c5 ~ e5 [f5 a5]] [g5 ~ e5 d5]>"),
+  degrees: n("<[4 ~ 7 9] [9 ~ 7 4] [6 ~ 8 [9 11]] [10 ~ 8 7]>").scale("D4:minor"),
+  midi: cat(seq(69, silence, 74, 77), seq(72, 76, 79, silence)).note(),
+  frequency: freq("440 ~ 587.33 698.46"),
+  // ribbon repeats the generated four-bar phrase. Change 31 for a new phrase.
+  generated: n(irand(9).segment(8).ribbon(31, 4)).scale("D4:minor"),
+  // Pick chord notes by index for a melody that follows the harmony.
+  chordTones
+}
+const lead = melodyPatterns[MELODY].sound("sine").attack(0.01).release(0.15).delay(0.16).delaytime(0.25).delayfeedback(0.26).gain(0.15)
+const arp = chordTones.sound("triangle").clip(0.5).pan(0.65).gain(0.09)
+
+// 4. Form
+// Listen to 'loop' while editing, then choose 'song' to hear the sections.
+// Each pair gives a number of bars and the voices to play there.
+const loop = stack(drums, bass, chords, lead)
+const song = arrange(
+  [4, stack(hatGrid, chords)],               // intro
+  [8, stack(drums, bass, chords)],           // groove
+  [4, stack(chords, arp)],                    // breakdown
+  [7, loop],                                 // return
+  [1, stack(loop, fill)],                    // turnaround
+  [4, stack(bass, chords)]                   // outro
+)
+
+// For live-coded parallel lanes, replace the last line with $: drums and $: bass
+// on separate lines, then add $: chords or $: lead.
+const parts = { song, loop, drums, bass, chords, melody: lead, arp, fill }
+parts[PLAY]

@@ -10,6 +10,7 @@ import {
 } from "../lib/song";
 import type { EditorMode, Panel } from "../lib/workspace";
 import type { SuggestionOrder } from "../lib/code-assist";
+import { chainCategories, type CodeFormat } from "../lib/format-code";
 import { matchesQuery } from "../lib/library";
 
 export const esc = (value: unknown) =>
@@ -73,7 +74,7 @@ export function catalogView(p: Panel, favorites: string[] = []) {
       <input type="search" data-field="search" aria-label="Search functions" value="${esc(p.query || "")}" placeholder="Find a function">
       <select data-field="category" aria-label="Category">${categories.map(c =>
         `<option${c === (p.category || categories[0]) ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
-      <div class="reader-tabs">${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}</div>
+      <div class="reader-tabs">${action("reader-filter", "All", `data-favorites="false" aria-pressed="${!p.favoritesOnly}"`)}${action("reader-filter", "Favorites", `data-favorites="true" aria-pressed="${!!p.favoritesOnly}"`)}${action("open-tool", "Language", 'data-tool="language" title="All runtime names and mini-notation"')}</div>
     </div>
     <div class="reader-scroll" tabindex="0" role="region" aria-label="Function results">
       <div class="catalog-results">${catalogResults(p, favorites)}</div>
@@ -109,26 +110,32 @@ function functionRow(paneId: string, f: typeof catalog[number], favorites: strin
       ${notes ? `<div id="${esc(notesId)}" class="reference-notes"${expanded ? "" : " hidden"}>${notes}</div>` : ""}
     </div>
     ${referenceActions(f.name, favoriteButton(`function:${f.id}`, f.name, favorites) +
+      action("preview-function", "Preview", `data-subject="${esc(f.id)}" title="Hear this example without loading it" aria-pressed="false"`) +
       action("load-function", "Load", `data-subject="${esc(f.id)}" aria-label="Load code" title="Load code into the draft"`) +
       action("open-beside", "Beside", `data-view="detail" data-subject="${esc(f.id)}" aria-label="Open beside" title="Open this function beside the list"`) +
       link(f.docs, "Docs"))}
   </article>`;
 }
 
-export function editorView(mode: EditorMode | undefined, order: SuggestionOrder) {
+export function editorView(mode: EditorMode | undefined, order: SuggestionOrder, formatting: CodeFormat) {
+  const selector = (key: Exclude<keyof CodeFormat, "typeDepths">, label: string, values: [string | number, string][]) =>
+    `<label>${label}<select data-code-format="${key}" aria-label="${label}">${values.map(([value, name]) =>
+      `<option value="${value}"${formatting[key] === value ? " selected" : ""}>${name}</option>`).join("")}</select></label>`;
   return `<div class="editor-heading">
     <div class="editor-modes" role="group" aria-label="Coding mode">
       ${action("editor-mode", "Development", `data-mode="development" aria-pressed="${mode !== "performance"}"`)}
       ${action("editor-mode", "Performance", `data-mode="performance" aria-pressed="${mode === "performance"}"`)}
     </div>
+    ${action("outline", "Outline", 'title="Jump to a definition (Ctrl+Shift+K)"')}
     <label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
+    <div class="song-choices" role="group" aria-label="Song variations" hidden></div>
     <figure class="performance-stage"${mode === "performance" ? "" : " hidden"}>
       <canvas aria-hidden="true"></canvas><figcaption data-stage-caption>Play to animate the pattern</figcaption>
     </figure>
     <div class="editor-mount"></div>
     <aside class="compile-problem" aria-label="Compilation error" hidden><div><strong data-error-location></strong> <span data-error-message></span></div>
       ${action("go-to-error", "Go to error", "hidden")}<details hidden><summary>Compiler details</summary><code data-error-detail></code></details></aside>
-    <div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Space · Suggestions &nbsp; Ctrl+Enter · Play / apply edits</span></div>
+    <div class="editor-foot"><span class="draft-state"></span><span>Ctrl+Space Suggest &nbsp; Ctrl+Enter Play</span><span data-caret></span></div>
     <div class="editor-secondary">
       <div class="suggestion-tools">
         ${action("suggest-code", "Suggest code", 'title="Show suggestions at the cursor (Ctrl+Space)"')}
@@ -137,12 +144,26 @@ export function editorView(mode: EditorMode | undefined, order: SuggestionOrder)
           <option value="alphabetic"${order === "alphabetic" ? " selected" : ""}>A–Z</option>
         </select>
       </div>
-      ${action("find-code", "Find / replace", 'title="Find or replace text in this editor (Ctrl+F)"')}
+      ${action("find-code", "Find / replace", 'title="Find text (Ctrl+F with no selection)"')}
+      ${action("format-code", "Format", 'title="Format selection or draft (Ctrl+Shift+F)"')}
       ${action("inspect", "Inspect events", 'title="Stop playback and show the first four cycles"')}
     </div>
     <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary>
     <p class="code-key"><span class="code-track">Tracks</span><span class="code-signal">Modulation</span><span class="code-time">Timing</span><span class="code-pitch">Pitch</span><span class="code-sound">Sound &amp; mix</span></p>
-    <p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div></details>`;
+    <p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div>
+    <details class="format-options"><summary>Formatting</summary><div class="actions">
+      ${selector("chains", "Chains", [["grouped", "By function type"], ["one-per-line", "One call per line"], ["keep", "Keep line breaks"]])}
+      ${selector("indent", "Indent spaces", [[2, "2"], [4, "4"], [8, "8"]])}
+      ${selector("chainDepth", "Chain indent levels", [[1, "1"], [2, "2"], [3, "3"]])}
+    </div>
+    <details><summary>Indent by function type</summary><div class="actions type-indent">
+      <label>Function type<select aria-label="Function type" data-chain-category>
+        ${chainCategories.map(kind => `<option value="${esc(kind)}">${esc(kind)}</option>`).join("")}</select></label>
+      <label>Type indent levels<select aria-label="Type indent levels" data-chain-type-depth>
+        ${[0, 1, 2, 3].map(depth => `<option value="${depth}"${depth === (formatting.typeDepths[chainCategories[0]] ?? 0) ? " selected" : ""}>${depth || "Use chain indent"}</option>`).join("")}
+      </select></label>
+    </div></details><p class="help">Ctrl+F formats selected code. Ctrl+Shift+F formats the draft when the selection is empty.</p></details>
+    </details>`;
 }
 export function lessonState(p: Panel) {
   const [id, index] = (p.subject || "").split(":");
