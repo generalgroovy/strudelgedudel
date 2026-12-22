@@ -209,6 +209,14 @@ async function exerciseEditorSplits(page, editor, box, current) {
   const measured = await Promise.all(scrollers.map(s => s.evaluate(el => el.scrollTop)));
   measured.forEach((top, i) => assert.ok(Math.abs(top - offsets[i]) < 100, "each editor can scroll to a different region"));
   const peer = below.getByRole("textbox", { name: "Strudel code" });
+  // A pre-move cursor can still be visible while CodeMirror measures the next viewport.
+  const atEdge = async end => {
+    await page.waitForFunction(bottom => {
+      const scroller = document.querySelector(".cm-focused .cm-scroller");
+      return scroller && (bottom ? scroller.scrollTop > 500 : scroller.scrollTop < 32);
+    }, end);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
   const cursorVisible = () => page.waitForFunction(() => {
     const scroll = document.querySelector(".cm-focused .cm-scroller");
     const cursor = scroll?.querySelector(".cm-cursor-primary")?.getBoundingClientRect();
@@ -219,6 +227,7 @@ async function exerciseEditorSplits(page, editor, box, current) {
     });
   }, undefined, { timeout: 5000 });
   await peer.press("Control+End");
+  await atEdge(true);
   await cursorVisible();
   await scrollers[2].evaluate(el => { el.scrollTop = 0; });
   await page.waitForFunction(() => document.querySelector(".cm-focused .cm-scroller").scrollTop < 5);
@@ -229,6 +238,7 @@ async function exerciseEditorSplits(page, editor, box, current) {
   const after = await Promise.all(scrollers.slice(0, 2).map(s => s.evaluate(el => el.scrollTop)));
   after.forEach((top, i) => assert.ok(Math.abs(top - measured[i]) < 25, "editing below keeps the other viewports in place"));
   await peer.press("Control+Home");
+  await atEdge(false);
   await cursorVisible();
   await scrollers[2].evaluate(el => { el.scrollTop = el.scrollHeight; });
   await page.waitForFunction(() => document.querySelector(".cm-focused .cm-scroller").scrollTop > 500);
@@ -244,6 +254,7 @@ async function exerciseEditorSplits(page, editor, box, current) {
   await cursorVisible();
   for (const pane of [below, right]) {
     await pane.locator(".pane-menu summary").click();
+    await page.locator(".atlas-completions [role=listbox]").waitFor({ state: "hidden" });
     await pane.getByRole("button", { name: "Close pane" }).click();
   }
   await replaceDraft(box, draft);

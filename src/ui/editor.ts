@@ -207,8 +207,9 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
     suggest() { view.focus(); startCompletion(view); },
     definition() { view.focus(); goToDefinition(view); },
     back() { if (!goBack(view)) notify("Use Go to definition first to set a return point."); },
+    closeSuggestions: () => closeCompletion(view),
     dismissAssist() {
-      if (completionStatus(view.state) === "active") return closeCompletion(view);
+      if (completionStatus(view.state)) return closeCompletion(view);
       return clearSnippet(view);
     },
     find: () => openSearchPanel(view),

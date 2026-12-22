@@ -266,6 +266,10 @@ const workspace = $("#workspace");
 const mixer = createMixer(workspace, () => code);
 workspace.addEventListener("toggle", event => {
   const el = event.target;
+  // CodeMirror renders suggestions under document.body. Cancel even pending queries
+  // when a pane menu opens so they cannot cover its actions in a short split.
+  if (el instanceof HTMLDetailsElement && el.matches(".pane-menu[open]"))
+    for (const editor of editors.values()) editor.closeSuggestions();
   if (el instanceof HTMLDetailsElement && el.matches("[data-implementation]")) void revealImplementation(el);
 }, true);
 if (firstBuild) save();
@@ -1552,7 +1556,10 @@ document.addEventListener("click", (event) => {
   }
   if (name === "navigate") goTo();
   if (name === "outline") goTo("Draft");
-  if (name === "parts") mixer.togglePanel(el);
+  if (name === "parts") {
+    if (p) editors.get(p.id)?.closeSuggestions();
+    mixer.togglePanel(el);
+  }
   if (name === "add-parts" && p) {
     openSongPicker({ insert: (ids, rhythm) => editors.get(p.id)?.addParts(ids, rhythm) });
   }
