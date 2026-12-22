@@ -53,6 +53,14 @@ const surroundSelection = EditorView.inputHandler.of((view, from, to, input) => 
   return true;
 });
 
+// Keep the insertion point in view even after scrolling away from it. Shared
+// edits, playback marks and template controls must leave other views alone.
+const followTyping = EditorState.transactionExtender.of(tr => {
+  if (!tr.docChanged || !(tr.isUserEvent("input.type") || tr.isUserEvent("input.paste") ||
+    tr.isUserEvent("input.complete") || tr.isUserEvent("input.indent") || tr.isUserEvent("delete"))) return null;
+  return { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: "nearest", yMargin: 28 }) };
+});
+
 const markTargets = StateEffect.define<SourceRange[]>();
 const activeMark = Decoration.mark({ class: "sounding-token" });
 const targets = StateField.define<DecorationSet>({
@@ -148,7 +156,8 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
   const view = new EditorView({
     parent,
     state: EditorState.create({ doc: source, extensions: [
-      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, closeBrackets(), bracketMatching(), codeAssistance(suggestionOrder), syntaxHighlighting(syntax), semanticColors,
+      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, followTyping,
+      closeBrackets(), bracketMatching(), codeAssistance(suggestionOrder), syntaxHighlighting(syntax), semanticColors,
       EditorView.darkTheme.of(true), targets, EditorView.lineWrapping, lintGutter(), selectQuotedText, search({ top: true }),
       indentation.of(indentUnit.of(" ".repeat(codeFormat().indent))),
       EditorView.contentAttributes.of({ role: "textbox", "aria-label": "Strudel code", "aria-multiline": "true", spellcheck: "false" }),

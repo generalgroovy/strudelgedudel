@@ -209,11 +209,39 @@ async function exerciseEditorSplits(page, editor, box, current) {
   const measured = await Promise.all(scrollers.map(s => s.evaluate(el => el.scrollTop)));
   measured.forEach((top, i) => assert.ok(Math.abs(top - offsets[i]) < 100, "each editor can scroll to a different region"));
   const peer = below.getByRole("textbox", { name: "Strudel code" });
+  const cursorVisible = () => page.waitForFunction(() => {
+    const scroll = document.querySelector(".cm-focused .cm-scroller");
+    const cursor = scroll?.querySelector(".cm-cursor-primary")?.getBoundingClientRect();
+    if (!cursor?.height) return false;
+    return [scroll, scroll.closest(".pane-body")].every(el => {
+      const bounds = el.getBoundingClientRect();
+      return cursor.top >= bounds.top - 1 && cursor.bottom <= bounds.bottom + 1;
+    });
+  }, undefined, { timeout: 5000 });
   await peer.press("Control+End");
-  await page.keyboard.type(" // from the lower pane");
+  await cursorVisible();
+  await scrollers[2].evaluate(el => { el.scrollTop = 0; });
+  await page.waitForFunction(() => document.querySelector(".cm-focused .cm-scroller").scrollTop < 5);
+  await page.keyboard.type(" ");
+  await cursorVisible();
+  await page.keyboard.type("// from the lower pane");
   assert.equal(await current(), longDraft + " // from the lower pane");
   const after = await Promise.all(scrollers.slice(0, 2).map(s => s.evaluate(el => el.scrollTop)));
   after.forEach((top, i) => assert.ok(Math.abs(top - measured[i]) < 25, "editing below keeps the other viewports in place"));
+  await peer.press("Control+Home");
+  await cursorVisible();
+  await scrollers[2].evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await page.waitForFunction(() => document.querySelector(".cm-focused .cm-scroller").scrollTop > 500);
+  await page.keyboard.insertText("// pickup");
+  await cursorVisible();
+  await page.keyboard.press("Enter");
+  await cursorVisible();
+  assert.ok((await current()).startsWith("// pickup\n// bar 1"));
+  await peer.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("note(");
+  await below.locator(".cm-call-help:not([hidden])").waitFor();
+  await cursorVisible();
   for (const pane of [below, right]) {
     await pane.locator(".pane-menu summary").click();
     await pane.getByRole("button", { name: "Close pane" }).click();

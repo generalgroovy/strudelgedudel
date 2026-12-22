@@ -56,7 +56,7 @@ function openStudio() {
 function menu() {
   const action = (label, command) => ({ label, click: () => studio?.webContents.send("studio-command", command) });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: "File", submenu: [action("New song", "new-song"), { type: "separator" }, action("Import project…", "import-project"), action("Export project…", "export-project"), { type: "separator" }, { role: "quit" }] },
+    { label: "File", submenu: [{ ...action("New song…", "new-song"), accelerator: "CmdOrCtrl+N" }, { type: "separator" }, action("Import project…", "import-project"), action("Export project…", "export-project"), { type: "separator" }, { role: "quit" }] },
     { role: "editMenu" },
     { label: "Playback", submenu: [action("Play / apply edits", "play"), action("Stop", "stop"), action("Inspect events", "inspect")] },
     { label: "View", submenu: [action("Make", "build-loop"), action("Rework", "rework-song"), action("Player and code", "studio-layout"), action("Songs", "show-registry"), { type: "separator" },

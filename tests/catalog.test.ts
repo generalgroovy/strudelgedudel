@@ -5,6 +5,8 @@ import { readFile } from "node:fs/promises";
 import { functions, categories } from "../src/data/catalog.ts";
 import { notation } from "../src/data/notation.ts";
 import { runtimeIndex } from "../src/lib/runtime-index.ts";
+import { allParts, buildNewSong, drums, rhythms, songSetup, type SongSetup } from "../src/lib/new-song.ts";
+import { songChoices } from "../src/lib/controls.ts";
 import { lessons } from "../src/data/lessons.ts";
 import { globals, methods, scaleValues, chordValues, trackSnippets } from "../src/data/code-assist.ts";
 import { EXTENSION_PRELUDE } from "../src/lib/extensions.ts";
@@ -98,6 +100,61 @@ test("new-song alternatives all produce usable events and the full form repeats 
   assert.ok(sounds(4).has("sbd"));
   assert.ok(sounds(16).has("sine"));
   assert.deepEqual(sounds(28), sounds(0));
+});
+
+async function starterPattern(config: Partial<SongSetup>) {
+  const code = buildNewSong(songSetup(config));
+  const pattern = await repl.evaluate(EXTENSION_PRELUDE + "\n" + code, false);
+  assert.ifError(repl.state.evalError);
+  return pattern;
+}
+
+test("custom song setup filters unknown or repeated parts and supports a blank editor", () => {
+  assert.deepEqual(songSetup({ parts: ["clap", "kick", "clap", "unknown"] }).parts, ["kick", "clap"]);
+  assert.deepEqual(songSetup({ parts: ["invalid"], bpm: -1, form: "toString", rhythm: "constructor" }), songSetup());
+  assert.equal(buildNewSong(songSetup({ parts: [] })), "");
+  const code = buildNewSong(songSetup({ parts: ["clap", "bass", "melody"] }));
+  assert.doesNotMatch(code, /kick|snare|chords|arp|pad|hat|fill/);
+  assert.deepEqual(songChoices(EditorState.create({ doc: code }))[0].values, ["loop", "clap", "bass", "melody"]);
+  const full = buildNewSong(songSetup({ parts: allParts, form: "song" }));
+  assert.deepEqual(songChoices(EditorState.create({ doc: full }))[0].values, ["song", "loop", ...allParts]);
+});
+
+test("each instrument works alone and every selected drum grid matches its numbered positions", async () => {
+  for (const id of allParts) {
+    const solo = await starterPattern({ parts: [id] });
+    const notes = solo.queryArc(0, 1);
+    assert.ok(notes.length && notes.every((e: any) => e.value.s && e.value.gain > 0), id);
+    if (!drums.some(d => d === id)) continue;
+    const slots = (events: any[]) => events.map(e => Number(e.part.begin) * 32).sort((a, b) => a - b);
+    const steps = await starterPattern({ parts: [id], rhythm: "steps" });
+    assert.deepEqual(slots(notes), slots(steps.queryArc(0, 1)), id);
+    if (id === "kick") assert.deepEqual(slots(notes), [0, 14, 16, 28]);
+    if (id === "clap") assert.deepEqual(slots(notes), [8, 23, 24]);
+    for (const rhythm of ["compact", "euclid"] as const) {
+      const alt = await starterPattern({ parts: [id], rhythm });
+      assert.ok(alt.queryArc(0, 1).length, id + rhythm);
+    }
+  }
+});
+
+test("sparse and full custom arrangements have a playable part in every bar", async () => {
+  for (const selected of [["clap"], ["fill"], ["bass", "melody"], ["arp", "openHat"], allParts] as const) {
+    const song = await starterPattern({ parts: [...selected], form: "song" });
+    for (let bar = 0; bar <= 28; bar++) assert.ok(song.queryArc(bar, bar + 1).length, selected.join() + " bar " + bar);
+  }
+});
+
+test("custom live layers and loops play the same selected instruments", async () => {
+  for (const rhythm of Object.keys(rhythms) as SongSetup["rhythm"][]) {
+    const layers = async (form: SongSetup["form"]) => {
+      const pattern = await starterPattern({ parts: allParts, rhythm, form });
+      return pattern.queryArc(0, 4).map((e: any) => [Number(e.part.begin), e.value.s, e.value.note, e.value.gain]).sort();
+    };
+    const live = await layers("live");
+    assert.ok(live.length > 50);
+    assert.deepEqual(live, await layers("loop"));
+  }
 });
 
 test("proposed scale and chord spellings produce Strudel notes", async () => {

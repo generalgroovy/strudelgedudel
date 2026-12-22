@@ -2,13 +2,15 @@
 
 The public source repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). The app runs in its own Electron window on Windows and Linux. It serves bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
-## Current source (0.15.0)
+## Current source (0.16.0)
 
 Ctrl+K searches tools, lessons, saved songs, functions and runtime names. Ctrl+Shift+K jumps to a name in the draft. Preview uses the shared transport and keeps the draft intact. Tools → Workspace saves theme, density and code size. See the [design prompt](docs/STUDIO-BRIEF.md) and [research and runtime analysis](docs/WORKBENCH-RESEARCH.md).
 
 Tools → Language reads descriptors from the running Strudel engine. The Vite plugins in `scripts/language-notes.ts` and `scripts/language-source.ts` build separate offline resources for documentation and implementation. The source index includes aliases, generator registrations, the mini-notation grammar and SuperDough. Some entries share a definition or lack individual parameter notes. In Code, a slider edits a supported numeric literal. Inspect events shows up to 512 events across the first four cycles. Editing the draft disables old source jumps.
 
-**Songs → New song** and the desktop File menu load `songs/new-song.strudel` at 120 BPM. The template runs offline and includes a 32nd-note drum grid, alternative rhythmic and harmonic methods, solo/loop options, and a 28-bar form. Song details can mark a record as the local default, which appears under **Open default**. Startup uses that record when there is no autosaved draft.
+**Ctrl+N**, Songs → New song, the navigator and the desktop File menu open `src/ui/new-song.ts`. On creation it remembers parts, rhythm, form and BPM under `strudelgedudel-new-song`. The generator in `src/lib/new-song.ts` emits only selected parts, with a choice of loop, 28-bar song, live layers or a blank editor. Open full example keeps the original tutorial in `songs/new-song.strudel` accessible at 120 BPM. The draft, default song and saved songs remain separate. Autosave still takes priority at launch.
+
+Local input transactions in `src/ui/editor.ts` scroll the active caret into view. Shared changes have no input annotation. CodeMirror uses the bottom panel rectangle to calculate scroll margins, so the empty function-help wrapper must keep its position at zero height in `src/reference.css`.
 
 `src/lib/format-code.ts` formats whitespace through the CodeMirror syntax tree. Ctrl+F formats the selection or opens Find at a single cursor. Ctrl+Shift+F and Format can format the complete draft. Formatting settings control call grouping, indent width and chain depth by function type. The operation preserves literal and comment contents and uses one undo transaction.
 
@@ -16,7 +18,7 @@ Code offers Split right and Split below in the pane header. Split editors start 
 
 Tools → Controllers has a monitor and learnable transport and tempo assignments. `src/lib/controllers.ts` decodes MIDI buttons and X1 Mk1 reports. `src/ui/controllers.ts` handles Gamepad, Web MIDI and WebUSB in the studio window. The desktop permission handlers limit controller access to that window. The packaged test uses simulated gamepad, MIDI and X1 events to exercise learning and dispatch. Physical device checks depend on connection, driver mode and a control event.
 
-Windows verification covered 285 Node tests, the production build, shortcut migration and packaged Electron interactions. The suite exercises split editors, proposals, formatting, preview, offline reference, event jumps, template controls, default song persistence and simulated controllers. It does not assess physical devices or listening quality.
+The 289 Node tests include actual interpreter checks for solo instruments, drum timing, live layers and sparse arrangements. Windows desktop checks cover shortcut migration, offscreen cursor recovery in split editors, setup cancellation, blank and custom drafts, playback, Undo and saved choices after restart. Controller tests use simulated input.
 
 The window uses one toolbar. In Code, By use preserves the grouped suggestions and A–Z alphabetizes the same contextual choices. Suggestion order saves locally for all Code panes. Development and Performance modes remain per pane. The existing editor stays mounted on a mode change, so source, history and playback survive. src/lib/editor-semantics.ts infers roles from the JavaScript tree. Completion groups and semantic colors use the existing function catalog. The stage in src/ui/performance.ts draws timed Strudel events and respects reduced motion.
 

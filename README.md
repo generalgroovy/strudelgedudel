@@ -23,7 +23,21 @@ Type a dot after a pattern for methods grouped by job. Inside `sound()` or `s()`
 
 **Play**, **BPM**, **Undo** and **Save** are shared. Click the bar and beat display for the live player. **Songs** opens saved versions. **Code** opens beside the current tool. **Tools → Workspace** sets the layout, theme, code size and spacing.
 
-Choose **Songs → New song** to load the commented [song template](songs/new-song.strudel). The top controls select a part to audition or a way to write its pattern. The default beat aligns kick, snare and hats across eight 32nd-note slots per beat. **Save** gives your version a name.
+### Start a song
+
+Press **Ctrl+N** or choose **Songs → New song**. Use **Clear** to start with nothing, then select the parts you want. **Beat** selects kick, snare and closed hat. **Starter** adds bassline, chords and melody. Set the tempo and choose a drum pattern. The 32nd-note grid uses four brackets per bar, one for each beat.
+
+![New song with the starter parts selected](docs/new-song.png)
+
+| Form | What you get |
+| --- | --- |
+| Loop | Selected parts playing together. Use **Part** to solo an instrument. |
+| Song | A 28-bar arrangement built from the selected parts. |
+| Live layers | One `$:` line per instrument. Comment out a line to mute it. |
+
+**Create song** remembers the setup on this device. With no parts selected, **Create blank** opens an empty editor. **Cancel** leaves playback and your draft alone. **Undo** restores the previous draft and tempo.
+
+**Open full example** loads the [commented reference song](songs/new-song.strudel) at 120 BPM. Use its controls to compare ways of writing drums, bass, chords and melodies.
 
 Open a saved song's details and choose **Default song** to make it available from **Songs → Open default**. The app resumes your last draft on startup and uses the default when there is no draft to resume.
 
@@ -48,6 +62,8 @@ Both Play and Inspect execute JavaScript. Only run code you trust. See [runtime 
 ## Use the player
 
 ### Work in Code
+
+Typing brings the cursor back into view in the editor you are using. The other splits keep their own scroll positions. **Follow playback** tracks sounding notes while the editor is unfocused.
 
 Type `bassl` on an empty line and accept **bassline** with **Enter**. The editor inserts a playable bass pattern with the notes selected. Type your own notes or keep the defaults. **Tab** moves through the sound and gain, **Shift+Tab** moves back, and **Ctrl+Enter** plays the draft.
 

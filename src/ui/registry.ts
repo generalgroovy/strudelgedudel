@@ -27,7 +27,7 @@ export function registryResults(p: Panel, bundled: SongRecord[], saved: SongReco
   }).join("") || '<p role="status">No songs match. Save the current draft or import a registry JSON file.</p>';
 }
 export function registryView(p: Panel, bundled: SongRecord[], saved: SongRecord[], canUndo: boolean, defaultSong?: SongRecord) {
-  const starter = action("new-song", "New song", 'class="primary" title="Load the commented song template into Code"');
+  const starter = action("new-song", "New song", 'class="primary" title="Choose parts, form and tempo (Ctrl+N)"');
   const openDefault = defaultSong ? entryButton("load-record", "Open default", defaultSong.id, `title="${esc(defaultSong.title)}"`) : "";
   return `<div class="catalog-filters"><label>Search songs<input data-field="registry-search" type="search" placeholder="Title, artist, key, or tag" value="${esc(p.query || "")}"></label><label>Show<select data-field="registry-origin"><option value="all">All songs</option><option value="saved" ${p.category === "saved" ? "selected" : ""}>Saved here</option><option value="bundled" ${p.category === "bundled" ? "selected" : ""}>Included songs</option></select></label></div><div class="actions">${starter}${openDefault}${canUndo ? action("undo-delete-song", "Undo removal") : ""}</div><div class="registry-results">${registryResults(p, bundled, saved)}</div><details><summary>Import, export, and storage</summary><div class="actions">${action("import-registry", "Import songs")}${action("export-registry", "Export saved songs")}</div><p class="help">Saved songs stay on this device. Export JSON for backup or another device. Opening an entry preserves the draft; Load code replaces it without playing.</p></details>`;
 }

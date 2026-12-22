@@ -40,7 +40,7 @@ import {
 } from "./lib/song";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { bundledSongs } from "./data/registry";
-import newSongTemplate from "../songs/new-song.strudel?raw";
+import { openNewSong } from "./ui/new-song";
 import {
   REGISTRY_STORAGE, REGISTRY_LIMITS, normalizeRecord, parseRegistry, mergeRegistry,
   registryDocument, newSongId, songFragment, songIdFromFragment, studySource,
@@ -507,9 +507,12 @@ function loadCode(value: string, nextBpm?: number, nextLoop?: Loop, showEditor =
   );
 }
 function startNewSong() {
-  loadCode(newSongTemplate, 120);
-  openTool("editor");
-  editors.get(activeId)?.reveal({ from: 0, to: 0 });
+  openNewSong((source, tempo) => {
+    loadCode(source, tempo);
+    openTool("editor");
+    editors.get(activeId)?.reveal({ from: 0, to: 0 });
+    if (!source) status("Type a pattern to begin.");
+  });
 }
 function syncCode(exceptId?: string, changes?: ChangeSet) {
   if (failedDraft && failedDraft.source !== code) {
@@ -1208,6 +1211,12 @@ document.addEventListener("keydown", (event) => {
 });
 window.addEventListener("keydown", event => {
   const target = event.target as Element;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === "KeyN") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) startNewSong();
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.code === "KeyK") {
     event.preventDefault();
     event.stopPropagation();

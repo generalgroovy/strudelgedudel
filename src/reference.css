@@ -25,7 +25,9 @@
 .editor-mount .cm-call-help { padding: 5px 8px; color: #c5d1ca; font: 12px/1.4 var(--sans, system-ui); overflow-wrap: anywhere; }
 .cm-call-help code { margin-right: 0.7em; color: #e2eae4; }
 .cm-call-help strong { color: #f3d18e; text-decoration: underline; text-underline-offset: 2px; }
-.editor-mount .cm-panels:has(> .cm-call-help:only-child[hidden]) { display: none; }
+/* CodeMirror measures the bottom panel's top edge for every cursor scroll.
+   Keep that edge at the viewport bottom even when call help is empty. */
+.editor-mount .cm-panels:has(> .cm-call-help:only-child[hidden]) { height: 0; border: 0; }
 .editor-mount .cm-selectionMatch { outline: 1px solid #6d9586; }
 .editor-mount .cm-foldPlaceholder { background: #293733; color: #d1e2d8; border-color: #5c766b; }
 .editor-mount .cm-foldGutter { cursor: pointer; }

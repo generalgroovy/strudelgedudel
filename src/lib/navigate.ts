@@ -36,7 +36,7 @@ const tools = [
   ["repl", "Official Strudel", "Separate online editor"],
   ["workspace", "Workspace", "Layout, display and project files"],
   ["formatting", "Formatting settings", "Indentation and chain layout"],
-  ["new", "New song", "Load the starter at 120 BPM"],
+  ["new", "New song", "Choose parts, form and tempo · Ctrl+N"],
   ["save", "Save song", "Name a version"],
   ["split-right", "Split code right", "Independent scroll"],
   ["split-below", "Split code below", "Independent scroll"],

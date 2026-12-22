@@ -44,6 +44,7 @@ export async function exerciseWorkbench(page) {
   await page.locator('[data-runtime-name="wtdecay"] > summary').click();
   assert.match(await page.locator('[data-runtime-name="wtdecay"]').innerText(), /seconds/);
   await go("New song");
+  await page.getByRole("dialog", { name: "New song" }).getByRole("button", { name: "Open full example" }).click();
   const initial = await draft();
   await page.waitForFunction(() => document.querySelector(".cm-scroller")?.scrollTop === 0, undefined, { timeout: 5000 });
   await page.getByLabel("Template Drums").selectOption("euclid");
