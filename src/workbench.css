@@ -207,7 +207,7 @@ button.primary:hover { color: #0c211a; background: var(--ink); }
 }
 .go-input, .go-tabs, .go-footer { display: flex; gap: 5px; align-items: center; padding: 8px 12px; }
 .go-input { background: var(--well); padding: 10px 14px; }
-.go-input input { flex: 1; background: transparent; padding-left: 0; font-size: 17px; border: none; }
+.go-input input { flex: 1; min-width: 0; background: transparent; padding-left: 0; font-size: 17px; border: none; }
 .go-input input:focus { outline: none; }
 .go-tabs button, .go-input button { font-size: 12px; padding: 3px 8px; background: transparent; border-color: transparent; color: var(--muted); }
 .go-input button { border-color: var(--line); }
@@ -220,7 +220,12 @@ button.primary:hover { color: #0c211a; background: var(--ink); }
 #go-list [aria-selected="true"] { color: var(--mint); background: var(--active); box-shadow: inset 3px 0 var(--mint); }
 #go-list span, #go-list small, .go-footer { font-size: 12px; color: var(--muted); }
 #go-list small { text-align: right; }
-.go-footer { justify-content: space-between; border-top: 1px solid var(--line); }
+.go-footer { justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--line); }
+.go-footer [role="status"] { color: var(--ink); }
+@media (max-width: 560px) {
+  #go-list [role="option"] { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; }
+  #go-list span { grid-row: 2; grid-column: 1 / -1; }
+}
 .compact .pane-header { min-height: 29px; padding-block: 2px; }
 .compact .editor-mount .cm-scroller { line-height: 1.35; }
 .compact .reference-row { padding-block: 6px; }

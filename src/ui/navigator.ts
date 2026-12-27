@@ -10,10 +10,11 @@ export function createNavigator(index: () => Destination[], open: (item: Destina
     <button aria-label="Close navigator" title="Close">Esc</button></div>
     <div class="go-tabs" role="group" aria-label="Search in">${sections.map(s => `<button>${s}</button>`).join("")}</div>
     <div id="go-list" role="listbox" aria-label="Results"></div>
-    <div class="go-footer"><span>↑ ↓ Select &nbsp; Enter Open</span><span>@ Draft &nbsp; &gt; Tools</span></div>`;
+    <div class="go-footer"><span role="status"></span><span>↑ ↓ Select &nbsp; PgUp PgDn &nbsp; Enter Open</span><span>Ctrl+PgUp/PgDn Category</span><span>@ Draft &nbsp; &gt; Tools</span></div>`;
   document.body.append(dialog);
   const input = dialog.querySelector("input")!;
   const list = dialog.querySelector<HTMLElement>("#go-list")!;
+  const count = dialog.querySelector<HTMLElement>('[role="status"]')!;
   const tabs = [...dialog.querySelectorAll<HTMLButtonElement>(".go-tabs button")];
   let all: Destination[] = [], results: Destination[] = [], current = 0, shown = 0;
   let section: SearchSection = "All";
@@ -22,7 +23,7 @@ export function createNavigator(index: () => Destination[], open: (item: Destina
     shown = Math.min(shown + 40, results.length);
     list.insertAdjacentHTML("beforeend", results.slice(previous, shown).map((item, offset) => {
       const i = previous + offset;
-      return `<div role="option" aria-selected="false" id="go-${i}" data-go="${i}"><strong>${esc(item.label)}</strong><span>${esc(item.detail)}</span><small>${item.kind}</small></div>`;
+      return `<div role="option" aria-selected="false" aria-posinset="${i + 1}" aria-setsize="${results.length}" id="go-${i}" data-go="${i}"><strong>${esc(item.label)}</strong><span>${esc(item.detail)}</span><small>${item.kind}</small></div>`;
     }).join(""));
   }
   function select(index: number) {
@@ -42,8 +43,8 @@ export function createNavigator(index: () => Destination[], open: (item: Destina
     shown = current = 0;
     list.replaceChildren();
     input.removeAttribute("aria-activedescendant");
+    count.textContent = results.length ? `${results.length} result${results.length === 1 ? "" : "s"}` : "No matches";
     if (results.length) { append(); select(0); }
-    else list.innerHTML = '<p role="status">No matches.</p>';
   }
   function choose(i: number) {
     const item = results[i];
@@ -52,7 +53,14 @@ export function createNavigator(index: () => Destination[], open: (item: Destina
     open(item);
   }
   dialog.querySelector(".go-input button")!.addEventListener("click", () => dialog.close());
-  for (const [i, tab] of tabs.entries()) tab.onclick = () => { section = sections[i]; search(); input.focus(); };
+  function switchSection(next: SearchSection) {
+    // In All, the leading shortcut is a filter, not part of the search text.
+    if (section === "All" && next !== "All") input.value = input.value.replace(/^\s*[@>]\s*/, "");
+    section = next;
+    search();
+    input.focus();
+  }
+  for (const [i, tab] of tabs.entries()) tab.onclick = () => switchSection(sections[i]);
   list.onscroll = () => {
     if (shown < results.length && list.scrollTop + list.clientHeight >= list.scrollHeight - 80) append();
   };
@@ -65,6 +73,19 @@ export function createNavigator(index: () => Destination[], open: (item: Destina
     if (e.isComposing) return;
     if (e.key === "Enter") choose(current);
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") select(current + (e.key === "ArrowDown" ? 1 : -1));
+    else if (e.key === "PageDown" || e.key === "PageUp") {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        const step = e.key === "PageDown" ? 1 : -1;
+        switchSection(sections[(sections.indexOf(section) + step + sections.length) % sections.length]);
+        return;
+      }
+      const row = list.children[current];
+      if (row) {
+        const page = Math.max(1, Math.floor(list.clientHeight / row.getBoundingClientRect().height) - 1);
+        select(current + (e.key === "PageDown" ? page : -page));
+      }
+    }
     else return;
     e.preventDefault();
   };

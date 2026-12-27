@@ -8,6 +8,8 @@ Open **strudelgedudel** from your desktop or Applications menu.
 
 Press **Ctrl+K** to find a tool, lesson, function, language entry or song. Type **@** to jump to a draft name or **>** for commands. **Ctrl+Shift+K** opens the draft outline.
 
+Use **Page Up** and **Page Down** to browse results. Hold **Ctrl** with either key to switch search categories and keep your search text.
+
 - **Learn** keeps the chapter list in view. Narrow panes use fixed Chapter and Section selectors. **Preview** plays an example on the shared transport and leaves your draft intact. **Load** puts it in Code. **Load ▶** also plays it. **Undo** brings back your draft.
 
   - **Start:** cycles, notes, subdivisions, and a first beat you can save.

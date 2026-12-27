@@ -4,6 +4,8 @@ The public source repository is [generalgroovy/strudelgedudel](https://github.co
 
 ## Current source (0.17.0)
 
+Local navigator update. Ctrl+K reports result totals and supports Page Up and Page Down across batches. Hold Ctrl with either key to cycle categories while keeping the search text. Changing categories from All removes a leading @ or > shortcut. Narrow views stack details below labels. TypeScript and isolated headless Chrome checks at 980×740 and 340×610 passed with 94 synthetic tools, including paging, category wraparound, prefix removal, focus, empty and single matches and Enter. The full build and 294 Node tests passed. The packaged workbench check remains unrun.
+
 **Code → Parts** opens a mixer per pane with shared, session-only switches. `src/lib/parts.ts` reads output expressions with Acorn and plans insertions for a single CodeMirror undo step. The part picker reuses the New song generators. Adding parts leaves tempo, existing text and starter preferences intact. Custom expressions can remain a single lane.
 
 `src/lib/mix.ts` wraps recognized pattern outputs in the evaluation copy and translates mini-notation offsets back to the draft. The engine applies mute and solo on subsequent pattern queries. Switching the mix never evaluates edits. Scheduled notes and effect tails can finish. Loading a draft clears the mix, and lesson previews bypass it. Keep this separate from source-level routing and saved songs.
