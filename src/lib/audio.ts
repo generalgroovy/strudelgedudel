@@ -25,6 +25,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   let frame: HTMLIFrameElement,
     channel = "",
     ready = false,
+    failed = false,
     playing = false,
     evaluating = false,
     request = 0;
@@ -36,8 +37,16 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   let audition = false;
   const clearLive = () => callbacks.live(null, submitted);
   const update = () => callbacks.transport(playing, (!playing && evaluating) || !!queued);
+  function startupFailed() {
+    clearTimeout(watchdog);
+    failed = true;
+    queued = undefined;
+    callbacks.status("Engine failed to start. Press Play to retry.", true);
+    update();
+  }
   function boot() {
-    ready = playing = evaluating = false;
+    clearTimeout(watchdog);
+    failed = ready = playing = evaluating = pendingPlay = false;
     revision = undefined;
     channel = crypto.randomUUID();
     frame = document.createElement("iframe");
@@ -47,16 +56,18 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     frame.src = new URL("./engine.html#channel=" + channel, location.href).href;
     clearLive();
     mount.replaceChildren(frame);
+    watchdog = setTimeout(startupFailed, 45000);
     update();
   }
   function stop() {
-    clearTimeout(watchdog);
+    // Cancel a queued play without disarming the startup timeout.
+    if (ready) clearTimeout(watchdog);
     queued = undefined;
     revision = undefined;
     pendingPlay = false;
     request++;
     if (evaluating) boot();
-    else frame?.contentWindow?.postMessage({ channel, type: "stop", request }, "*");
+    else if (ready) frame.contentWindow?.postMessage({ channel, type: "stop", request }, "*");
     evaluating = playing = false;
     clearLive();
     update();
@@ -69,12 +80,11 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     if (!preview) callbacks.diagnostic(code, null);
     revision = undefined;
     if (play) callbacks.beforePlay();
-    if (evaluating) {
-      clearTimeout(watchdog);
+    if (evaluating || failed) {
       boot();
       queued = { code, bpm, play, preview };
       update();
-      callbacks.status("Restarting the pending evaluation…");
+      callbacks.status("Restarting the engine…");
       return true;
     }
     if (!ready) {
@@ -112,14 +122,16 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   }
   window.addEventListener("message", (event) => {
     if (
+      failed ||
       event.source !== frame?.contentWindow ||
       event.data?.channel !== channel
     )
       return;
     const data = event.data;
     if (data.type === "live" && data.request === request && playing) callbacks.live(data.frame, submitted);
-    if (data.type === "ready") {
-      if (!ready && Array.isArray(data.names)) callbacks.ready(data.names);
+    if (data.type === "ready" && !ready) {
+      clearTimeout(watchdog);
+      if (Array.isArray(data.names)) callbacks.ready(data.names);
       ready = true;
       callbacks.status(
         "Ready to play.",
@@ -154,6 +166,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       data.type === "error" &&
       (data.request === undefined || data.request === request)
     ) {
+      if (!ready) return startupFailed();
       clearTimeout(watchdog);
       evaluating = playing = false;
       revision = undefined;

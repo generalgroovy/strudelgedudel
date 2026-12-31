@@ -2,7 +2,7 @@ import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini, stru
 import { runtimeIndex } from "./lib/runtime-index";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { compileProblem } from "./lib/diagnostics";
-import { prepareMix } from "./lib/mix";
+import { LoopLimitError, prepareProgram } from "./lib/engine-program";
 
 import { audibleTime, playbackFrame, scheduledHit, sourceRanges, type ScheduledHit, type LiveFrame } from "./lib/live";
 
@@ -17,7 +17,7 @@ let activeRequest = 0;
 let compilingRequest: number | undefined;
 let compilationLog = "";
 let sourceSize = 0;
-let mix = prepareMix("");
+let mix = prepareProgram("");
 let hits: ScheduledHit[] = [];
 let clockSegments: { at: number; cycle: number; cps: number }[] = [];
 let monitor: ReturnType<typeof setInterval> | undefined;
@@ -138,7 +138,7 @@ window.addEventListener("message", async (event) => {
   try {
     if (!keepClock) hush();
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
-    mix = prepareMix(code, event.data.muted);
+    mix = prepareProgram(code, event.data.muted);
     Object.assign(globalThis, { [mix.helper]: mix.gate });
     const pattern = await repl.evaluate(prefix + mix.code, false);
     if (request !== activeRequest) return;
@@ -174,7 +174,9 @@ window.addEventListener("message", async (event) => {
     });
   } catch (e) {
     if (request !== activeRequest) return;
-    const problem = compilingRequest === request ? compileProblem(e, code, prefix, parseMini) : undefined;
+    const problem = e instanceof LoopLimitError && /^(?:for|while|do)$/.test(code.slice(e.range.from, e.range.to))
+      ? { message: e.message, range: e.range } :
+      compilingRequest === request ? compileProblem(e, code, prefix, parseMini) : undefined;
     compilingRequest = undefined;
     stopMonitor();
     hush();
