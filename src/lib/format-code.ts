@@ -1,8 +1,11 @@
-import { ensureSyntaxTree, indentRange } from "@codemirror/language";
+import { ensureSyntaxTree, indentRange, syntaxTree } from "@codemirror/language";
 import { type ChangeSpec, type EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import { methods } from "../data/code-assist";
 import { inferValue, isPatternValue } from "./editor-semantics";
+
+// Keep explicit formatting bounded. A timeout must leave the entire selection unchanged.
+const parseBudget = 150;
 
 export type CodeFormat = {
   chains: "grouped" | "one-per-line" | "keep";
@@ -48,9 +51,10 @@ function callLink(call: SyntaxNode) {
       (dot?.name === "." || dot?.name === "?.")) return { receiver, dot, property, end: call.to };
 }
 
-function chainChanges(state: EditorState, ranges: readonly Span[], format: CodeFormat): ChangeSpec[] {
-  const tree = ensureSyntaxTree(state, ranges.at(-1)!.to, 100);
-  if (!tree) return [];
+function chainChanges(state: EditorState, ranges: readonly Span[], format: CodeFormat): ChangeSpec[] | undefined {
+  const tree = ensureSyntaxTree(state, ranges.at(-1)!.to, parseBudget);
+  if (!tree) return;
+  if (syntaxTree(state) !== tree) state = state.update({}).state;
   const changes: ChangeSpec[] = [];
   tree.iterate({ from: ranges[0].from, to: ranges.at(-1)!.to, enter({ node }) {
     if (node.name !== "CallExpression") return;
@@ -98,8 +102,11 @@ function chainChanges(state: EditorState, ranges: readonly Span[], format: CodeF
 /** Reindent selected code and change chain whitespace only. Strings and comments are source data. */
 export function formatCode(state: EditorState, ranges: readonly Span[], format: CodeFormat) {
   if (!ranges.length) return state.changes([]);
-  const tree = ensureSyntaxTree(state, ranges.at(-1)!.to, 100);
+  const tree = ensureSyntaxTree(state, ranges.at(-1)!.to, parseBudget);
   if (!tree) return state.changes([]);
+  // ensureSyntaxTree advances the parser, but indentRange reads the immutable editor snapshot.
+  // Adopt the completed tree locally before asking for indentation on newly pasted code.
+  if (syntaxTree(state) !== tree) state = state.update({}).state;
   const indentation = new Map<number, ChangeSpec>();
   for (const range of ranges) indentRange(state, range.from, range.to).iterChanges((from, to, _newFrom, _newTo, insert) => {
     if (isWithin(ranges, from, to) && !insideLiteral(tree.resolveInner(from, 1), from) &&
@@ -108,6 +115,8 @@ export function formatCode(state: EditorState, ranges: readonly Span[], format: 
   const indentChanges = state.changes([...indentation.values()]);
   const formattedIndent = state.update({ changes: indentChanges }).state;
   const mapped = ranges.map(({ from, to }) => ({ from: indentChanges.mapPos(from, -1), to: indentChanges.mapPos(to, 1) }));
-  const changes = indentChanges.compose(formattedIndent.changes(chainChanges(formattedIndent, mapped, format)));
+  const chains = chainChanges(formattedIndent, mapped, format);
+  if (!chains) return state.changes([]);
+  const changes = indentChanges.compose(formattedIndent.changes(chains));
   return changes.apply(state.doc).eq(state.doc) ? state.changes([]) : changes;
 }

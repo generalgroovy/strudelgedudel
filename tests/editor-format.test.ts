@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { indentUnit } from "@codemirror/language";
+import { indentUnit, syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { formatCode, normalizeCodeFormat, type CodeFormat } from "../src/lib/format-code.ts";
 import { studioLanguage } from "../src/ui/code-assist.ts";
@@ -29,6 +29,17 @@ test("format keeps mini-notation and comments intact, with adjustable indentatio
   assert.ok(result.includes(grid));
   assert.ok(result.includes("\n        .hpf(4400) /* retain */ .decay(.05)\n        .gain(.2)"));
   assert.ok(result.endsWith("\n// after"));
+});
+
+test("format uses the completed tree even when CodeMirror's initial parse yielded early", t => {
+  const doc = '// a previous line\n  note("c3").s("sine").gain(.2)';
+  let time = 0;
+  const clock = t.mock.method(Date, "now", () => time += 25);
+  const state = EditorState.create({ doc, extensions: [studioLanguage, indentUnit.of("  ")] });
+  clock.mock.restore();
+  assert.ok(syntaxTree(state).length < doc.length);
+  const changes = formatCode(state, [{ from: doc.indexOf("\n") + 1, to: doc.length }], normalizeCodeFormat({ chains: "one-per-line" }));
+  assert.equal(changes.apply(state.doc).toString(), '// a previous line\nnote("c3")\n  .s("sine")\n  .gain(.2)');
 });
 
 test("per-type depths override only the requested Strudel groups and round-trip cleanly", () => {
