@@ -1,5 +1,8 @@
 import type { Song } from "../lib/song";
-import { loopDelay, loopIssue, markerTime, tapTempo } from "../lib/reference";
+import { loopIssue, movePassage, passageTempo, tapTempo } from "../lib/reference";
+import { createRecording, decodeRecording } from "../lib/recording";
+import { waveTime } from "../lib/waveform";
+import { createWaveform } from "./waveform";
 import { esc } from "./views";
 import "../transcribe.css";
 
@@ -12,32 +15,46 @@ function view(song: Song) {
       <button data-release hidden>Close audio</button>
     </div>
     <div class="reference-deck" hidden>
-      <div class="reference-player"></div>
+      <div class="reference-player" hidden></div>
       <div class="reference-row">
+        <button data-audio-play title="Space when the waveform has focus">Play audio</button>
+        <button data-replay>Play from A</button>
         <span class="reference-position" aria-live="off"></span>
-        <label>Speed<select data-rate title="Change speed and keep pitch">
-          ${[.5, .65, .75, .9, 1, 1.25].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}
-        </select></label>
+        <label>Volume<input type="range" data-volume min="0" max="1" step=".01"></label>
       </div>
+      <div data-wave-host></div>
+      <input data-audio-seek type="range" min="0" step=".001" aria-label="Recording position" hidden>
       <div class="reference-markers">
         <div>
           <button data-mark="start" title="Mark loop start at the playhead">Set A</button>
-          <input aria-label="Loop start in seconds" data-field="loop-start" type="number" min="0" step=".001">
+          <input aria-label="Loop start in seconds" data-field="loop-start" type="number" min="0" step="any">
         </div>
         <div>
           <button data-mark="end" title="Mark loop end at the playhead">Set B</button>
-          <input aria-label="Loop end in seconds" data-field="loop-end" type="number" min="0" step=".001">
+          <input aria-label="Loop end in seconds" data-field="loop-end" type="number" min="0" step="any">
         </div>
       </div>
       <div class="reference-row">
-        <button data-loop aria-pressed="false">Loop A–B</button>
-        <button data-replay>Play from A</button>
-        <span class="reference-range" role="status"></span>
+        <div class="reference-move">
+          <button data-skip="-1" aria-label="Previous passage" title="Move back one loop ([)">‹</button>
+          <button data-loop aria-pressed="false">Loop A–B</button>
+          <button data-skip="1" aria-label="Next passage" title="Move ahead one loop (])">›</button>
+        </div>
+        <span class="reference-range"></span>
+        <label>Speed<select data-rate>
+          ${[.5, .65, .75, .9, 1, 1.25].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}
+        </select></label>
+        <label data-pitch-label hidden><input type="checkbox" data-pitch checked>Keep pitch</label>
       </div>
+      <div data-audio-status role="status"></div>
     </div>
     <div class="reference-row reference-tempo">
       <button data-tap title="Tap four beats to set Code tempo">Tap tempo</button>
       <span class="tap-result" role="status">4 beats to set BPM</span>
+      <div class="reference-beats" hidden>
+        <label>Beats in A–B<input data-beats aria-label="Beats in A–B" type="number" min="1" max="512" value="4"></label>
+        <button data-apply-bpm title="Set Code tempo from the selection"></button>
+      </div>
     </div>
     <label>Notes<textarea data-reference="notes" rows="5" maxlength="4000">${esc(song.reference.notes)}</textarea></label>
     <details>
@@ -56,26 +73,142 @@ interface Actions {
 
 /** One local recording per workspace. Only notes and user-entered details belong to the project. */
 export function createReference({ beforePlay, setTempo, toast }: Actions) {
-  let root: HTMLElement | undefined;
-  let audio: HTMLAudioElement | undefined, pending: HTMLAudioElement | undefined;
-  let filename = "", start = 0, end = 0, looping = false;
-  let allowReplay = false;
-  let timer: number | undefined;
+  let root: HTMLElement | undefined, pending: HTMLAudioElement | undefined;
+  let player: ReturnType<typeof createRecording> | undefined;
+  let wave: ReturnType<typeof createWaveform> | undefined;
+  let filename = "", animation = 0, volume = 1;
   let tap = tapTempo();
   const field = <T extends HTMLElement = HTMLElement>(selector: string) => root!.querySelector<T>(selector)!;
-  const marker = (which: string) => field<HTMLInputElement>(`[data-field="loop-${which}"]`);
+  const input = (selector: string) => field<HTMLInputElement>(selector);
+  const marker = (which: string) => input(`[data-field="loop-${which}"]`);
+  const seconds = (time: number) => String(Number(time.toFixed(6)));
+  const snap = (time: number) => {
+    const rate = player?.buffer?.sampleRate;
+    return rate ? Math.round(time * rate) / rate : time;
+  };
 
-  function pause() {
-    // An ended event can already be queued when the studio takes over.
-    allowReplay = false;
-    clearTimeout(timer);
-    audio?.pause();
+  function showPosition() {
+    cancelAnimationFrame(animation);
+    if (!root || !player) return;
+    const pos = player.position();
+    field(".reference-position").textContent = waveTime(pos) + " / " + waveTime(player.duration);
+    if (wave) wave.setPosition(pos);
+    else input("[data-audio-seek]").valueAsNumber = pos;
+    if (player.active && !player.preparing) animation = requestAnimationFrame(showPosition);
   }
 
-  function release(media: HTMLAudioElement | undefined) {
+  function estimate(a: number, b: number, loop: boolean) {
+    field(".reference-beats").hidden = !loop;
+    if (!loop) return;
+    const bpm = passageTempo(a, b, input("[data-beats]").valueAsNumber);
+    const apply = field<HTMLButtonElement>("[data-apply-bpm]");
+    apply.disabled = bpm === undefined;
+    apply.textContent = bpm === undefined ? "30–240 BPM" : "Use " + bpm + " BPM";
+  }
+
+  function showRange(a: number, b: number, write = true) {
+    if (!player) return;
+    if (write) {
+      marker("start").value = seconds(a);
+      marker("end").value = seconds(b);
+    }
+    const issue = loopIssue(a, b, player.duration);
+    estimate(a, b, !issue && player.passage.loop);
+    for (const direction of [-1, 1]) {
+      field<HTMLButtonElement>(`[data-skip="${direction}"]`).disabled =
+        !!issue || !movePassage(a, b, direction, player.duration, player.buffer?.sampleRate);
+    }
+    const validStart = a >= 0 && a < player.duration;
+    marker("start").setAttribute("aria-invalid", String(!validStart));
+    marker("end").setAttribute("aria-invalid", String(validStart && !!issue));
+    field<HTMLButtonElement>("[data-loop]").disabled = !!issue;
+    field<HTMLButtonElement>("[data-replay]").disabled = !validStart;
+    const length = field(".reference-range");
+    length.textContent = issue || (b - a).toFixed(b - a < .01 ? 6 : 3) + " s";
+    length.classList.toggle("invalid", !!issue);
+    return issue;
+  }
+
+  function redraw() {
+    if (!player || !root) return;
+    const p = player.passage;
+    field("[data-audio-play]").textContent = player.active ? "Pause audio" : "Play audio";
+    field("[data-loop]").setAttribute("aria-pressed", String(p.loop));
+    field("[data-pitch-label]").hidden = p.rate === 1;
+    estimate(p.a, p.b, p.loop);
+    const approximate = p.loop && player.mode === "stream";
+    field("[data-audio-status]").textContent = player.preparing ? "Preparing loop…"
+      : !player.buffer ? "Streaming · approximate looping"
+      : approximate ? "Approximate loop. Shorten it or turn off Keep pitch for precise timing."
+      : p.loop && p.rate !== 1 && p.pitch && player.mode === "direct" ? "Under 80 ms, pitch follows speed." : "";
+    wave?.setRange(p.a, p.b, p.loop);
+    showPosition();
+  }
+
+  function seek(time: number) {
+    if (!player) return;
+    const p = player.passage;
+    player.update({ ...p, loop: p.loop && time >= p.a && time < p.b }, time);
+  }
+
+  function play(fromA = false) {
+    if (!player) return;
+    if (player.active && !fromA) return player.pause();
+    beforePlay();
+    player.update(player.passage, fromA ? snap(marker("start").valueAsNumber) : player.position(), true);
+  }
+
+  function editMarkers(commit: boolean) {
+    if (!player) return;
+    const a = snap(marker("start").valueAsNumber), b = snap(marker("end").valueAsNumber);
+    if (showRange(a, b, false)) {
+      if (player.passage.loop) player.update({ ...player.passage, loop: false });
+      return;
+    }
+    if (commit) {
+      showRange(a, b);
+      if (a !== player.passage.a || b !== player.passage.b) player.update({ ...player.passage, a, b });
+    } else wave?.setRange(a, b, player.passage.loop);
+  }
+
+  function render() {
+    wave?.destroy();
+    wave = undefined;
+    cancelAnimationFrame(animation);
+    field(".reference-name").textContent = pending ? "Opening…" : filename;
+    field("[data-release]").hidden = !player && !pending;
+    field(".reference-deck").hidden = !player;
+    field(".reference-beats").hidden = true;
+    field(".tap-result").textContent = "4 beats to set BPM";
+    if (!player) return;
+    const { media, buffer, duration, passage } = player;
+    field(".reference-player").replaceChildren(media);
+    const slider = input("[data-audio-seek]");
+    slider.hidden = !!buffer;
+    slider.max = String(duration);
+    if (buffer) wave = createWaveform(field("[data-wave-host]"), buffer, {
+      seek,
+      select(a, b, final) {
+        showRange(a, b);
+        if (final && player) player.update({ ...player.passage, a, b, loop: true }, a);
+      },
+    });
+    for (const which of ["start", "end"]) {
+      marker(which).max = seconds(duration);
+      marker(which).title = "Seconds · ↑↓ 1 ms" + (buffer ? " · Shift+↑↓ 1 frame" : "");
+    }
+    showRange(passage.a, passage.b);
+    field<HTMLSelectElement>("[data-rate]").value = String(passage.rate);
+    input("[data-pitch]").checked = passage.pitch;
+    input("[data-volume]").valueAsNumber = volume;
+    redraw();
+  }
+
+  function release(media?: HTMLAudioElement) {
     if (!media) return;
-    media.pause();
     const url = media.src;
+    media.onloadedmetadata = media.onerror = null;
+    media.pause();
     media.remove();
     media.removeAttribute("src");
     media.load();
@@ -83,77 +216,14 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
   }
 
   function close() {
-    pause();
     release(pending);
-    release(audio);
-    audio = pending = undefined;
-    filename = "";
-    looping = false;
+    pending = undefined;
+    player?.dispose();
+    release(player?.media);
+    player = undefined;
     tap = tapTempo();
+    filename = "";
     if (root) render();
-  }
-
-  function playFromA() {
-    if (!audio || !root) return;
-    const player = audio;
-    player.currentTime = start;
-    player.play().catch(error => {
-      if (root && audio === player && error.name !== "AbortError") toast("Could not play this recording.");
-    });
-  }
-
-  function schedule() {
-    clearTimeout(timer);
-    if (!root || !looping || !audio || audio.paused || audio.seeking || audio.readyState < 2) return;
-    const delay = loopDelay(start, end, audio.currentTime, audio.playbackRate);
-    if (!delay) audio.currentTime = start;
-    else timer = window.setTimeout(schedule, delay);
-  }
-
-  function showPosition() {
-    if (root && audio) field(".reference-position").textContent = audio.currentTime.toFixed(3) + " s";
-  }
-
-  function refreshLoop() {
-    if (!root || !audio) return;
-    const issue = loopIssue(start, end, audio.duration);
-    if (issue) looping = false;
-    const validStart = start >= 0 && start < audio.duration;
-    marker("start").setAttribute("aria-invalid", String(!validStart));
-    marker("end").setAttribute("aria-invalid", String(validStart && !!issue));
-    const toggle = field<HTMLButtonElement>("[data-loop]");
-    toggle.disabled = !!issue;
-    toggle.setAttribute("aria-pressed", String(looping));
-    field<HTMLButtonElement>("[data-replay]").disabled = !validStart;
-    const status = field(".reference-range");
-    status.textContent = issue || (end - start).toFixed(3) + " s";
-    status.classList.toggle("invalid", !!issue);
-    schedule();
-  }
-
-  function syncRate() {
-    if (!root || !audio) return;
-    const select = field<HTMLSelectElement>("[data-rate]");
-    const rate = String(audio.playbackRate);
-    // Native controls may also offer playback speeds.
-    if (![...select.options].some(option => option.value === rate)) select.add(new Option(rate + "×", rate));
-    select.value = rate;
-    schedule();
-  }
-
-  function render() {
-    field(".reference-name").textContent = pending ? "Opening…" : filename;
-    field("[data-release]").hidden = !audio && !pending;
-    field(".reference-deck").hidden = !audio;
-    field(".tap-result").textContent = "4 beats to set BPM";
-    if (!audio) return;
-    field(".reference-player").replaceChildren(audio);
-    marker("start").valueAsNumber = start;
-    marker("end").valueAsNumber = end;
-    marker("start").max = marker("end").max = String(audio.duration);
-    showPosition();
-    syncRate();
-    refreshLoop();
   }
 
   function open(file: File) {
@@ -163,44 +233,33 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
     pending = next;
     field(".reference-name").textContent = "Opening…";
     field("[data-release]").hidden = false;
+    const stale = () => pending !== next || !root;
     function failed() {
       if (pending === next) {
         release(next);
         pending = undefined;
         field(".reference-name").textContent = filename;
-        field("[data-release]").hidden = !audio;
-      } else if (audio === next) close();
+        field("[data-release]").hidden = !player;
+      } else if (player?.media === next) close();
       else return;
       toast("Could not read the recording. Choose a playable audio file.");
     }
     next.onerror = failed;
-    next.onloadedmetadata = () => {
-      if (pending !== next || !root) return;
-      if (!Number.isFinite(next.duration) || next.duration < .001) {
-        failed();
-        return;
-      }
-      pause();
-      release(audio);
+    next.onloadedmetadata = async () => {
+      if (stale()) return;
+      if (!Number.isFinite(next.duration) || next.duration < .001) return failed();
+      const decoded = await decodeRecording(file, next.duration, stale);
+      if (stale()) { void decoded?.context.close(); return; }
+      player?.dispose();
+      release(player?.media);
       pending = undefined;
-      audio = next;
       filename = file.name;
-      start = 0;
-      end = markerTime(next.duration, next.duration);
-      looping = false;
+      input("[data-beats]").value = "4";
       tap = tapTempo();
-      next.controls = next.preservesPitch = true;
       next.className = "reference-audio";
-      next.onplay = () => {
-        if (next !== audio || !root || next.paused) return;
-        allowReplay = true;
-        beforePlay();
-      };
-      next.onpause = () => { if (next === audio) clearTimeout(timer); };
-      next.onplaying = next.onseeked = schedule;
-      next.ontimeupdate = showPosition;
-      next.onratechange = syncRate;
-      next.onended = () => { if (next === audio && allowReplay && looping && next.ended) playFromA(); };
+      next.onloadedmetadata = null;
+      player = createRecording(next, decoded, redraw, () => toast("Could not play this recording."));
+      player.volume(volume);
       render();
     };
     next.preload = "metadata";
@@ -218,31 +277,77 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
     };
     field("[data-release]").onclick = () => { close(); field("[data-pick]").focus(); };
     field<HTMLSelectElement>("[data-rate]").onchange = event => {
-      if (audio) audio.playbackRate = Number((event.target as HTMLSelectElement).value);
+      if (player) player.update({ ...player.passage, rate: Number((event.target as HTMLSelectElement).value) });
+    };
+    input("[data-pitch]").onchange = () => {
+      if (player) player.update({ ...player.passage, pitch: input("[data-pitch]").checked });
+    };
+    input("[data-volume]").oninput = () => {
+      volume = input("[data-volume]").valueAsNumber;
+      player?.volume(volume);
+    };
+    input("[data-audio-seek]").oninput = () => seek(input("[data-audio-seek]").valueAsNumber);
+    for (const direction of [-1, 1]) {
+      field(`[data-skip="${direction}"]`).onclick = () => {
+        if (!player) return;
+        const p = player.passage;
+        const range = movePassage(p.a, p.b, direction, player.duration, player.buffer?.sampleRate);
+        if (!range) return;
+        showRange(range.a, range.b);
+        player.update({ ...p, ...range, loop: true }, range.a);
+        wave?.revealRange();
+      };
+    }
+    field("[data-wave-host]").onkeydown = event => {
+      if (!(event.target instanceof HTMLCanvasElement) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === "[" || event.key === "]") {
+        event.preventDefault();
+        field(event.key === "[" ? '[data-skip="-1"]' : '[data-skip="1"]').click();
+        return;
+      }
+      if (event.code !== "Space") return;
+      event.preventDefault();
+      if (!event.repeat) play();
     };
     for (const which of ["start", "end"]) {
-      const input = marker(which);
-      const change = () => {
-        if (which === "start") start = input.valueAsNumber;
-        else end = input.valueAsNumber;
-        refreshLoop();
+      const box = marker(which);
+      box.oninput = () => editMarkers(false);
+      box.onchange = () => editMarkers(true);
+      box.onkeydown = event => {
+        if (!player) return;
+        if (event.key === "Enter") { editMarkers(true); return; }
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        const step = event.shiftKey && player.buffer ? 1 / player.buffer.sampleRate : .001;
+        const next = (box.valueAsNumber || 0) + (event.key === "ArrowUp" ? step : -step);
+        box.value = seconds(Math.min(player.duration, Math.max(0, next)));
+        editMarkers(true);
       };
-      input.oninput = change;
       field(`[data-mark="${which}"]`).onclick = () => {
-        if (!audio) return;
-        input.valueAsNumber = markerTime(audio.currentTime, audio.duration);
-        change();
+        if (!player) return;
+        box.value = seconds(player.position());
+        editMarkers(true);
       };
     }
     field("[data-loop]").onclick = () => {
-      if (!audio || loopIssue(start, end, audio.duration)) return;
-      looping = !looping;
-      if (looping) audio.currentTime = start;
-      refreshLoop();
+      if (!player) return;
+      const p = player.passage;
+      player.update({ ...p, loop: !p.loop }, p.loop ? player.position() : p.a);
     };
-    field("[data-replay]").onclick = playFromA;
+    field("[data-audio-play]").onclick = () => play();
+    field("[data-replay]").onclick = () => play(true);
+    input("[data-beats]").oninput = () => {
+      if (player) estimate(player.passage.a, player.passage.b, player.passage.loop);
+    };
+    field("[data-apply-bpm]").onclick = () => {
+      if (!player) return;
+      const bpm = passageTempo(player.passage.a, player.passage.b, input("[data-beats]").valueAsNumber);
+      if (bpm === undefined) return;
+      setTempo(bpm);
+      field(".tap-result").textContent = bpm + " BPM · applied to Code";
+    };
     field("[data-tap]").onclick = () => {
-      const speed = audio && !audio.paused ? audio.playbackRate : 1;
+      const speed = player?.active && !player.preparing ? player.passage.rate : 1;
       const { count, bpm } = tap(performance.now(), speed);
       const result = field(".tap-result");
       if (bpm === undefined) result.textContent = count + " of 4 beats";
@@ -257,13 +362,15 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
 
   function unmount(container: HTMLElement) {
     if (!root || !container.contains(root)) return;
-    pause();
+    player?.pause();
+    wave?.destroy();
+    wave = undefined;
     release(pending);
     pending = undefined;
-    audio?.remove();
+    player?.media.remove();
     tap = tapTempo();
     root = undefined;
   }
 
-  return { view, mount, pause, unmount, dispose: close };
+  return { view, mount, pause: () => player?.pause(), unmount, dispose: close };
 }

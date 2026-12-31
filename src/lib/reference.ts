@@ -12,6 +12,22 @@ export function loopIssue(start: number, end: number, duration: number) {
   return "";
 }
 
+/** Step by a complete selection, without accumulating floating point drift or shortening the last bar. */
+export function movePassage(a: number, b: number, direction: number, duration: number, rate?: number) {
+  const scale = rate ?? 1e6;
+  const first = Math.round(a * scale), last = Math.round(b * scale);
+  const delta = (last - first) * direction;
+  if (last <= first || first + delta < 0 || last + delta > Math.round(duration * scale)) return;
+  return { a: (first + delta) / scale, b: (last + delta) / scale };
+}
+
+/** Count beats from one downbeat to the next on the original timeline. */
+export function passageTempo(a: number, b: number, beats: number) {
+  if (!Number.isInteger(beats) || beats < 1 || beats > 512 || !(a < b)) return;
+  const bpm = Math.round(60 * beats / (b - a));
+  if (bpm >= 30 && bpm <= 240) return bpm;
+}
+
 /** Schedule one wake-up at B. A stall or a speed change can move that deadline. */
 export function loopDelay(start: number, end: number, position: number, rate: number) {
   if (position < start - .001 || position >= end) return 0;

@@ -1,6 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loopDelay, loopIssue, markerTime, tapTempo } from "../src/lib/reference.ts";
+import { loopDelay, loopIssue, markerTime, movePassage, passageTempo, tapTempo } from "../src/lib/reference.ts";
+
+test("step by the exact frame count without drifting or shortening a region near either end", () => {
+  const rate = 44100;
+  let a = 0, b = 1219 / rate;
+  for (let n = 0; n < 100; n++) ({ a, b } = movePassage(a, b, 1, 3, rate)!);
+  assert.equal(b, 101 * 1219 / rate);
+  for (let n = 0; n < 100; n++) ({ a, b } = movePassage(a, b, -1, 3, rate)!);
+  assert.equal(a, 0);
+  assert.equal(b, 1219 / rate);
+  assert.equal(movePassage(a, b, -1, 3, rate), undefined);
+  assert.deepEqual(movePassage(.1, .2, 1, .3), { a: .2, b: .3 });
+  assert.equal(movePassage(.1, .2, 1, .299), undefined);
+});
+
+test("tempo from beat count uses the selected source duration and respects the Code range", () => {
+  assert.equal(passageTempo(.5, 2.5, 4), 120);
+  assert.equal(passageTempo(25, 28.5, 8), 137);
+  for (const beats of [0, NaN, 1.5, 513, 15]) assert.equal(passageTempo(.5, 2.5, beats), undefined);
+});
 
 test("reference markers round to milliseconds without exceeding the recording", () => {
   assert.equal(markerTime(2.1379, 8), 2.138);

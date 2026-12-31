@@ -1,0 +1,41 @@
+/* Time ruler, A/B boundaries and playhead stay in one space as the pane resizes. */
+.wave { container-type: inline-size; min-width: 0; margin-block: var(--gap); }
+.wave-plot, .wave-map {
+  position: relative; overflow: hidden; border-radius: 4px; background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line); user-select: none;
+}
+.wave canvas { display: block; width: 100%; height: clamp(88px, 17cqw, 122px); touch-action: none; cursor: crosshair; }
+.wave canvas:focus-visible { outline: 2px solid var(--mint); outline-offset: -2px; }
+.wave-plot > span, .wave-map > span { position: absolute; inset-block: 0; pointer-events: none; }
+:is(.wave-loop, .wave-preview) .wave-selection { background: color-mix(in srgb, var(--mint) 13%, transparent); }
+.wave-a, .wave-b { width: 1px; background: var(--muted); color: var(--muted); }
+.wave-loop :is(.wave-a, .wave-b) { background: var(--warm); color: var(--warm); }
+.wave-b { transform: translateX(-1px); }
+.wave-plot b { position: absolute; padding: 2px 5px; font: bold 11px var(--mono); white-space: nowrap; }
+.wave-a b, .wave-b b { background: inherit; color: var(--well); }
+.wave-a b { left: 0; top: 17px; border-radius: 0 3px 3px 0; }
+.wave-b b { right: 0; bottom: 0; border-top-left-radius: 3px; }
+.wave-a.wave-flip b { left: auto; right: 0; border-radius: 3px 0 0 3px; }
+.wave-b.wave-flip b { left: 0; right: auto; border-radius: 0 3px 0 0; }
+.wave-plot .wave-playhead { top: 16px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px #0005; }
+.wave-playhead::before {
+  content: ""; position: absolute; left: -3px; border: 4px solid transparent; border-top: 6px solid var(--ink);
+}
+.wave-guide { width: 1px; background: var(--warm); }
+.wave-guide b { top: 0; left: 0; color: var(--well); background: var(--warm); }
+.wave-guide.wave-flip b { left: auto; right: 0; }
+.wave-map { margin-top: 4px; }
+.wave-map canvas { height: 24px; cursor: grab; }
+.wave-map canvas:active { cursor: grabbing; }
+.wave-map i { position: absolute; inset-block: 0; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+.wave-map span {
+  min-width: 2px; background: color-mix(in srgb, var(--mint) 20%, transparent);
+  border: 1px solid var(--mint); box-shadow: 0 0 0 100vw #0007;
+}
+.wave-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.wave-hint { margin-right: auto; }
+.wave-tools .wave-scale { min-width: 3ch; text-align: center; font: 12px var(--mono); }
+.wave-tools button[data-wave-zoom] { min-width: 26px; min-height: 25px; padding: 2px 6px; font-size: 12px; }
+@container (max-width: 380px) {
+  .wave-hint { flex-basis: 100%; }
+}

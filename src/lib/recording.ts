@@ -1,0 +1,193 @@
+import { loopDelay } from "./reference";
+import { audibleTime } from "./live";
+import { stretchPassage } from "./stretch";
+
+const MiB = 1024 * 1024;
+const memoryLimit = 240 * MiB;
+export function canDecode(bytes: number, duration: number, sampleRate: number) {
+  // Estimate stereo float PCM before opening the whole file. Check the actual channel count too.
+  return bytes > 0 && duration > 0 && sampleRate > 0 && bytes <= 96 * MiB && duration * sampleRate * 8 <= memoryLimit;
+}
+
+export async function decodeRecording(file: File, duration: number, stale: () => boolean) {
+  let context: AudioContext | undefined;
+  try {
+    if (!canDecode(file.size, duration, 44100)) return;
+    context = new AudioContext();
+    if (canDecode(file.size, duration, context.sampleRate)) {
+      const data = await file.arrayBuffer();
+      if (!stale()) {
+        const buffer = await context.decodeAudioData(data);
+        if (!stale() && buffer.length * buffer.numberOfChannels * 4 <= memoryLimit && buffer.duration >= .001)
+          return { context, buffer };
+      }
+    }
+  } catch { /* The media element can still play files that Web Audio cannot decode. */ }
+  void context?.close();
+}
+
+export interface Passage {
+  a: number;
+  b: number;
+  loop: boolean;
+  rate: number;
+  pitch: boolean;
+}
+
+export function playbackMode(decoded: boolean, { a, b, loop, rate, pitch }: Passage, bytesPerSecond = 0) {
+  if (!decoded) return "stream";
+  if (rate === 1 || !pitch) return "direct";
+  const length = b - a;
+  if (loop && length < .08 - 1e-9) return "direct";
+  return loop && length <= 60 + 1e-9 && length / rate * bytesPerSecond <= 64 * MiB ? "stretch" : "stream";
+}
+
+/** All offsets and elapsed times are in seconds on the original timeline. B is exclusive. */
+export function recordingPosition(p: Passage, start: number, elapsed: number, duration: number) {
+  const pos = start + Math.max(0, elapsed);
+  if (!p.loop) return Math.min(duration, pos);
+  const period = p.b - p.a;
+  const phase = (pos - p.a) % period;
+  return period - phase < 1e-9 ? p.a : p.a + phase;
+}
+
+type Decoded = { context: AudioContext; buffer: AudioBuffer };
+const channels = (buffer: AudioBuffer) =>
+  Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+
+/** One recording owns one clock at a time. UI animation never drives a decoded loop. */
+export function createRecording(media: HTMLAudioElement, decoded: Decoded | undefined, redraw: () => void, failed: () => void) {
+  const context = decoded?.context, buffer = decoded?.buffer;
+  const gain = context?.createGain();
+  if (context && gain) gain.connect(context.destination);
+  const duration = buffer?.duration ?? media.duration;
+  let passage: Passage = { a: 0, b: duration, loop: false, rate: 1, pitch: true };
+  let source: AudioBufferSourceNode | undefined;
+  let cache: { a: number; b: number; rate: number; audio: AudioBuffer } | undefined;
+  let offset = 0, when = 0, speed = 1, token = 0;
+  let active = false, preparing = false, streaming = false;
+  let timer: number | undefined;
+
+  const modeFor = () => playbackMode(!!buffer, passage, buffer && buffer.sampleRate * buffer.numberOfChannels * 4);
+
+  function position() {
+    if (streaming) return Math.min(duration, media.currentTime);
+    if (!source || !context) return offset;
+    // Match Set A/B and the playhead to device presentation time when the browser supplies it.
+    return recordingPosition(passage, offset, (audibleTime(context) - when) * speed, duration);
+  }
+
+  function stop() {
+    offset = position();
+    token++;
+    active = preparing = streaming = false;
+    clearTimeout(timer);
+    media.pause();
+    if (source) {
+      source.onended = null;
+      source.stop();
+      source.disconnect();
+      source = undefined;
+    }
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!streaming || !passage.loop || media.paused || media.seeking || media.readyState < 2) return;
+    const { a, b, rate } = passage;
+    const delay = loopDelay(a, b, media.currentTime, rate);
+    if (!delay) media.currentTime = a;
+    else timer = window.setTimeout(schedule, delay);
+  }
+  media.onplaying = media.onseeked = media.onratechange = schedule;
+  media.onended = () => {
+    if (!streaming || !media.ended) return;
+    if (passage.loop) update(passage, passage.a, true);
+    else { stop(); offset = duration; redraw(); }
+  };
+
+  async function stretch(ctx: AudioContext, input: AudioBuffer, { a, b, rate }: Passage, stale: () => boolean) {
+    if (cache && a === cache.a && b === cache.b && rate === cache.rate) return cache.audio;
+    cache = undefined;
+    const sr = input.sampleRate, first = Math.round(a * sr), last = Math.round(b * sr);
+    const audio = ctx.createBuffer(input.numberOfChannels, Math.round((last - first) / rate), sr);
+    const selected = channels(input).map(data => data.subarray(first, last));
+    if (!await stretchPassage(selected, channels(audio), sr, stale)) return;
+    cache = { a, b, rate, audio };
+    return audio;
+  }
+
+  async function start(id: number) {
+    const stale = () => token !== id;
+    const mode = modeFor();
+    try {
+      if (!context || !buffer || !gain || mode === "stream") {
+        streaming = true;
+        media.currentTime = offset;
+        await media.play();
+        if (!stale()) schedule();
+        return;
+      }
+      preparing = mode === "stretch" && !cache;
+      if (context.state !== "running") await context.resume();
+      if (stale()) return;
+      const audio = mode === "stretch" ? await stretch(context, buffer, passage, stale) : buffer;
+      if (!audio || stale()) return;
+      const { a, b, rate, loop } = passage;
+      source = context.createBufferSource();
+      source.buffer = audio;
+      source.loop = loop;
+      source.loopStart = mode === "stretch" ? 0 : a;
+      source.loopEnd = mode === "stretch" ? audio.duration : b;
+      source.playbackRate.value = mode === "stretch" ? 1 : rate;
+      source.connect(gain);
+      source.onended = () => {
+        if (stale()) return;
+        stop();
+        offset = duration;
+        redraw();
+      };
+      speed = mode === "stretch" ? (b - a) / audio.duration : source.playbackRate.value;
+      when = context.currentTime;
+      source.start(when, mode === "stretch" ? (offset - a) / speed : offset);
+      preparing = false;
+      redraw();
+    } catch {
+      if (!stale()) { stop(); redraw(); failed(); }
+    }
+  }
+
+  function update(next: Passage, at = position(), play = active) {
+    stop();
+    if (next.a !== passage.a || next.b !== passage.b || next.rate !== passage.rate) cache = undefined;
+    passage = next;
+    media.playbackRate = next.rate;
+    media.preservesPitch = next.pitch;
+    offset = Math.max(0, Math.min(at, duration));
+    if (next.loop && (offset < next.a || offset >= next.b)) offset = next.a;
+    if (play && offset === duration) offset = 0;
+    active = play;
+    if (play) void start(token);
+    redraw();
+  }
+
+  return {
+    duration, buffer, media, position, update,
+    get mode() { return modeFor(); },
+    get active() { return active; },
+    get preparing() { return preparing; },
+    get passage() { return passage; },
+    volume(value: number) {
+      media.volume = value;
+      if (gain) gain.gain.value = value;
+    },
+    pause() { if (active) { stop(); redraw(); } },
+    dispose() {
+      stop();
+      cache = undefined;
+      gain?.disconnect();
+      void context?.close();
+      media.onended = media.onplaying = media.onseeked = media.onratechange = null;
+    },
+  };
+}

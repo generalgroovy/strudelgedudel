@@ -1,4 +1,4 @@
-/* Audio stays native. Passage controls adapt to the width of the reference pane. */
+/* Passage controls adapt to the width of the Transcribe pane. */
 .transcribe .reference-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
 .transcribe .reference-row label { display: flex; flex-direction: row; align-items: center; margin: 0 0 0 auto; }
 .transcribe .reference-row label select { width: auto; }
@@ -7,7 +7,18 @@
 .transcribe .reference-range, .transcribe .reference-position {
   font: 13px var(--mono); color: var(--mint); font-variant-numeric: tabular-nums;
 }
-.transcribe .reference-range { margin-left: auto; }
+.transcribe .reference-position { margin-left: auto; white-space: nowrap; font-size: 12px; }
+.transcribe [data-audio-play] { min-width: 90px; }
+.transcribe .reference-row [data-pitch-label] { margin-left: 0; }
+.transcribe .reference-beats, .transcribe .reference-move { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.transcribe .reference-beats { margin-left: auto; gap: var(--gap); }
+.transcribe .reference-beats label { white-space: nowrap; }
+.transcribe .reference-row .reference-beats input { width: 60px; min-width: 0; padding: 5px; }
+.transcribe .reference-move [data-skip] { font-size: 19px; line-height: 1; padding: 3px 8px; }
+.transcribe [data-volume] { width: 96px; padding: 0; }
+.transcribe [data-audio-status]:not(:empty) { margin-top: 6px; color: var(--warm); font-size: 13px; }
+.transcribe [data-audio-seek] { width: 100%; }
+.transcribe [data-loop][aria-pressed="true"] { border-color: var(--mint); color: var(--mint); background: var(--well); }
 .transcribe .reference-range.invalid { color: var(--warm); font: 13px var(--sans); }
 .transcribe .reference-markers {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
