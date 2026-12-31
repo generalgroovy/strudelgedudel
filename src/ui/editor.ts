@@ -63,7 +63,7 @@ const followTyping = EditorState.transactionExtender.of(tr => {
   return { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: "nearest", yMargin: 28 }) };
 });
 
-const markTargets = StateEffect.define<SourceRange[]>();
+export const markTargets = StateEffect.define<SourceRange[]>();
 const activeMark = Decoration.mark({ class: "sounding-token" });
 const targets = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -83,6 +83,18 @@ const syntax = HighlightStyle.define([
   { tag: tags.function(tags.variableName), color: "#a9cbde" },
   { tag: tags.propertyName, color: "#d1c7df" },
 ]);
+/** Shared by the song and the on-demand lesson editor. Each gets its own undo history. */
+export function editingBasics(order: () => SuggestionOrder) {
+  return [history(), surroundSelection, followTyping, closeBrackets(), bracketMatching(),
+    codeAssistance(order), syntaxHighlighting(syntax), semanticColors, EditorView.darkTheme.of(true),
+    targets, EditorView.lineWrapping, selectQuotedText];
+}
+
+export function dismissAssist(view: EditorView) {
+  if (completionStatus(view.state) === "active") return closeCompletion(view);
+  return clearSnippet(view);
+}
+
 type EditorPosition = { selection: EditorSelection; scroll: ReturnType<EditorView["scrollSnapshot"]> };
 
 export function createEditor(parent: HTMLElement, stage: HTMLElement, source: string,
@@ -158,9 +170,7 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
   const view = new EditorView({
     parent,
     state: EditorState.create({ doc: source, extensions: [
-      lineNumbers(), highlightActiveLineGutter(), history(), surroundSelection, followTyping,
-      closeBrackets(), bracketMatching(), codeAssistance(suggestionOrder), syntaxHighlighting(syntax), semanticColors,
-      EditorView.darkTheme.of(true), targets, EditorView.lineWrapping, lintGutter(), selectQuotedText, search({ top: true }),
+      lineNumbers(), highlightActiveLineGutter(), editingBasics(suggestionOrder), lintGutter(), search({ top: true }),
       indentation.of(indentUnit.of(" ".repeat(codeFormat().indent))),
       EditorView.contentAttributes.of({ role: "textbox", "aria-label": "Strudel code", "aria-multiline": "true", spellcheck: "false" }),
       keymap.of([{ key: "Mod-f", run: editor => format(editor, false) }, { key: "Mod-Shift-f", run: editor => format(editor, true) },
@@ -208,10 +218,7 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
     definition() { view.focus(); goToDefinition(view); },
     back() { if (!goBack(view)) notify("Use Go to definition first to set a return point."); },
     closeSuggestions: () => closeCompletion(view),
-    dismissAssist() {
-      if (completionStatus(view.state) === "active") return closeCompletion(view);
-      return clearSnippet(view);
-    },
+    dismissAssist: () => dismissAssist(view),
     find: () => openSearchPanel(view),
     goToLine: () => gotoLine(view),
     diagnose(problem: CompileProblem | null, scroll = false) {

@@ -21,6 +21,10 @@ export type Destination = {
 
 const tools = [
   ["editor", "Code", "Write and edit patterns"],
+  ["parts", "Parts", "Mute, solo or jump to a voice"],
+  ["add-parts", "Add parts", "Insert instruments into the draft"],
+  ["reset-mix", "Reset mix", "Clear mute and solo"],
+  ["inspect", "Inspect events", "Evaluate the draft without playback"],
   ["builder", "Experiment", "Drums, melody and loops"],
   ["lessons", "Learn", "Chapters and cheat sheets"],
   ["functions", "Functions", "Playable examples"],

@@ -1,4 +1,5 @@
-import { referenceView } from "./ui/reference";
+import { createReference } from "./ui/reference";
+import { createPractice } from "./ui/practice";
 import "./style.css";
 import "./studio.css";
 import "./reference.css";
@@ -18,6 +19,8 @@ import { languageView, paintLanguage, revealImplementation } from "./ui/language
 import type { RuntimeEntry } from "./lib/runtime-index";
 import { learningView, learningResults, updateLearningOutline } from "./ui/learning";
 import { normalizeFavorites } from "./lib/library";
+import { openDocument, importProject, readProject, tempo, PROJECT_STORAGE, PROJECT_FILE_BYTES,
+  type Draft, type Project } from "./lib/project";
 import { effectComparison, exampleTrack, sheetMarkdown, sheets } from "./data/cheatsheets";
 import { compileLoop, arrangeLoop, normalizeLoop, applyGroove, varyGroove, grooves, DRUMS, pitches, timbres,
   resizeLoop, setLoopGrid, normalizeLoopView, copyLoopRange, pasteLoopRange, clearLoopRange,
@@ -64,7 +67,7 @@ import {
   type PanelView,
   type Split,
 } from "./lib/workspace";
-import { createAudioClient, type Hap } from "./lib/audio";
+import { createAudioClient, PLAY_LIMIT, type Hap } from "./lib/audio";
 import {
   esc,
   action,
@@ -84,8 +87,7 @@ const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
 const $$ = <T extends HTMLElement = HTMLElement>(selector: string) => [
   ...document.querySelectorAll<T>(selector),
 ];
-const STORAGE = "strudel-atlas-v1",
-  LAYOUT_STORAGE = "strudel-atlas-layout-v1";
+const LAYOUT_STORAGE = "strudel-atlas-layout-v1";
 function readStorage(key: string): any {
   try {
     return JSON.parse(localStorage.getItem(key) || "{}") || {};
@@ -93,7 +95,13 @@ function readStorage(key: string): any {
     return {};
   }
 }
-const saved = readStorage(STORAGE);
+// A browser may deny access even to the storage getter. Resolve it inside the guarded read/write.
+const storage = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+};
+const store = openDocument(storage, PROJECT_STORAGE, readProject);
+const saved: Partial<Project> = store.value ?? {};
 const nativeStudio = location.protocol === "atlas:";
 const starter = bundledSongs[0];
 const starterSections = sectionTimeline(starter);
@@ -106,50 +114,29 @@ const drumEditions = new Set([drumLoop, drumLoop.replace(previousCredit, "// Bre
 const freshStudio = nativeStudio && !Object.keys(saved).length;
 const storedLayout = readStorage(LAYOUT_STORAGE);
 const firstBuild = freshStudio && !Object.keys(storedLayout).length;
-let loop = normalizeLoop(saved.loop);
+let loop = saved.loop ?? normalizeLoop(undefined);
 let loopCode = compileLoop(loop);
-let rework = normalizeRework(saved.rework);
+let rework = saved.rework;
 let loopClip: LoopClip | undefined;
-let savedSongs: SongRecord[] = [];
-let registryError = "";
-try {
-  const stored = readStorage(REGISTRY_STORAGE);
-  if (Object.keys(stored).length) savedSongs = mergeRegistry([], parseRegistry(stored), bundledSongs.map(s => s.id));
-} catch {
-  registryError = "The saved song registry could not be read. Its stored data has been left untouched.";
-}
+const registry = openDocument(storage, REGISTRY_STORAGE,
+  raw => mergeRegistry([], parseRegistry(raw), bundledSongs.map(s => s.id)));
+let savedSongs: SongRecord[] = registry.value ?? [];
 let removedSong: SongRecord | undefined;
 let previousRecord: SongRecord | undefined;
-let song: Song = saved.song ? normalizeSong(saved.song) : defaultSong();
+let song: Song = saved.song ?? defaultSong();
 const DEFAULT_SONG_STORAGE = "strudelgedudel-default-song";
 const storedDefaultSong = readStorage(DEFAULT_SONG_STORAGE);
 let defaultSongId = typeof storedDefaultSong === "string" ? storedDefaultSong : "";
 const startupSong = recordFor(defaultSongId);
-const hasDraft = typeof saved.code === "string" && saved.code.length <= 60000;
+const hasDraft = typeof saved.code === "string";
 let code: string =
   hasDraft
-    ? saved.code.replace(/\r\n?/g, "\n")
+    ? saved.code!
     : startupSong?.code ?? (firstBuild ? loopCode : freshStudio ? starter.code : 'note("c3 [eb3 g3] bb3 g3")\n  .s("triangle")\n  .lpf(sine.range(400, 2400).slow(4))\n  .room(0.35)\n  .gain(0.45)');
-const tempo = (value: unknown) =>
-  Math.max(30, Math.min(240, Number(value) || 108));
 let bpm = tempo(!hasDraft && startupSong ? startupSong.bpm : firstBuild ? loop.bpm : freshStudio ? starter.bpm : saved.bpm);
-let completed: string[] = Array.isArray(saved.completed)
-  ? saved.completed.filter((v: unknown) => typeof v === "string").slice(0, 100)
-  : [];
-let favorites = normalizeFavorites(saved.favorites);
-type Snapshot = { name: string; code: string };
-const cleanSnapshots = (values: unknown): Snapshot[] =>
-  Array.isArray(values)
-    ? values
-        .filter(
-          (v) =>
-            typeof v?.name === "string" &&
-            typeof v?.code === "string" &&
-            v.code.length < 60000,
-        )
-        .slice(0, 8)
-    : [];
-let snapshots = cleanSnapshots(saved.snapshots);
+let completed = saved.completed ?? [];
+let favorites = saved.favorites ?? [];
+let snapshots = saved.snapshots ?? [];
 let layout = nativeStudio && !Object.keys(storedLayout).length ? presetLayout(firstBuild ? "learn" : "studio") : normalizeLayout(storedLayout);
 const editors = new Map<string, ReturnType<typeof createEditor>>();
 let failedDraft: { source: string; problem: CompileProblem; label: string } | null = null;
@@ -161,22 +148,12 @@ const FORMAT_STORAGE = "strudelgedudel-code-format";
 let codeFormat = normalizeCodeFormat(readStorage(FORMAT_STORAGE));
 let focusedId: string | undefined,
   activeId = panels(layout)[0].id;
-let previousCode: string | undefined,
-  playing = false,
-  evaluating = false;
-let previousBpm: number | undefined;
-let previousLoop: Loop | undefined;
-let previousRework: Rework | undefined;
+let previous: Draft | Project | undefined;
+let playing = false, evaluating = false;
 let events: Hap[] = [],
   totalEvents = 0,
   inspected = false,
   eventsStale = false;
-let referenceUrl = "",
-  referenceName = "",
-  loopStart = 0,
-  loopEnd = 0,
-  loopEnabled = false,
-  taps: number[] = [];
 const paneElements = new Map<string, HTMLElement>();
 let runtimeNames: RuntimeEntry[] = [];
 const paneResize = new ResizeObserver(() => paintPlayback());
@@ -196,15 +173,14 @@ function toast(message: string) {
     $("#toast").hidden = true;
   }, 5000);
 }
+function currentProject(): Project {
+  return { song, loop, rework, code, bpm, completed, snapshots, favorites };
+}
 function save() {
-  try {
-    localStorage.setItem(
-      STORAGE,
-      JSON.stringify({ song, loop, rework, code, bpm, completed, snapshots, favorites }),
-    );
-  } catch {
-    toast("Local storage is full. Export your project to keep it.");
-  }
+  const ok = store.write(currentProject());
+  $("#save-warning").hidden = ok;
+  $("#size-warning").hidden = code.length <= PLAY_LIMIT;
+  return ok;
 }
 function saveLayout() {
   try {
@@ -217,14 +193,13 @@ function recordFor(id?: string) {
   return [...savedSongs, ...bundledSongs].find(s => s.id === id);
 }
 function saveRegistry(next: SongRecord[]) {
-  try {
-    localStorage.setItem(REGISTRY_STORAGE, JSON.stringify(registryDocument(next)));
-    savedSongs = next;
-    return true;
-  } catch {
-    toast("Local storage is full. This song change was not saved. Export the current draft and registry first.");
+  if (!registry.write(registryDocument(next))) {
+    toast(registry.protectedData ? "Saved songs are protected. Back up the unreadable registry first." :
+      "Song changes could not be saved. Export a copy first.");
     return false;
   }
+  savedSongs = next;
+  return true;
 }
 function refreshRegistry(exceptId?: string) {
   panels(layout).filter(p => ["registry", "recording", "rework"].includes(p.view) && p.id !== exceptId).forEach(renderBody);
@@ -272,18 +247,27 @@ workspace.addEventListener("toggle", event => {
     for (const editor of editors.values()) editor.closeSuggestions();
   if (el instanceof HTMLDetailsElement && el.matches("[data-implementation]")) void revealImplementation(el);
 }, true);
-if (firstBuild) save();
+$("#save-warning").hidden = !store.protectedData;
+$("#size-warning").hidden = code.length <= PLAY_LIMIT;
+$("#recover-project").hidden = store.backup === null;
+$("#recover-registry").hidden = registry.backup === null;
+if (firstBuild && !store.protectedData) save();
 const optionsPanel = $("#workspace-options");
 setupAppearance(optionsPanel, toast);
 const paintMeter = transportMeter();
+const practice = createPractice(() => suggestionOrder, button => {
+  if (preview?.button === button) stopPlayback();
+});
 let preview: ReturnType<typeof previewTarget> | undefined;
 function clearPreview() {
+  if (preview) practice.paint(preview.button, []);
   preview?.clear();
   preview = undefined;
 }
 function previewExample(button: HTMLElement, source: string) {
   if (preview?.button === button) return stopPlayback();
-  audio.evaluate(source, bpm, true, true);
+  practice.diagnose(button, source, null);
+  if (!audio.evaluate(source, bpm, true, true)) return;
   preview = previewTarget(button, source);
   paintPlayback();
 }
@@ -306,11 +290,12 @@ function updateDisplay() {
 narrowViewport.addEventListener("change", updateDisplay);
 updateDisplay();
 
-function pauseReferences() {
-  $$<HTMLAudioElement>(".reference-audio").forEach((a) => a.pause());
-}
 const audio = createAudioClient($("#engine-mount"), {
   muted: mixer.blocked,
+  previewError(source, problem) {
+    if (preview) practice.diagnose(preview.button, source, problem);
+    status("Preview · " + problem.message, true);
+  },
   status,
   ready(names) {
     runtimeNames = names;
@@ -356,8 +341,9 @@ const audio = createAudioClient($("#engine-mount"), {
     liveSource = source;
     paintPlayback();
   },
-  beforePlay() { clearPreview(); pauseReferences(); },
+  beforePlay() { clearPreview(); reference.pause(); },
 });
+const reference = createReference({ beforePlay: () => audio.stop(), setTempo: changeTempo, toast });
 function updateTransport() {
   const button = $("#main-transport");
   const text = evaluating ? "Cancel" : playing ? "Stop" : "Play";
@@ -375,7 +361,8 @@ function updateTransport() {
     apply.textContent = labelApply;
     apply.setAttribute("aria-label", preview ? "Play draft" : "Apply edits");
   }
-  $<HTMLButtonElement>("#undo-load").disabled = previousCode === undefined;
+  $<HTMLButtonElement>("#undo-load").disabled = !previous;
+  $("#undo-load").title = previous && "song" in previous ? "Undo project import" : "Undo the last control change or load";
 }
 function paintProblems(scroll = false) {
   for (const [id, editor] of editors) {
@@ -396,7 +383,11 @@ function paintProblems(scroll = false) {
 function paintPlayback() {
   const dirty = playing && code !== liveSource;
   const ranges = !preview && !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
-  if (preview && liveFrame && preview.source === liveSource) preview.paint(uniqueRanges(liveFrame.active, liveSource.length));
+  if (preview && liveFrame && preview.source === liveSource) {
+    const active = uniqueRanges(liveFrame.active, liveSource.length);
+    preview.paint(active);
+    practice.paint(preview.button, active);
+  }
   for (const [id, editor] of editors) {
     const pane = paneElements.get(id);
     if (pane?.hidden) { editor.paintStage(null); continue; }
@@ -437,7 +428,7 @@ function paintPlayback() {
 }
 function stopPlayback() {
   audio.stop();
-  pauseReferences();
+  reference.pause();
   status("Stopped.");
 }
 function togglePlayback() {
@@ -445,6 +436,7 @@ function togglePlayback() {
   else audio.evaluate(code, bpm, true);
 }
 function inspectDraft() {
+  if (code.length > PLAY_LIMIT) return status("Shorten the draft to 60,000 characters to inspect it.", true);
   clearPreview();
   const leaves = panels(layout);
   if (leaves.some(p => p.view === "events")) openTool("events");
@@ -486,25 +478,38 @@ const controllers = createControllers(readStorage(controllerStorage), bindings =
   }
 });
 function rememberDraft() {
-  previousCode = code;
-  previousBpm = bpm;
-  previousLoop = normalizeLoop(loop);
-  previousRework = normalizeRework(rework);
+  previous = { code, bpm, loop: normalizeLoop(loop), rework: normalizeRework(rework) };
   updateTransport();
 }
 function loadCode(value: string, nextBpm?: number, nextLoop?: Loop, showEditor = true) {
   rememberDraft();
+  // The working grid is mutable. Never share it with a named song in the registry.
+  applyDraft({ code: value, bpm: nextBpm ?? bpm, loop: nextLoop ? normalizeLoop(nextLoop) : loop, rework }, showEditor);
+}
+function applyDraft(next: Draft | Project, showEditor: boolean) {
   audio.stop();
-  if (nextLoop) {
-    loop = normalizeLoop(nextLoop);
-    loopCode = compileLoop(loop);
+  const whole = "song" in next;
+  const refreshLoop = loop !== next.loop;
+  if (whole) {
+    reference.pause();
+    ({ song, completed, favorites, snapshots } = next);
   }
-  if (nextBpm !== undefined) setTempo(nextBpm);
-  code = value.replace(/\r\n?/g, "\n");
+  rework = next.rework;
+  loop = next.loop;
+  if (refreshLoop) loopCode = compileLoop(loop);
+  code = next.code.replace(/\r\n?/g, "\n");
   mixer.reset();
-  save();
+  // Set the tempo last so autosave observes one coherent project.
+  setTempo(next.bpm);
   syncCode();
-  if (nextLoop) panels(layout).filter(p => p.view === "builder").forEach(renderBody);
+  if (whole) {
+    refreshSnapshots();
+    refreshSong();
+    refreshReaders();
+    panels(layout).filter(p => p.view === "reference").forEach(renderBody);
+  }
+  if (refreshLoop) panels(layout).filter(p => p.view === "builder").forEach(renderBody);
+  panels(layout).filter(p => p.view === "rework").forEach(renderBody);
   events = [];
   inspected = false;
   eventsStale = false;
@@ -554,7 +559,6 @@ function changeRework(edit: (draft: Rework) => void) {
   code = source;
   setTempo(rework.original ? rework.bpm : rework.tempo);
   audio.reviseLoop(previous, code, bpm);
-  save();
   syncCode();
   if (inspected) { eventsStale = true; refreshEvents(); }
   const focused = document.activeElement as HTMLElement | null, key = focused?.dataset.rework;
@@ -596,7 +600,7 @@ function changeLoop(edit: () => void, tempoOnly = false) {
   save();
   if (tempoOnly) {
     for (const input of $$<HTMLInputElement>('[data-field="loop-bpm"]')) input.value = String(loop.bpm);
-    syncCode();
+    if (!linked) syncCode();
     return;
   }
   const focused = document.activeElement as HTMLElement | null;
@@ -665,14 +669,7 @@ function bodyFor(p: Panel): string {
     case "section":
       return songView(p, song);
     case "reference":
-      return referenceView(
-        song,
-        referenceUrl,
-        loopStart,
-        loopEnd,
-        loopEnabled,
-        referenceName,
-      );
+      return reference.view(song);
     case "research":
       return researchView(p);
     case "repl":
@@ -684,6 +681,11 @@ function setNotes(button: HTMLElement, open: boolean) {
   if (!contents) return;
   button.setAttribute("aria-expanded", String(open));
   contents.hidden = !open;
+}
+function restoreExamples(p: Panel) {
+  const pane = paneElements.get(p.id)!;
+  if (p.view === "lessons") practice.mount(p.id, pane);
+  if (preview?.rebind(pane)) paintPlayback();
 }
 function renderBody(p: Panel) {
   const el = paneElements.get(p.id);
@@ -701,7 +703,7 @@ function renderBody(p: Panel) {
   const previousView = el.dataset.view;
   editors.get(p.id)?.destroy();
   editors.delete(p.id);
-  body.querySelector<HTMLAudioElement>("audio")?.pause();
+  reference.unmount(body);
   body.innerHTML = bodyFor(p);
   body.querySelectorAll<HTMLDetailsElement>("details[data-disclosure]").forEach(d => {
     if (openSections.has(d.dataset.disclosure)) d.open = true;
@@ -711,6 +713,7 @@ function renderBody(p: Panel) {
     if (open !== undefined) setNotes(button, open);
   });
   el.dataset.view = p.view;
+  restoreExamples(p);
   const scroller = paneScroller(body);
   scroller.scrollTop = scroll;
   if (p.view === "lessons" || p.view === "sheets") {
@@ -727,14 +730,7 @@ function renderBody(p: Panel) {
     const link = body.querySelector('[data-action="copy-song-link"]');
     if (link) link.textContent = "Copy playable link";
   }
-  if (p.view === "reference") {
-    const media = body.querySelector<HTMLAudioElement>("audio")!;
-    media.addEventListener("play", () => audio.stop());
-    media.addEventListener("timeupdate", () => {
-      if (loopEnabled && loopEnd > loopStart && media.currentTime >= loopEnd)
-        media.currentTime = loopStart;
-    });
-  }
+  if (p.view === "reference") reference.mount(body);
   if (p.view === "editor") {
     editors.set(p.id, createEditor(body.querySelector(".editor-mount")!, body.querySelector(".performance-stage")!,
       code, (value, changes) => editSource(value, p.id, changes), toast, () => suggestionOrder,
@@ -777,7 +773,8 @@ function renderWorkspace() {
       editors.get(id)?.destroy();
       editors.delete(id);
       toolHistory.delete(id);
-      el.querySelector<HTMLAudioElement>("audio")?.pause();
+      practice.remove(id);
+      reference.unmount(el.querySelector<HTMLElement>(".pane-body")!);
       paneResize.unobserve(el);
       el.remove();
       paneElements.delete(id);
@@ -795,7 +792,7 @@ function renderWorkspace() {
       paneResize.observe(el);
       renderBody(p);
     } else if (el.dataset.view !== p.view) {
-      el.querySelector<HTMLAudioElement>("audio")?.pause();
+      reference.unmount(el.querySelector<HTMLElement>(".pane-body")!);
       el.innerHTML = headerFor(p);
       renderBody(p);
     }
@@ -941,6 +938,17 @@ function navigate(item: Destination) {
   if (target === "workspace") return optionsPanel.showPopover();
   if (target === "reference") return $('[data-action="transcribe"]').click();
   if (target === "editor") return targetEditor()?.focus();
+  if (target === "inspect") return inspectDraft();
+  if (target === "parts" || target === "add-parts" || target === "reset-mix") {
+    if (!targetEditor()) return;
+    const pane = paneElements.get(activeId)!;
+    const toggle = pane.querySelector<HTMLButtonElement>('[data-action="parts"]')!;
+    if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+    const add = pane.querySelector<HTMLButtonElement>('[data-action="add-parts"]')!;
+    if (target === "parts") return (add.disabled ? toggle : add).focus();
+    if (target === "add-parts" && add.disabled) return toast("Finish the current code to add parts.");
+    return pane.querySelector<HTMLButtonElement>(`[data-action="${target}"]`)!.click();
+  }
   if (target === "format") return targetEditor()?.format();
   if (target === "formatting" || target === "snapshot" || target.startsWith("split-")) {
     if (!targetEditor()) return;
@@ -1136,7 +1144,6 @@ const openSongFragment = () => {
 };
 openSongFragment();
 window.addEventListener("hashchange", openSongFragment);
-if (registryError) toast(registryError);
 
 workspace.addEventListener("pointerdown", (event) => {
   const target = event.target as HTMLElement,
@@ -1235,6 +1242,7 @@ window.addEventListener("keydown", event => {
   }
   if (target.closest("dialog[open]")) return;
   if (event.key === "Escape") {
+    if (document.querySelector(":popover-open")) return;
     const menu = document.querySelector<HTMLDetailsElement>(".pane-menu[open]");
     if (menu) {
       menu.open = false;
@@ -1245,7 +1253,7 @@ window.addEventListener("keydown", event => {
   }
   if (event.key === "Escape" && target.closest(".cm-content")) {
     const pane = getPanel(target as HTMLElement);
-    if (pane && editors.get(pane.id)?.dismissAssist()) {
+    if (pane && (practice.dismiss(pane.id, target) || editors.get(pane.id)?.dismissAssist())) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -1254,6 +1262,7 @@ window.addEventListener("keydown", event => {
   if (target.closest(".cm-panel, .cm-dialog") ||
       (event.key === "Escape" && target.closest(".cm-editor")?.querySelector(".cm-search, .cm-goto-line"))) return;
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    if (target.closest(".practice-editor")) return;
     event.preventDefault();
     event.stopPropagation();
     audio.evaluate(code, bpm, true);
@@ -1309,6 +1318,7 @@ document.addEventListener("input", (event) => {
     changePanel(p, { query: el.value }, false);
     paneElements.get(p.id)!.querySelector(".catalog-results")!.innerHTML =
       catalogResults({ ...p, query: el.value }, favorites);
+    restoreExamples(p);
     paneScroller(paneElements.get(p.id)!.querySelector(".pane-body")!).scrollTop = 0;
   }
   if ((field === "language-search" || field === "language-scope") && p) {
@@ -1319,6 +1329,7 @@ document.addEventListener("input", (event) => {
     changePanel(p, { query: el.value }, false);
     const body = paneElements.get(p.id)!.querySelector<HTMLElement>(".pane-body")!;
     body.querySelector(".learning-results")!.innerHTML = learningResults({ ...p, query: el.value }, completed, favorites);
+    restoreExamples(p);
     paneScroller(body).scrollTop = 0;
     updateLearningOutline(body, true);
   }
@@ -1354,8 +1365,6 @@ document.addEventListener("input", (event) => {
       if (duration && timeline.length) duration.textContent = `${clockTime(timeline.at(-1)!.endSeconds)} at ${normalized.bpm} BPM`;
     }
   }
-  if (field === "loop-start") loopStart = Math.max(0, Number(el.value) || 0);
-  if (field === "loop-end") loopEnd = Math.max(0, Number(el.value) || 0);
   if (field === "song-title") {
     song.title = el.value;
     save();
@@ -1500,23 +1509,6 @@ document.addEventListener("change", (event) => {
       refreshSong(p?.id);
     }
   }
-  if (field === "reference-file") {
-    const file = el.files?.[0];
-    if (!file) return;
-    audio.stop();
-    pauseReferences();
-    if (referenceUrl) URL.revokeObjectURL(referenceUrl);
-    referenceUrl = URL.createObjectURL(file);
-    referenceName = file.name;
-    $$<HTMLAudioElement>(".reference-audio").forEach((a) => {
-      a.src = referenceUrl;
-    });
-    $$<HTMLElement>(".reference-name").forEach(e => {
-      e.textContent = file.name;
-      e.hidden = false;
-    });
-    toast("Reference loaded locally. Use the audio controls to listen.");
-  }
 });
 
 function locateToken(el: HTMLElement) {
@@ -1555,6 +1547,7 @@ document.addEventListener("click", (event) => {
     if (view === "editor") editors.get(activeId)?.focus();
   }
   if (name === "navigate") goTo();
+  if (name === "mix-prev" || name === "mix-next") mixer.page(el, name === "mix-next" ? 1 : -1);
   if (name === "outline") goTo("Draft");
   if (name === "parts") {
     if (p) editors.get(p.id)?.closeSuggestions();
@@ -1727,7 +1720,8 @@ document.addEventListener("click", (event) => {
     const source = functionCode(subject);
     if (source) previewExample(el, source);
   }
-  if (name === "preview-lesson" && p) previewExample(el, lessonState({ ...p, subject }).step.code);
+  if (name === "try-lesson" && p && subject) practice.toggle(p.id, subject, el, lessonState({ ...p, subject }).step.code);
+  if (name === "preview-lesson" && p && subject) previewExample(el, practice.source(p.id, subject) ?? lessonState({ ...p, subject }).step.code);
   if (name === "locate-token" && event.detail === 0) locateToken(el);
   if (name === "toggle-play") togglePlayback();
   if (name === "apply-edits") {
@@ -1750,34 +1744,28 @@ document.addEventListener("click", (event) => {
     paintPlayback();
   }
   if (name === "undo-code") {
-    if (previousCode !== undefined) {
-      const restore = { code: previousCode, bpm: previousBpm, loop: previousLoop, rework: previousRework };
-      loadCode(restore.code, restore.bpm, restore.loop, false);
-      rework = restore.rework;
-      previousCode = undefined;
-      previousBpm = undefined;
-      previousLoop = undefined;
-      previousRework = undefined;
-      save();
-      panels(layout).filter(p => p.view === "rework").forEach(renderBody);
+    if (previous) {
+      const restore = previous;
+      previous = undefined;
+      applyDraft(restore, false);
       updateTransport();
-      status("Previous code and tempo restored.");
+      status("song" in restore ? "Previous project restored." : "Previous code and tempo restored.");
     }
     else toast("No loaded code to undo.");
   }
   if (name === "snapshot") {
     snapshots.unshift({
       name: `Snapshot · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`,
-      code: `setcps(${bpm} / 60 / 4)\n${code}`,
+      code, bpm,
     });
     snapshots = snapshots.slice(0, 8);
-    save();
+    const persisted = save();
     refreshSnapshots();
-    toast("Snapshot saved with its tempo.");
+    toast(persisted ? "Snapshot saved with its tempo." : "Snapshot kept in memory. Export your project.");
   }
   if (name === "restore-snapshot") {
     const snapshot = snapshots[Number(el.dataset.index)];
-    if (snapshot) loadCode(snapshot.code);
+    if (snapshot) loadCode(snapshot.code, snapshot.bpm);
   }
   if (name === "export-code")
     download("strudelgedudel-pattern.strudel", portableSource(code));
@@ -1785,7 +1773,7 @@ document.addEventListener("click", (event) => {
     download(
       "strudelgedudel-project.json",
       JSON.stringify(
-        { version: 1, song, loop, rework, code, bpm, completed, snapshots, favorites },
+        { version: 1, ...currentProject() },
         null,
         2,
       ),
@@ -1793,9 +1781,11 @@ document.addEventListener("click", (event) => {
     );
     toast("Project exported. Audio files are not included.");
   }
+  if (name === "recover-project" && store.backup !== null) download("project-recovery.json", store.backup, "application/json");
+  if (name === "recover-registry" && registry.backup !== null) download("registry-recovery.json", registry.backup, "application/json");
   if (name === "import-project") $<HTMLInputElement>("#project-file").click();
-  if (name === "load-lesson" && p) {
-    loadCode(lessonState({ ...p, subject }).step.code);
+  if (name === "load-lesson" && p && subject) {
+    loadCode(practice.source(p.id, subject) ?? lessonState({ ...p, subject }).step.code);
     if (el.dataset.play === "true") audio.evaluate(code, bpm, true);
   }
   if (name === "lesson-complete" && p && subject) {
@@ -1870,53 +1860,12 @@ document.addEventListener("click", (event) => {
   }
   if (name === "compile-song") {
     song = normalizeSong(song);
-    setTempo(song.bpm);
-    loadCode(compileSong(song));
+    loadCode(compileSong(song), song.bpm);
     refreshSong();
-  }
-  if (name === "toggle-loop") {
-    if (loopEnabled) {
-      loopEnabled = false;
-      el.textContent = "Enable loop";
-      el.setAttribute("aria-pressed", "false");
-      return;
-    }
-    const media = document.querySelector<HTMLAudioElement>(".reference-audio");
-    if (!referenceUrl || !media) {
-      toast("Open an audio file first.");
-      return;
-    }
-    if (
-      loopEnd <= loopStart ||
-      !Number.isFinite(media.duration) ||
-      loopEnd > media.duration
-    ) {
-      toast("Set a loop end after its start, within the audio file.");
-      return;
-    }
-    loopEnabled = !loopEnabled;
-    el.textContent = loopEnabled ? "Disable loop" : "Enable loop";
-    el.setAttribute("aria-pressed", String(loopEnabled));
-    if (loopEnabled) media.currentTime = loopStart;
-  }
-  if (name === "tap-tempo") {
-    const now = performance.now();
-    if (taps.length && now - taps[taps.length - 1] > 2200) taps = [];
-    taps.push(now);
-    taps = taps.slice(-8);
-    if (taps.length >= 4) {
-      setTempo(Math.round(60000 / ((now - taps[0]) / (taps.length - 1))));
-      $$(".tap-result").forEach(
-        (e) => (e.textContent = `${bpm} BPM · applied to Code`),
-      );
-    } else
-      $$(".tap-result").forEach(
-        (e) => (e.textContent = `${taps.length} of 4 beats`),
-      );
   }
   if (name === "load-repl" && p) {
     audio.stop();
-    pauseReferences();
+    reference.pause();
     const bytes = new TextEncoder().encode(portableSource(code));
     let binary = "";
     bytes.forEach((b) => (binary += String.fromCharCode(b)));
@@ -2017,7 +1966,7 @@ $("#registry-file").addEventListener("change", async (event) => {
   const input = event.target as HTMLInputElement, file = input.files?.[0];
   if (!file) return;
   try {
-    if (file.size > REGISTRY_LIMITS.file) throw new Error("Registry JSON must be smaller than 4 MB.");
+    if (file.size > REGISTRY_LIMITS.file) throw new Error("Choose a registry up to 32 MiB.");
     const incoming = parseRegistry(JSON.parse(await file.text()));
     const next = mergeRegistry(savedSongs, incoming, bundledSongs.map(s => s.id));
     if (saveRegistry(next)) { refreshRegistry(); toast(`Imported ${incoming.length} songs. Existing songs and the code draft were preserved.`); }
@@ -2029,34 +1978,11 @@ $("#project-file").addEventListener("change", async (event) => {
     file = input.files?.[0];
   if (!file) return;
   try {
-    if (file.size > 1000000)
-      throw new Error("Project must be smaller than 1 MB.");
-    const data = JSON.parse(await file.text());
-    if (
-      data?.version !== 1 ||
-      !data.song ||
-      typeof data.code !== "string" ||
-      data.code.length > 60000
-    )
-      throw new Error("Choose a strudelgedudel project JSON export (version 1).");
-    song = normalizeSong(data.song);
-    completed = Array.isArray(data.completed)
-      ? data.completed
-          .filter((v: unknown) => typeof v === "string")
-          .slice(0, 100)
-      : [];
-    snapshots = cleanSnapshots(data.snapshots);
-    if (data.favorites !== undefined) favorites = normalizeFavorites(data.favorites);
-    loadCode(data.code, tempo(data.bpm), normalizeLoop(data.loop));
-    rework = normalizeRework(data.rework);
-    save();
-    refreshSnapshots();
-    refreshSong();
-    refreshReaders();
-    panels(layout)
-      .filter((p) => p.view === "reference" || p.view === "builder" || p.view === "rework")
-      .forEach(renderBody);
-    toast("Project imported. Playback stays stopped until you press Play.");
+    if (file.size > PROJECT_FILE_BYTES) throw new Error("Choose a project up to 32 MiB.");
+    const incoming = importProject(await file.text(), favorites);
+    previous = structuredClone(currentProject());
+    applyDraft(incoming, true);
+    toast("Project imported. Undo restores the previous project.");
   } catch (error) {
     toast(
       error instanceof Error ? error.message : "Could not import this project.",
@@ -2084,7 +2010,7 @@ $("#save-version-form").addEventListener("submit", event => {
 });
 window.addEventListener("pagehide", () => {
   audio.stop();
-  pauseReferences();
+  reference.dispose();
 });
 
 declare global { interface Window { atlasDesktop?: { onCommand(callback: (command: string) => void): void } } }

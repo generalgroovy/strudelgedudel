@@ -54,6 +54,9 @@ button.primary:hover { color: #0c211a; background: var(--ink); }
 #more-tools #workspace-button { border-top: 1px solid var(--line); }
 .workspace-style { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
 .status-bar { min-height: 28px; padding: 4px 14px; background: var(--top); color: var(--muted); }
+.status-bar button { font-size: inherit; padding: 2px 6px; border-color: var(--warm); }
+.status-bar button, #save-warning, #size-warning { color: var(--warm); flex-shrink: 0; }
+.status-bar:has(#save-warning:not([hidden]), #size-warning:not([hidden]), #recover-registry:not([hidden])) { flex-wrap: wrap; }
 #engine-status:not(.error)::before { content: ""; width: 6px; height: 6px; border-radius: 50%; display: inline-block; background: var(--mint); margin: 0 8px 1px 0; }
 #current-track { color: var(--ink); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; max-width: 45vw; }
 #workspace { margin: 3px; }
@@ -89,6 +92,8 @@ button.primary:hover { color: #0c211a; background: var(--ink); }
 .mix-head [data-action="add-parts"] { color: var(--mint); }
 .mix-head [data-action="reset-mix"] { grid-column: span 2; background: transparent; border-color: transparent; color: var(--muted); }
 .mix-rows { overflow: auto; overscroll-behavior: contain; padding-block: 4px; }
+.mix-pages { display: flex; align-items: center; justify-content: space-evenly; gap: 4px; padding: 3px; font-size: 12px; color: var(--muted); }
+.mix-pages button { padding: 1px 8px; }
 .mix-rows p { margin: 6px 10px; font-size: 12px; color: var(--muted); }
 .mix-row [data-action="go-part"] { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--mono); border-color: transparent; background: transparent; }
 .mix-row.off [data-action="go-part"] { color: var(--muted); opacity: .7; }
@@ -143,6 +148,15 @@ button.primary:hover { color: #0c211a; background: var(--ink); }
 .reference-actions button.favorite-button { background: transparent; border-color: transparent; }
 .reference-actions button.favorite-button[aria-pressed="true"] { color: var(--warm); }
 .exercise strong { color: var(--warm); }
+.exercise button[data-action="try-lesson"] { margin-right: 4px; padding: 3px 9px; color: var(--warm); font: inherit; font-weight: 600; }
+.lesson-step pre[hidden] { display: none; }
+.practice-editor { margin-block: 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--well); }
+.practice-editor:focus-within { border-color: var(--mint); }
+.practice-editor .cm-focused { outline: none; }
+.practice-editor .cm-scroller { max-height: 14rem; font: var(--code-size)/1.55 var(--mono); padding: 4px; }
+.practice-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; padding: 4px 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.practice-tools button { font: inherit; padding: 3px 8px; }
+.practice-error:not(:empty) { padding: 6px 8px; color: var(--warm); overflow-wrap: anywhere; }
 .learning-results, .catalog-results { max-width: 78ch; }
 .reader-chapter { max-width: none; }
 .language-results h2 { margin: 15px 0 7px; }

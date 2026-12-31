@@ -1,6 +1,7 @@
 import type { LiveFrame, SourceRange } from "./live";
 import type { CompileProblem } from "./diagnostics";
 import type { RuntimeEntry } from "./runtime-index";
+export const PLAY_LIMIT = 60000;
 export type Hap = {
   begin: number;
   end: number;
@@ -9,9 +10,10 @@ export type Hap = {
   value: Record<string, unknown>;
 };
 type Callbacks = {
-  muted: (source: string) => string[];
+  muted: (source: string, submitting?: boolean) => string[];
   ready: (names: RuntimeEntry[]) => void;
   diagnostic: (source: string, problem: CompileProblem | null) => void;
+  previewError: (source: string, problem: CompileProblem) => void;
   status: (message: string, error?: boolean) => void;
   transport: (playing: boolean, evaluating: boolean) => void;
   result: (events: Hap[], total: number, source: string) => void;
@@ -60,11 +62,11 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     update();
   }
   function evaluate(code: string, bpm: number, play: boolean, preview = false) {
-    if (code.length > 60000) {
-      callbacks.status("Keep a pattern under 60,000 characters.", true);
-      return;
+    if (code.length > PLAY_LIMIT) {
+      callbacks.status("Playback and inspection support up to 60,000 characters.", true);
+      return false;
     }
-    callbacks.diagnostic(code, null);
+    if (!preview) callbacks.diagnostic(code, null);
     revision = undefined;
     if (play) callbacks.beforePlay();
     if (evaluating) {
@@ -73,15 +75,16 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       queued = { code, bpm, play, preview };
       update();
       callbacks.status("Restarting the pending evaluation…");
-      return;
+      return true;
     }
     if (!ready) {
       queued = { code, bpm, play, preview };
       update();
       callbacks.status("Waiting for the engine…");
-      return;
+      return true;
     }
     submit(code, bpm, play, false, preview);
+    return true;
   }
   function submit(code: string, bpm: number, play: boolean, keepClock: boolean, preview = false) {
     request++;
@@ -96,7 +99,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       play ? "Evaluating and starting sound…" : "Querying cycles 0–4…",
     );
     frame.contentWindow?.postMessage(
-      { channel, type: "evaluate", code, bpm, play, request, keepClock, muted: preview ? [] : callbacks.muted(code) },
+      { channel, type: "evaluate", code, bpm, play, request, keepClock, muted: preview ? [] : callbacks.muted(code, true) },
       "*",
     );
     watchdog = setTimeout(() => {
@@ -155,7 +158,10 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       evaluating = playing = false;
       revision = undefined;
       clearLive();
-      if (data.problem && data.request === request) callbacks.diagnostic(submitted, data.problem);
+      if (data.problem && data.request === request) {
+        if (audition) callbacks.previewError(submitted, data.problem);
+        else callbacks.diagnostic(submitted, data.problem);
+      }
       else callbacks.status(data.message, true);
       update();
     }
@@ -175,6 +181,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       frame.contentWindow?.postMessage({ channel, type: "mix", request, muted: callbacks.muted(submitted) }, "*");
     },
     reviseLoop(previous: string, code: string, bpm: number) {
+      if (queued?.preview ?? audition) return;
       // Only replace a playing or explicitly starting version of this same loop.
       if (previous !== (revision?.code ?? queued?.code ?? submitted)) return;
       if (queued?.play) queued = { ...queued, code, bpm };

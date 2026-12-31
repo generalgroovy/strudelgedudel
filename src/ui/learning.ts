@@ -31,7 +31,7 @@ export function learningResults(p: Panel, completed: string[], favorites: string
       return [`<article class="lesson-step reference-row" data-reader-anchor="${esc(subject)}" data-reader-section="${esc(step.title)}" tabindex="-1">
         <div class="reference-copy"><h3>${esc(step.title)}</h3>
           <p>${esc(step.body)}</p><pre class="example"><code>${esc(step.code)}</code></pre>
-          <p class="exercise"><strong>Try</strong> ${esc(step.task)}</p>
+          <p class="exercise">${action("try-lesson", "Try", `data-subject="${esc(subject)}" aria-expanded="false" title="Edit this example here for this session"`)} ${esc(step.task)}</p>
         </div>
         ${referenceActions(step.title,
           favoriteButton(key, step.title, favorites) +

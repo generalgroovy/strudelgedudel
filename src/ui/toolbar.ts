@@ -63,8 +63,15 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
     <details><summary>Pane controls and shortcuts</summary><p>Drag a divider or use its arrow keys. Focus expands a pane. Restore returns to the split.</p><p><kbd>Ctrl+K</kbd> searches. <kbd>Ctrl+Shift+K</kbd> opens the draft outline. <kbd>Ctrl+Enter</kbd> plays the current code. <kbd>Esc</kbd> closes a dialog or stops audio.</p></details>
   </section>
   <main id="workspace" aria-label="Resizable Strudel workspace"></main>
-  <footer class="status-bar"><span id="engine-status" role="status">Loading the Strudel engine…</span><span id="current-track"></span></footer>
-  <dialog id="save-version-dialog"><form id="save-version-form"><h2>Save song</h2>
+  <footer class="status-bar">
+    <span id="engine-status" role="status">Loading the Strudel engine…</span>
+    <span id="size-warning" role="status" hidden>Over 60,000 characters · shorten to play</span>
+    <span id="save-warning" role="alert" hidden>Unsaved · ${action("export-project", "Export a copy")}</span>
+    ${action("recover-project", "Back up unreadable project", 'id="recover-project" hidden')}
+    ${action("recover-registry", "Back up unreadable songs", 'id="recover-registry" hidden')}
+    <span id="current-track"></span>
+  </footer>
+  <dialog id="save-version-dialog" aria-labelledby="save-version-title"><form id="save-version-form"><h2 id="save-version-title">Save song</h2>
     <label>Name<input name="title" maxlength="80" required autocomplete="off"></label>
     <div class="actions"><button type="submit">Save</button>${action("cancel-save", "Cancel", 'type="button"')}</div>
     <p id="save-error" role="alert" hidden></p></form></dialog>

@@ -1,0 +1,22 @@
+/* Audio stays native. Passage controls adapt to the width of the reference pane. */
+.transcribe .reference-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.transcribe .reference-row label { display: flex; flex-direction: row; align-items: center; margin: 0 0 0 auto; }
+.transcribe .reference-row label select { width: auto; }
+.transcribe .reference-name { flex: 1 1 110px; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
+.transcribe .reference-deck { margin-block: 6px var(--inset); }
+.transcribe .reference-range, .transcribe .reference-position {
+  font: 13px var(--mono); color: var(--mint); font-variant-numeric: tabular-nums;
+}
+.transcribe .reference-range { margin-left: auto; }
+.transcribe .reference-range.invalid { color: var(--warm); font: 13px var(--sans); }
+.transcribe .reference-markers {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  gap: var(--gap); margin: var(--gap) 0;
+}
+.transcribe .reference-markers > div { display: flex; gap: 5px; }
+.transcribe .reference-markers button { flex-shrink: 0; }
+.transcribe .reference-markers input { font: 13px var(--mono); }
+.transcribe .reference-markers input[aria-invalid="true"] { border-color: var(--warm); }
+.transcribe .reference-tempo { border-top: 1px solid var(--line); margin-top: var(--inset); padding-block: var(--inset) 6px; }
+.transcribe :is(button, select) { font-size: 13px; }
+.transcribe textarea { font-size: 14px; }

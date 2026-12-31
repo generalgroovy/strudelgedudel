@@ -23,14 +23,30 @@ export function transportMeter() {
 // A preview can decorate its own example. Never apply those offsets to the draft.
 export function previewTarget(button: HTMLElement, source: string) {
   const row = button.closest(".reference-row")!;
-  const example = row.querySelector("pre code");
-  const highlight = example?.textContent === source ? example : null;
+  const pane = row.closest(".pane")!;
+  const { action, subject, effect } = button.dataset;
+  let highlight: Element | null;
   let previous = "";
-  button.setAttribute("aria-pressed", "true");
-  button.textContent = "End";
+  function bind(next: HTMLElement) {
+    button = next;
+    const example = button.closest(".reference-row")!.querySelector("pre code");
+    highlight = example?.textContent === source ? example : null;
+    previous = "";
+    button.setAttribute("aria-pressed", "true");
+    button.textContent = "End";
+  }
+  bind(button);
   const title = row.querySelector("h3, h4, .function-signature")?.textContent?.trim() || "Example";
   return {
-    source, button, title,
+    source, get button() { return button; }, title,
+    rebind(container: HTMLElement) {
+      if (container !== pane || button.isConnected) return false;
+      const current = Array.from(container.querySelectorAll<HTMLElement>('[data-action^="preview-"]'))
+        .find(el => el.dataset.action === action && el.dataset.subject === subject && el.dataset.effect === effect);
+      if (!current) return false;
+      bind(current);
+      return true;
+    },
     paint(ranges: SourceRange[]) {
       if (!highlight?.isConnected) return;
       const key = ranges.map(r => r.from + "-" + r.to).join(",");
