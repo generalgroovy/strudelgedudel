@@ -8,9 +8,9 @@ Start with the [rebuild guide](../LEARNING.md) for a reading order and exercises
 | Interface | TypeScript, HTML and CSS built by Vite. CodeMirror 6 provides completion, diagnostics and live source marks. |
 | Interpreter | Bundled Strudel runs in a persistent iframe. Strudel's scheduler sends scheduled events to Web Audio. |
 | Timing | The renderer aligns events with the audio clock to highlight the active beat, pad and source token. |
-| Transcription | A local audio element supports repeat playback between two timestamps and tap tempo. Write the transcription in the adjacent Code pane. The app does not extract notes automatically. |
+| Transcription | Open local audio, drag a passage, step through adjacent phrases and set tempo from taps or beat count. The waveform shows amplitude over time. Write notes by ear in Code. |
 | Experiment | Drum and melody controls generate ordinary Strudel. One cycle is four beats at the app's tempo setting. The 4–512 beat loop uses a bounded editing window and a full overview. |
-| Storage | One shared autosaved source draft. Song versions and split layouts have separate local storage. JSON exports provide portable backups. |
+| Storage | One autosaved project plus transactional local revision history. The registry, layout and preferences stay independent. Export project and saved songs separately for portable backups. |
 | Controllers | Gamepad buttons, MIDI notes and button CCs, and native USB input for the X1 Mk1. Actions use the same transport and tempo commands as the toolbar. |
 
 The audio path is **controls or Code → Strudel source → interpreter → scheduler → Web Audio**. Scheduled events also carry source locations back to the editor. Compile errors are tied to the submitted source so past failures cannot mark a newer draft.
@@ -33,8 +33,12 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/ui/controllers.ts and src/lib/controllers.ts | Device connections, input decoding, monitor and saved assignments |
 | src/ui/practice.ts and src/ui/learning.ts | Session-only exercise edits and the chapter reader |
 | src/lib/parts.ts, src/lib/mix.ts and src/ui/parts.ts | Static part discovery, source mapping and live mute/solo gates |
-| src/ui/reference.ts and src/lib/reference.ts | Local media lifecycle, A–B playback and tap tempo |
-| src/lib/project.ts | Draft, snapshot and import validation, guarded storage |
+| src/ui/reference.ts and src/lib/reference.ts | Local media lifecycle, A–B operations and tempo estimates |
+| src/ui/waveform.ts and src/lib/waveform.ts | Canvas, time scale, peak cache, selection and navigation |
+| src/lib/recording.ts and src/lib/stretch.ts | Audio-clock loops, pitch correction and streaming fallback |
+| src/lib/project.ts and src/ui/project-files.ts | Document validation, import, export, storage and Undo |
+| src/lib/history.ts and src/ui/history.ts | IndexedDB transactions, scheduling, preview, restore and reset |
+| src/lib/engine-program.ts | Loop budget and original source positions |
 | src/lib/registry.ts | Saved song validation and transfer |
 
 Built-in synthesized material works offline. External samples and the official Strudel REPL may need a network. Play and Inspect execute JavaScript inside the engine iframe. Use trusted patterns.

@@ -93,7 +93,9 @@ Evaluation is explicit. Editing or loading a project does not itself execute its
 
 The interpreter catches some failures itself. The adapter therefore reports `onEvalError`/REPL state rather than assuming that a resolved evaluation promise proves success. It also checks that a usable pattern was returned. Syntax errors, missing functions, initialization failures and asynchronous audio failures should produce actionable state instead of a permanently active play indicator.
 
-A parent-side recovery timer is set to twelve seconds for requests that do not respond. Recovery replaces the engine frame, creating a fresh runtime and a new channel. The source remains in the host editor. Resetting the frame is the strongest practical stop/recovery action in this first version; ordinary Stop uses the engine transport and may allow already scheduled audio or effect tails to finish.
+The host waits up to 45 seconds for startup and 12 seconds for an evaluation. Startup failure releases queued playback and lets Play or Inspect start a fresh frame. Stop during evaluation also replaces the frame. The source remains in the host editor.
+
+Those timers depend on event delivery. [Program preparation](../src/lib/engine-program.ts) also checks explicit JavaScript loop bodies in the evaluated copy. A budget of 500 ms or two million entries resets when a timer can run. Mixer and loop insertions map back to editor offsets. Long intentional loops may be stopped. Blocking operations, recursion, generated code, worklet bodies and code that swallows errors can evade these checks. Execute trusted code only.
 
 Stop invalidates the current request number. If evaluation is still pending, Stop replaces the frame so an older asynchronous continuation cannot later restart sound. A newer evaluation arriving during a pending one also replaces the frame and queues the newest action until the replacement engine is ready. Frame identity, channel nonce and request IDs together distinguish current results from obsolete ones.
 
@@ -108,6 +110,12 @@ The current message format carries each event's visible `part` span, onset statu
 The grid explains rhythm and control values. It is not an audio waveform, spectrum, exact effect tail display, or proof of what was heard from the speakers. Ties, legato, release and samples can extend or shorten audible output relative to structural events. The app should label truncation when its display cap is reached.
 
 Transport rendering is subordinate to Strudel's scheduler. Visual animation must never drive sound timing. Upstream supports replacing a running pattern, but strudelgedudel's initial evaluation path stops and restarts playback for a predictable lesson and inspection origin. UI state tracks the engine's acknowledged state rather than predicting success from a click.
+
+## Transcription and recovery
+
+[Reference audio](../src/ui/reference.ts) stages a selected local file before disposing of the previous one. [Waveform navigation](../src/ui/waveform.ts) maps between recording time, sample frames and canvas pixels. Peak summaries cover all channels. The playhead updates separately from the graph. [The player](../src/lib/recording.ts) uses a looping buffer source on the audio thread or a clearly labelled streaming fallback. A generation counter invalidates pending work when the user pauses, seeks or changes the playback configuration.
+
+[Project files](../src/ui/project-files.ts) owns the previous in-memory document and immediate draft save. A second store keeps [local revisions](../src/lib/history.ts) in IndexedDB. It writes one metadata index and separate serialized projects in the same transaction. The renderer freezes the outgoing state before a load can change mutable objects. The history dialog reads one full revision at a time. Restore follows the same explicit document transition as import, including Stop and Undo. See [the review](REVIEW-0.19.md) for timing, retention and failure cases.
 
 ## Song project and persistence
 

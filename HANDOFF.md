@@ -2,13 +2,19 @@
 
 The public source repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). The app runs in its own Electron window on Windows and Linux. It serves bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
-## Current source (0.18.0)
+## Current source (0.19.0)
 
-Read [LEARNING.md](LEARNING.md) for lifecycle, source map, reconstruction and debugging. See [the review](docs/REVIEW-0.18.md) for evidence, trade-offs and follow-up work. Ctrl+K includes Parts, Add parts, Reset mix and Inspect events. Page Up and Page Down navigate batches. Hold Ctrl to cycle categories without clearing the search.
+Read [LEARNING.md](LEARNING.md) for lifecycle, source map, reconstruction and debugging. See [the review](docs/REVIEW-0.19.md) for evidence, trade-offs and follow-up work. Ctrl+K includes Parts, Add parts, Reset mix and Inspect events. Page Up and Page Down navigate batches. Hold Ctrl to cycle categories without clearing the search.
 
-**Learn → Try** mounts one temporary CodeMirror editor per Learn pane. Edits survive reader redraws in that pane. Only explicit Load changes the project. Keep preview diagnostics separate from Code. **Transcribe** stages local audio replacements, uses recording seconds for A–B and corrects taps for listening speed. Route tempo changes through `changeTempo` so linked models and Undo stay synchronized.
+**Learn → Try** mounts one temporary CodeMirror editor per Learn pane. Edits survive reader redraws in that pane. Only explicit Load changes the project. Keep preview diagnostics separate from Code.
+
+**Transcribe** stages local audio and keeps filenames and buffers out of project storage. The waveform uses a multilevel peak cache. Dragging commits A–B on release. The bracket keys move one passage, and Shift+Up/Down in either field trims a decoded frame. `src/lib/recording.ts` owns the audio clock and streaming fallback. `src/lib/stretch.ts` time-stretches one bounded selection. Keep the display in source seconds and route beat-count and tap estimates through `changeTempo` so linked models and Undo stay synchronized.
 
 **Recovery** lives in `src/lib/project.ts`. Preserve the legacy storage keys. The playback cap is independent of draft storage. Snapshots keep tempo separately and old prefixes remain intact. Undo restores the previous full project after import. A failed read protects the raw document. A failed write must remain visible until saved. Project and registry exports stay separate.
+
+**History** is available from Tools, Code and Ctrl+K. Keep `src/ui/project-files.ts` as the entry point for project-level transitions. Checkpoint before replacing mutable project data. The separate IndexedDB archive is limited to 40 revisions and 32 MiB of serialized projects. A failed draft write accelerates the separate recovery save. Restore is explicit. Do not copy the registry, preferences, files or generated recording metadata into history.
+
+**Engine recovery** adds loop checkpoints in the evaluation copy via `src/lib/engine-program.ts`. Preserve the source map through the mix wrapper. The budget catches common non-yielding loops. It cannot interrupt arbitrary blocking JavaScript.
 
 **Code → Parts** opens a mixer per pane with shared, session-only switches. `src/lib/parts.ts` reads output expressions with Acorn and plans insertions for a single CodeMirror undo step. The part picker reuses the New song generators. Adding parts leaves tempo, existing text and starter preferences intact. Custom expressions can remain a single lane.
 
@@ -28,7 +34,7 @@ Code offers Split right and Split below in the pane header. Split editors start 
 
 Tools → Controllers has a monitor and learnable transport and tempo assignments. `src/lib/controllers.ts` decodes MIDI buttons and X1 Mk1 reports. `src/ui/controllers.ts` handles Gamepad, Web MIDI and WebUSB in the studio window. The desktop permission handlers limit controller access to that window. The packaged test uses simulated gamepad, MIDI and X1 events to exercise learning and dispatch. Physical device checks depend on connection, driver mode and a control event.
 
-Local Windows verification passed 310 Node tests, the production build, shortcut upgrade and reinstall, and the full packaged Electron suite. Run `npm ci`, `npm test`, `npm run desktop:package`, `node scripts/check-desktop.mjs`, then `node scripts/test-player.mjs` on Node 24. The final project test intentionally corrupts a disposable profile. Preserve its position at the end. Use normal audio scheduling for playback tests. See [the verification record for this version](docs/REVIEW-0.18.md#verification) for the scope of the checks.
+Local Windows verification passed 341 Node tests, the production build, shortcut upgrade and reinstall, and the full packaged Electron suite. Run `npm ci`, `npm test`, `npm run desktop:package`, `node scripts/check-desktop.mjs`, then `node scripts/test-player.mjs` on Node 24. The final project test intentionally corrupts a disposable profile. Preserve its position at the end. Use normal audio scheduling for playback tests. See [the verification record for this version](docs/REVIEW-0.19.md#verification) for the scope of the checks.
 
 The window uses one toolbar. In Code, By use preserves the grouped suggestions and A–Z alphabetizes the same contextual choices. Suggestion order saves locally for all Code panes. Development and Performance modes remain per pane. The existing editor stays mounted on a mode change, so source, history and playback survive. src/lib/editor-semantics.ts infers roles from the JavaScript tree. Completion groups and semantic colors use the existing function catalog. The stage in src/ui/performance.ts draws timed Strudel events and respects reduced motion.
 

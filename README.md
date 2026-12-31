@@ -2,7 +2,7 @@
 
 A standalone Windows and Linux music studio for learning Strudel, playing patterns and building songs. The desktop window contains the editor, interpreter, synthesizers, song registry and resizable workspace. Included songs play offline.
 
-[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [Learn the implementation](LEARNING.md) · [Engineering review](docs/REVIEW-0.18.md)
+[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [Learn the implementation](LEARNING.md) · [Engineering review](docs/REVIEW-0.19.md)
 
 ## Use the app
 
@@ -18,7 +18,8 @@ Use **Page Up** and **Page Down** to browse results. Hold **Ctrl** with either k
   - **Build:** drum grooves, synthesis, harmony, mixing, and track recipes.
   - **Master:** section form, transcription, generative variation, polymeter, voicing, live debugging, and a finished track.
   - **Reference:** track and effects cheat sheets and a searchable function catalog. The sample, MIDI and other output recipes link to the official REPL for external setups.
-- **Transcribe** opens local audio beside **Code**. Use **Set A** and **Set B** at the playhead, then **Loop A–B**. Slow the recording down and tap four beats while it plays. The app adjusts for playback speed when setting the original BPM. **Play from A** repeats a difficult entrance.
+- **Transcribe** opens local audio beside **Code**. Click the waveform to seek, drag to loop and press **Space** on the waveform to listen. **Fit A–B** magnifies the passage. Drag the A and B edges to trim it.
+- **History** in Tools or Draft tools lets you preview earlier code and recording notes. **Restore project** brings back that revision. **Undo** returns to the project you were just editing.
 - **Experiment** opens the drum and melody grid. Pick a groove, add notes, and press **Arrange track** to hear an intro, full section, breakdown and return. Edit the sections in Code, then **Save** a named version. The original loop stays in Experiment.
 
 In Code, choose **Development** for editing and inspection or **Performance** for larger code and live event visuals. Use **Split right** and **Split below** to work on several parts of the same draft. Each editor keeps its own cursor, scroll, coding mode and Follow playback setting. Drag a divider to resize.
@@ -67,7 +68,8 @@ The studio keeps the code being edited, the pattern playing and the saved song a
 | --- | --- |
 | Desktop and workspace | [Electron](desktop/main.cjs) serves bundled assets over the internal `atlas` protocol. [Workspace operations](src/lib/workspace.ts) split and resize a tree of panes. [The host](src/main.ts) synchronises their [editors](src/ui/editor.ts) with one draft while preserving pane-specific views. |
 | Evaluation and playback | [The audio bridge](src/lib/audio.ts) sends code, tempo and a request ID to [the Strudel engine](src/engine.ts) in an iframe. The engine evaluates the pattern and queries events. A play request also starts or updates playback. |
-| Library and recovery | [The registry](src/lib/registry.ts) normalises imported songs and resolves ID collisions when merging. Saved entries, the working draft and the layout have separate storage keys. |
+| Local audio | [Waveform](src/ui/waveform.ts) draws the recording. [Playback](src/lib/recording.ts) owns the audio clock, pitch and loop boundaries. |
+| Library and recovery | [Project files](src/ui/project-files.ts) handles import, export and Undo. [History](src/lib/history.ts) stores full local revisions. The [registry](src/lib/registry.ts) holds named songs independently. |
 
 **Why the request ID matters.** Pressing Stop during an evaluation invalidates the pending request and replaces the engine frame. Late messages must match the current frame and channel, and playback results must match the current request. The host can recover without closing the editor or losing the draft.
 
@@ -140,7 +142,19 @@ Open **Tools → Controllers** and select the input you use. Press a button to c
 
 Select **Learn** beside an action, then press the desired control. The assignments save on this device. Enable the input when you want to use it.
 
+## Transcribe a recording
+
+1. **Open local audio** and drag from one downbeat to the next. Press **Play from A** to hear the start again. Dragging a new region enables the loop. Seeking outside it turns looping off and keeps both markers.
+2. Zoom with **+**, **−** or **Ctrl+wheel**. Drag the overview to pan. **0** shows the whole file. Press **[** or **]** on the waveform to move by one complete passage. The arrows beside **Loop A–B** do the same.
+3. For precise edits, use **← / →** on the waveform for 50 ms or hold **Shift** for 1 ms. **A** and **B** mark the playhead. The fields use seconds. Use **↑ / ↓** there to adjust 1 ms or **Shift+↑ / ↓** to adjust one decoded sample frame.
+4. Choose a slower speed. Enter the number of beats in the passage and click **Use … BPM** to set Code tempo, or tap four beats while listening. Both use the original tempo. **Esc** stops playback.
+
+**Keep pitch** is on by default. Decoded loops use the audio clock. Pitch correction precomputes passages from 80 ms to 60 seconds within a 64 MiB output budget. Shorter loops follow the speed in pitch. For longer selections, turn off **Keep pitch** for precise slowed loops. Large files or unsupported decoders use the streaming slider with approximate looping. The player labels this fallback.
+
 ## Protect your work
+
+- **Tools → History** or **Ctrl+K → History** opens automatic local revisions. Editing pauses of three seconds, continuous edits every 30 seconds and major replacements can create revisions. Identical consecutive states are skipped. The newest 40 fit within a 32 MiB budget. Turn off automatic history or clear it in that dialog.
+- Restoring a revision replaces the project, including Code, BPM, loop, arrangement, notes, snapshots, favorites and lesson progress. The saved song registry and workspace stay separate. Audio, filenames, A–B and playback controls stay in memory. Details you type are part of the project.
 
 - **Draft tools & snapshots → Save snapshot** keeps the exact editor text and tempo separately. Click a snapshot to restore it. The project keeps the last eight.
 - **Tools → Workspace → Export project** includes the draft, arrangement, loop, reference notes, snapshots and learning progress. **Undo** after project import restores the previous project. Use **Export saved songs** separately for the registry.

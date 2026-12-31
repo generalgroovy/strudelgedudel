@@ -43,7 +43,9 @@ Read in this order. Follow one action through the files before exploring the oth
 | 5 | [Parts](src/lib/parts.ts), [gates](src/lib/mix.ts), [mixer](src/ui/parts.ts) | How does a mute change future queries without rewriting text? |
 | 6 | [Experiment](src/lib/loop.ts), [song generator](src/lib/new-song.ts), [arrangement](src/lib/song.ts), [Rework](src/lib/rework.ts) | When may visual controls regenerate the draft? |
 | 7 | [Runtime index](src/lib/runtime-index.ts), [navigation](src/lib/navigate.ts), [lessons](src/data/lessons.ts), [course](src/data/course.ts) | How do runtime discovery, documentation and search differ? |
-| 8 | [Interpreter tests](tests/catalog.test.ts), [packaged workflow](scripts/test-player.mjs), [release](.github/workflows/release.yml) | Which claims require the actual interpreter or desktop? |
+| 8 | [Waveform](src/lib/waveform.ts), [recording](src/lib/recording.ts), [pitch](src/lib/stretch.ts) | Which clock repeats a loop when painting is delayed? |
+| 9 | [Project actions](src/ui/project-files.ts), [revisions](src/lib/history.ts), [dialog](src/ui/history.ts) | When is a project frozen, committed and restored? |
+| 10 | [Interpreter tests](tests/catalog.test.ts), [packaged workflow](scripts/test-player.mjs), [release](.github/workflows/release.yml) | Which claims require the actual interpreter or desktop? |
 
 **Directory conventions.** TypeScript domain logic lives in `src/lib/`. Views, browser event handlers and adapters live in `src/ui/`. Static teaching material and proposals live in `src/data/`. CSS is in `src/`. Bundled programs and their metadata are in `songs/`. Vite builds the engine separately, then the host and the on-demand offline language resources. `public/engine.js` and `dist/` are generated. Packaging, installation and end-to-end checks live in `scripts/`. Start with [the pinned dependencies](package.json) and retain the lockfile.
 
@@ -62,7 +64,8 @@ Read in this order. Follow one action through the files before exploring the oth
 | Project, `strudel-atlas-v1` | Draft text and BPM, loop, optional Rework source/settings, arrangement with reference notes, favorites, completed chapters and up to eight snapshots. Snapshot text and tempo are separate. |
 | Songs, `strudel-atlas-registry-v1` | Up to 32 named versions. Imports validate before merging, preserve existing records and assign fresh IDs on collisions. The bundled records stay separate. |
 | Workspace and preferences | Separate device keys for pane tree, theme, editor defaults, controller bindings and new-song choices. Project transfer leaves them alone. |
-| In memory | One previous draft or full pre-import project for toolbar Undo. CodeMirror handles typing undo. Each Learn pane remembers edited examples until closed. The selected audio file stays local. |
+| History, IndexedDB `strudelgedudel-history` | One index of revision metadata and separate project JSON records. Local only. The index, insertion and evictions commit together. |
+| In memory | One previous draft or full project for toolbar Undo. CodeMirror handles typing undo. Each Learn pane remembers edited examples until closed. The selected audio file, loop markers and playback speed live in the reference pane. |
 
 `openDocument` distinguishes missing state from an unreadable document. A failed read blocks automatic replacement of that document. Export the original bytes with the recovery control when available and export current work separately. A quota failure leaves the current edit in memory with a warning. A restart loses unsaved edits. A project import is reversible until the next action that replaces toolbar Undo. Local storage is synchronous and finite. For much larger libraries, move validated documents into versioned IndexedDB transactions and test migrations before changing this contract.
 
@@ -101,7 +104,19 @@ Native Strudel registrations decide which voices exist. Repeated names replace e
 
 - **Learn → Try.** The pane creates one lightweight CodeMirror instance on demand. Ctrl+Enter previews the local text. Preview errors and positions stay attached to that lesson. Redrawing a favorite rebinds the button and marks. Load transfers the example explicitly to the draft. Reset restores the lesson.
 - **Experiment.** The model generates normal Strudel text. Source and BPM equality determine whether editing the grid may still update Code. Hand edits detach the model. A linked tempo change uses the same path for toolbar, tap and controller input. A bounded grid window handles loops up to 512 beats.
-- **Transcribe.** [The view](src/ui/reference.ts) owns an audio element and local object URL. [The timing functions](src/lib/reference.ts) work in recording seconds. At half speed, A=2 and B=3 span two listening seconds. The loop schedules a wake-up near B and checks the media clock again. A four-tap estimate at one audible beat per second gives 120 original BPM at half speed. Media seeking is approximate. Use decoded Web Audio buffers for sample-level looping if that becomes necessary.
+- **Transcribe.** [The pane](src/ui/reference.ts) owns the file and stages replacements. [The waveform](src/ui/waveform.ts) maps pointer positions to sample frames using the visible time window. [The player](src/lib/recording.ts) repeats the half-open interval from A up to B. The audio context keeps time. Animation reads that clock to paint the playhead. Streaming uses a timer and checks the media clock again.
+- **Slow down.** At 48 kHz, a passage from 0.25 to 0.75 seconds contains 24,000 frames. At half speed with pitch correction, [overlapping grains](src/lib/stretch.ts) fill 48,000 frames and play at normal sample spacing. One shared alignment preserves the relationship between channels. Four original beats in two seconds give 120 BPM regardless of listening speed.
+
+### Follow a revision
+
+1. Edit code or recording notes. The existing document store immediately attempts a save. [Project files](src/ui/project-files.ts) reports success or failure to [History](src/ui/history.ts).
+2. A quiet period or maximum interval captures a normalized project. Immediately before a load, the app freezes the outgoing state synchronously. A failed draft write accelerates the separate revision save.
+3. [The archive](src/lib/history.ts) reads the latest record, skips exact duplicates and commits the new record, index and eviction list in a single transaction. An aborted transaction preserves the old revisions. A quota recovery remains discoverable when the saved draft reopens.
+4. The preview reads one revision at a time as plain text. Restore records the outgoing project, stops playback and applies the selection. Undo uses an independent in-memory copy. A revision cannot start its own code.
+
+### Trace a runaway loop
+
+Start in [prepareProgram](src/lib/engine-program.ts). It inserts checks into explicit loop bodies in the evaluated copy and composes its offsets with the mixer map. The original source stays unchanged. Test a finite loop over budget and a corrected draft. A single blocking call can still occupy the renderer.
 
 ## Build, inspect and debug
 
@@ -131,7 +146,8 @@ Each row is a small implementation exercise with a testable exit condition.
 | 4 | Project storage, export, import and Undo | Restore a 60,004-character comment after restart. Keep its snapshot text unchanged. Undo a different project and compare the entire prior document. |
 | 5 | Split panes and a practice buffer | Scroll two editors independently. Edit one and see the other update. Preview an altered lesson, star it, then verify the draft has not changed. |
 | 6 | Visual generator and source-aware mixer | Add a voice over a selection, undo once and compare bytes. Solo a voice without evaluating a deliberately failing pending edit. |
-| 7 | Local audio, packaging and migration | Use the generated silent WAV in the desktop suite. Observe a backward seek at B, retain A after an invalid replacement and confirm no filename in the project. Test the packaged app with a disposable profile. |
+| 7 | Local audio and packaging | In [the audio check](scripts/check-reference.mjs), compare three offline repeats against the captured buffer. Then force a decoder failure and observe a streaming seek. Verify no file name in the project. |
+| 8 | Transactional recovery | Run [the history check](scripts/check-history.mjs) in a disposable profile. Simulate a full draft store, abort a revision transaction, restore and undo. Confirm the original project and previous revisions survive. |
 
 ## Where to extend it
 
@@ -140,4 +156,4 @@ Each row is a small implementation exercise with a testable exit condition.
 - Add an instrument generator in [new-song.ts](src/lib/new-song.ts). Exercise both a blank setup and insertion into existing code. Assert unique names, no source loss and the expected queried events.
 - Change a file format by keeping old fixtures, adding explicit version handling and round-trip tests, then migrating only after a successful read. Project and registry imports have different semantics.
 
-The renderer still coordinates many tools in [main.ts](src/main.ts). Extract a controller when it can own a lifecycle and be tested in isolation, as with practice and reference audio. For the evidence behind the current choices, see [the engineering review](docs/REVIEW-0.18.md).
+The renderer still coordinates many tools in [main.ts](src/main.ts). Extract a controller when it can own a lifecycle and be tested in isolation, as with practice and reference audio. For the evidence behind the current choices, see [the engineering review](docs/REVIEW-0.19.md).
