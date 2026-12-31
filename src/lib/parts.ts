@@ -2,54 +2,101 @@ import { parse, type Expression, type Node, type Property } from "acorn";
 import { partCode, type Part, type SongSetup } from "./new-song";
 
 export type Insertion = { from: number; insert: string };
-export type Lane = { id: string; label: string; from: number; to: number; spans: Node[] };
+export type Lane = { id: string; label: string; from: number; to: number; spans: Pick<Node, "start" | "end">[] };
 const call = (node: Expression, name: string) => node.type === "CallExpression" &&
   node.callee.type === "Identifier" && node.callee.name === name;
 const setupCalls = new Set(["setcps", "setCps", "setcpm", "setCpm", "samples", "all", "each", "hush"]);
+
+function unused(name: string, names: Set<string>) {
+  let candidate = name;
+  for (let i = 2; names.has(candidate); i++) candidate = name + i;
+  return candidate;
+}
+
+function unwrap(expression: Expression) {
+  while (expression.type === "ParenthesizedExpression") expression = expression.expression;
+  return expression;
+}
 
 function readSong(source: string) {
   const names = new Set<string>();
   const { body } = parse(source, {
     ecmaVersion: 2022, allowAwaitOutsideFunction: true, preserveParens: true,
-    onToken(token) { if (token.type.label === "name") names.add(source.slice(token.start, token.end)); },
+    // Acorn decodes Unicode escapes in identifiers. Comments and strings cannot bind a name.
+    onToken(token) { if (token.type.label === "name") names.add((token as typeof token & { value: string }).value); },
   });
   const definitions = new Map<string, Expression>();
   const declarations = new Map<string, number>();
-  const labels: { name: string; expression: Expression }[] = [];
+  const registered = new Map<string, { name: string; expression: Expression }>();
+  const muted = new Set<Expression>();
+  let numericGetter: string | undefined;
+  let anonymous = 0;
+  function register(name: string, expression: Expression, statement?: Expression) {
+    // Match Strudel's .p() table: muted names do not register, repeated named
+    // assignments replace their predecessors, and dollar labels accumulate.
+    if (name.startsWith("_") || name.endsWith("_")) {
+      if (statement) muted.add(statement);
+      return;
+    }
+    const key = name.includes("$") ? name + anonymous++ : name;
+    registered.set(key, { name, expression });
+  }
+  function inspect(expression: Expression) {
+    const statement = unwrap(expression);
+    let e = statement;
+    while (true) {
+      if (call(e, "hush")) { registered.clear(); anonymous = 0; return; }
+      const member = e.type === "CallExpression" ? e.callee : e;
+      if (member.type !== "MemberExpression" || member.object.type === "Super" ||
+          member.computed || member.property.type !== "Identifier") return;
+      const key = member.property.name;
+      // The REPL registers the receiver at .p(), before any trailing effects.
+      if (e.type === "CallExpression" && key === "p") {
+        const id = e.arguments[0];
+        register(id?.type === "Literal" && typeof id.value === "string" ? id.value : "$", member.object, statement);
+        return;
+      }
+      if (e.type === "MemberExpression") {
+        // The pinned REPL's .d1/.p1 getters pass numbers into its string-only .p().
+        if (/^[dp][1-9]$/.test(key) && member.object.type === "CallExpression") {
+          numericGetter = key;
+          muted.add(statement);
+        }
+        return;
+      }
+      e = unwrap(member.object);
+    }
+  }
   for (const statement of body) {
     if (statement.type === "VariableDeclaration") {
       for (const { id, init } of statement.declarations) {
         if (id.type !== "Identifier" || !init) continue;
         definitions.set(id.name, init);
         declarations.set(id.name, statement.start);
+        inspect(init);
       }
     } else if (statement.type === "LabeledStatement" && statement.body.type === "ExpressionStatement") {
-      labels.push({ name: statement.label.name, expression: statement.body.expression });
+      register(statement.label.name, statement.body.expression);
     } else if (statement.type === "ExpressionStatement") {
-      // Strudel labels transpile to .p(name). Gate explicit registrations before that call too.
-      const e = statement.expression;
-      const member = e.type === "CallExpression" ? e.callee : e;
-      if (member.type !== "MemberExpression" || member.object.type === "Super" ||
-          member.computed || member.property.type !== "Identifier") continue;
-      const key = member.property.name;
-      if (e.type === "CallExpression" && key === "p") {
-        const id = e.arguments[0];
-        const name = id?.type === "Literal" && typeof id.value === "string" ? id.value : "$";
-        labels.push({ name, expression: member.object });
-      } else if (e.type === "MemberExpression" && /^[dp][1-9]$/.test(key))
-        labels.push({ name: key, expression: member.object });
+      inspect(statement.expression);
     }
   }
   const last = body.at(-1);
   const output = last?.type === "ExpressionStatement" ? last.expression : undefined;
-  const setup = output?.type === "CallExpression" && output.callee.type === "Identifier" && setupCalls.has(output.callee.name);
+  const returned = output && unwrap(output);
+  const finalCall = returned?.type === "AwaitExpression" ? unwrap(returned.argument) : returned;
+  const setup = finalCall?.type === "CallExpression" && finalCall.callee.type === "Identifier" && setupCalls.has(finalCall.callee.name);
+  // A native solo removes non-solo registrations from the returned stack.
+  const solos = [...registered].filter(([key]) => key.length > 1 && key.startsWith("S"));
+  const labels = solos.length ? solos.map(([, entry]) => entry) : [...registered.values()];
   const routes = definitions.get("parts");
   const template = output?.type === "MemberExpression" && output.computed && output.object.type === "Identifier" &&
     output.object.name === "parts" && output.property.type === "Identifier" && output.property.name === "PLAY" &&
     routes?.type === "ObjectExpression" && source.startsWith("// New song in D minor") ? routes : undefined;
   const practice = source.includes("// @atlas-section") && source.includes("// @atlas-part") &&
     definitions.has("voices") && definitions.has("duration");
-  return { names, definitions, declarations, labels, output: setup ? undefined : output, template, practice };
+  return { names, definitions, declarations, labels, solo: solos.length > 0, numericGetter,
+    output: setup || (returned && muted.has(returned)) ? undefined : output, template, practice };
 }
 
 function addToStack(changes: Insertion[], expression: Expression, list: string) {
@@ -58,17 +105,20 @@ function addToStack(changes: Insertion[], expression: Expression, list: string) 
     const end = expression.arguments.at(-1)?.end;
     changes.push({ from: end ?? expression.end - 1, insert: (end ? ", " : "") + list });
   } else {
-    changes.push({ from: expression.start, insert: "stack(" }, { from: expression.end, insert: ", " + list + ")" });
+    // A comma expression returns only its last value. Keep it one argument.
+    const group = expression.type === "SequenceExpression";
+    changes.push({ from: expression.start, insert: group ? "stack((" : "stack(" },
+      { from: expression.end, insert: (group ? "), " : ", ") + list + ")" });
   }
 }
 
 /** Every change has zero deletion length, including the routing edits. */
 export function addParts(source: string, ids: Part[], rhythm: SongSetup["rhythm"]) {
-  const { names, declarations: starts, labels, output, template, practice } = readSong(source);
+  const { names, declarations: starts, labels, solo, numericGetter, output, template, practice } = readSong(source);
+  if (numericGetter) throw new Error("Replace ." + numericGetter + " with .p('name') before adding parts.");
   const changes: Insertion[] = [];
   const added = ids.map(id => {
-    let name: string = id;
-    for (let i = 2; names.has(name); i++) name = id + i;
+    const name = unused(id, names);
     names.add(name);
     return name;
   });
@@ -76,16 +126,17 @@ export function addParts(source: string, ids: Part[], rhythm: SongSetup["rhythm"
   const list = added.join(", ");
   if (!ids.length) throw new Error("Choose a part first.");
   if (labels.length || !output) {
-    const play = labels.length ? added.map(name => "$: " + name).join("\n") :
+    const play = labels.length ? added.map(name => (solo ? "S$: " : "$: ") + name).join("\n") :
       added.length === 1 ? list : "stack(" + list + ")";
     changes.push({ from: source.length, insert: (source ? "\n\n" : "") + declarations + "\n\n" + play });
   } else if (template) {
     // Layer each new voice once at the output, even where an arrangement reuses its loop.
-    const header = /^const PLAY = '\w+' \/\/ \w+(?:, \w+)+$/m.exec(source);
+    const play = starts.get("PLAY");
+    const header = play === undefined ? null : /^const PLAY = '\w+' \/\/ \w+(?:, \w+)+(?=\r?\n|$)/.exec(source.slice(play));
     const routes = template.properties.filter((p): p is Property =>
       p.type === "Property" && p.key.type === "Identifier" && ["song", "loop"].includes(p.key.name));
-    if (!header || !routes.length) throw new Error("Check the PLAY options and parts list first.");
-    changes.push({ from: header.index + header[0].length, insert: ", " + list },
+    if (play === undefined || !header || !routes.length) throw new Error("Check the PLAY options and parts list first.");
+    changes.push({ from: play + header[0].length, insert: ", " + list },
       { from: template.properties.at(-1)!.end, insert: ", " + list });
     for (const p of routes) {
       if (p.shorthand && p.key.type === "Identifier") {
@@ -103,8 +154,7 @@ export function addParts(source: string, ids: Part[], rhythm: SongSetup["rhythm"
   const next = changes.reduceRight((s, edit) => s.slice(0, edit.from) + edit.insert + s.slice(edit.from), source);
   if (next.length > 60000) throw new Error("Adding these parts would exceed 60,000 characters.");
   // Validate the combined program before touching CodeMirror.
-  readSong(next);
-  const position = next.indexOf("const " + added[0] + " = ", changes[0].from);
+  const position = readSong(next).declarations.get(added[0])!;
   return { changes, position, added };
 }
 
@@ -127,21 +177,25 @@ function describe(node: Expression) {
 }
 
 /** Follow the output graph. Never execute the draft or guess that every variable is a voice. */
-export function songLanes(source: string): Lane[] {
-  const { definitions, labels, output, template, practice } = readSong(source);
+export function analyzeMix(source: string) {
+  const { definitions, labels, output, template, practice, names } = readSong(source);
   const lanes = new Map<string, Lane>();
+  const used = new Set<Node>();
+  const counts = new Map<string, number>();
   const groups = new Set<string>();
   function lane(node: Expression, label: string, named = false) {
-    let id = (named ? "name/" : "line/") + label;
-    const existing = lanes.get(id);
-    if (named && existing) {
-      if (!existing.spans.includes(node)) existing.spans.push(node);
-      return;
-    }
-    let count = 1;
-    while (lanes.has(id)) id = "line/" + label + "/" + ++count;
+    // Two aliases may point at one definition. Never wrap the same range twice.
+    if (used.has(node)) return;
+    used.add(node);
+    // Keep only offsets in the editor and engine once this parse is complete.
+    const span = { start: node.start, end: node.end };
+    const existing = named && lanes.get("name/" + label);
+    if (existing) { existing.spans.push(span); return; }
+    const count = (counts.get(label) ?? 0) + 1;
+    counts.set(label, count);
+    const id = (named ? "name/" : "line/" + count + "/") + label;
     const target = named && node.type === "Identifier" ? definitions.get(label) ?? node : node;
-    lanes.set(id, { id, label: count === 1 ? label : label + " " + count, from: target.start, to: target.end, spans: [node] });
+    lanes.set(id, { id, label: count === 1 ? label : label + " " + count, from: target.start, to: target.end, spans: [span] });
   }
   function visit(expression: Expression) {
     const node = root(expression);
@@ -169,11 +223,8 @@ export function songLanes(source: string): Lane[] {
   }
   if (labels.length) {
     for (const { name, expression } of labels) {
-      if (name.startsWith("_") || name.endsWith("_")) continue;
-      const node = root(expression);
-      if (name === "$" && node.type === "Identifier" && definitions.has(node.name)) visit(expression);
-      else if (name === "$" && call(node, "stack")) visit(expression);
-      else lane(expression, name === "$" ? describe(node) : name);
+      if (name === "$" || name === "S$") visit(expression);
+      else lane(expression, name);
     }
   } else if (template) {
     for (const p of template.properties) {
@@ -196,5 +247,9 @@ export function songLanes(source: string): Lane[] {
       if (init) lane(init, p.key.name, true);
     }
   } else if (output) visit(output);
-  return [...lanes.values()];
+  return { lanes: [...lanes.values()], helper: unused("__sgPart", names) };
+}
+
+export function songLanes(source: string): Lane[] {
+  return analyzeMix(source).lanes;
 }

@@ -139,7 +139,7 @@ window.addEventListener("message", async (event) => {
     if (!keepClock) hush();
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
     mix = prepareMix(code, event.data.muted);
-    Object.assign(globalThis, { __sgPart: mix.gate });
+    Object.assign(globalThis, { [mix.helper]: mix.gate });
     const pattern = await repl.evaluate(prefix + mix.code, false);
     if (request !== activeRequest) return;
     if (!pattern || repl.state.evalError) {

@@ -1,18 +1,17 @@
-import { songLanes, type Lane } from "./parts";
+import { analyzeMix, type Lane } from "./parts";
 
 /** Only the evaluated copy contains gates. Keep the line count and map mini offsets back to the draft. */
 export function prepareMix(source: string, muted: string[] = []) {
-  let lanes: Lane[] = [];
-  try { lanes = songLanes(source); } catch { /* Let Strudel diagnose the original input. */ }
+  let lanes: Lane[] = [], helper = "__sgPart";
+  try { ({ lanes, helper } = analyzeMix(source)); } catch { /* Let Strudel diagnose the original input. */ }
   const spans = lanes.flatMap(({ spans }, index) => spans.map(({ start, end }) => ({ start, end, index })))
     .sort((a, b) => a.start - b.start);
   const blocked = new Set(muted);
   let code = "", cursor = 0;
   const shifts: [number, number][] = [];
-  // A local helper name in a draft or an overlapping graph must never break ordinary playback.
-  if (!source.includes("__sgPart") && spans.every((span, i) => !i || span.start >= spans[i - 1].end)) {
+  if (spans.every((span, i) => !i || span.start >= spans[i - 1].end)) {
     for (const { start, end, index } of spans) {
-      code += source.slice(cursor, start) + "__sgPart(" + index + ",(";
+      code += source.slice(cursor, start) + helper + "(" + index + ",(";
       shifts.push([code.length, code.length - start]);
       code += source.slice(start, end);
       code += "))";
@@ -25,6 +24,7 @@ export function prepareMix(source: string, muted: string[] = []) {
   shifts.forEach(([at, delta], i) => offsets.fill(delta, at, shifts[i + 1]?.[0]));
   return {
     code,
+    helper,
     position: (at: number) => at - (offsets[at] ?? 0),
     set(ids: string[]) {
       blocked.clear();

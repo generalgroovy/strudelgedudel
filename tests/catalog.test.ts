@@ -50,7 +50,7 @@ function layer(code: string, parts: SongSetup["parts"]) {
 async function mixSong(code: string) {
   const mix = prepareMix(code);
   const prefix = EXTENSION_PRELUDE + "\n";
-  Object.assign(globalThis, { __sgPart: mix.gate });
+  Object.assign(globalThis, { [mix.helper]: mix.gate });
   const pattern = await repl.evaluate(prefix + mix.code, false);
   assert.ifError(repl.state.evalError);
   const lanes = songLanes(code);
@@ -102,6 +102,95 @@ test("dynamic gates distinguish identical sounds, shared and numeric notes and r
   hear("note");
   assert.deepEqual(hits().flatMap(targets).sort(), ["c3", "sine"]);
   assert.equal(prepareMix("s(").code, "s(");
+});
+
+test("mixer bindings avoid local names, escapes and comments while retaining exact source locations", async () => {
+  for (const prefix of [
+    "// __sgPart appears in this comment",
+    "const __sgPart = 1, __sgPart2 = 2",
+    "const __sgPa\\u0072t = 3",
+  ]) {
+    const song = await mixSong(prefix + '\nstack(note("c3"), note("g3"))');
+    song.hear("note 2");
+    assert.deepEqual(song.hits().flatMap(song.targets), ["g3"]);
+    song.hear();
+    assert.equal(song.hits().length, 0);
+  }
+  const code = layer("const k\\u0069ck = note(60)\nkick", ["kick"]);
+  assert.match(code, /const kick2 =/);
+  const song = await mixSong(code);
+  song.hear("kick");
+  assert.deepEqual(song.hits().map(hit => hit.value.note), [60]);
+  const example = "/*\nconst PLAY = 'loop' // loop, kick\n*/";
+  const next = layer(template.replace("\n", "\n" + example + "\n"), ["pad"]);
+  assert.ok(next.includes(example));
+  assert.equal(songChoices(EditorState.create({ doc: next }))[0].values.at(-1), "pad");
+});
+
+test("mix follows registered labels, muted names, hush and the actual final return on insertion", async () => {
+  for (const [source, label] of [
+    ["bass: note(60)\nbass: note(61)", "bass"],
+    ["const x = note(61).p('bass')\nnote(60)", "bass"],
+    ["_: note(60)\nnote(61)", "note"],
+    ["note(60).p('muted_')\nnote(61)", "note"],
+    ["bass: note(60)\nhush()\nnote(61)", "note"],
+    ["note(60), note(61)", "Pattern"],
+  ] as const) {
+    const before = await mixSong(source);
+    assert.deepEqual(before.lanes.map(lane => lane.label), [label], source);
+    assert.deepEqual(before.hits().map(hit => hit.value.note), [61], source);
+    const song = await mixSong(layer(source, ["kick"]));
+    song.hear(label);
+    assert.deepEqual(song.hits().map(hit => hit.value.note), [61], source);
+    song.hear("kick");
+    assert.deepEqual(new Set(song.hits().map(hit => hit.value.s)), new Set(["sbd"]), source);
+  }
+  assert.equal(songLanes("await samples('local')").length, 0);
+});
+
+test("mixer gates the receiver at .p() and adds audible parts to native Strudel solos", async () => {
+  for (const [source, active, note, solo] of [
+    ["note(60).p('keys').gain(.1)", "keys", 60, false],
+    ["const x = note(60).p('keys').gain(.1)\nx", "keys", 60, false],
+    ["$: note(60)\nS$: note(61)\n$: note(62)", "note", 61, true],
+    ["note(60).p('chords')\nnote(61).p('Skeys').gain(.1)", "Skeys", 61, true],
+    ["S: note(63)", "S", 63, false],
+  ] as const) {
+    const next = layer(source, ["kick"]);
+    assert.ok(next.endsWith(solo ? "\nS$: kick" : "\n$: kick"));
+    const song = await mixSong(next);
+    assert.deepEqual(song.lanes.map(lane => lane.label), [active, "kick"]);
+    assert.ok(song.hits().some(hit => hit.value.s === "sbd"));
+    song.hear(active);
+    assert.deepEqual(song.hits().map(hit => hit.value.note), [note]);
+    song.hear("kick");
+    assert.deepEqual(new Set(song.hits().map(hit => hit.value.s)), new Set(["sbd"]));
+    song.hear();
+    assert.equal(song.hits().length, 0);
+  }
+});
+
+test("mixer leaves unsupported numeric REPL getters unchanged and offers a working alternative", async () => {
+  const voice = await repl.evaluate("note(60)", false);
+  for (const getter of ["d1", "p1"]) {
+    const source = "note(60)." + getter;
+    assert.throws(() => voice[getter], /includes is not a function/);
+    assert.deepEqual(songLanes(source), []);
+    assert.equal(prepareMix(source).code, source);
+    assert.throws(() => addParts(source, ["kick"], "compact"), /\.p\('name'\)/);
+  }
+});
+
+test("mixer disambiguates derived parts and repeated inline voices without executing the draft", async () => {
+  const song = await mixSong('const base = note(60)\nstack(base, base.gain(.2))');
+  assert.deepEqual(song.lanes.map(lane => lane.label), ["base", "base 2"]);
+  song.hear("base 2");
+  assert.deepEqual(song.hits().map(hit => hit.value.gain), [.2]);
+  const source = "throw Error('do not run')\nstack(" + "s('a'),".repeat(4800) + ")";
+  const lanes = songLanes(source);
+  assert.equal(new Set(lanes.map(lane => lane.id)).size, 4800);
+  assert.equal(lanes.at(-1)?.label, "a 4800");
+  assert.ok(prepareMix(source).code.length > source.length);
 });
 
 test("the full example keeps drum voices separate across drum styles, including the intro hat", async () => {
