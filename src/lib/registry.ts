@@ -2,7 +2,7 @@
 import { compileLoop, normalizeLoop, type Loop } from "./loop";
 export const REGISTRY_FORMAT = "strudel-atlas-registry";
 export const REGISTRY_STORAGE = "strudel-atlas-registry-v1";
-export const REGISTRY_LIMITS = { songs: 32, code: 60000, file: 4000000 };
+export const REGISTRY_LIMITS = { songs: 32, code: 60000, file: 32 * 1024 * 1024 };
 export const SONG_KINDS = ["original", "reinterpretation", "public-domain", "exercise"] as const;
 export type SongRecord = {
   id: string;
@@ -49,7 +49,7 @@ export function normalizeRecord(value: unknown, fallbackId = newSongId()): SongR
     kind: SONG_KINDS.includes(v.kind) ? v.kind : "original",
     bpm: bounded(v.bpm, 30, 240, 108),
     key: text(v.key, 60), meter: text(v.meter, 30, "4/4"),
-    summary: text(v.summary, 600), notes: text(v.notes, 8000),
+    summary: text(v.summary, 600), notes: typeof v.notes === "string" ? v.notes.slice(0, 8000) : "",
     tags: [...new Set(list(v.tags).filter((tag) => typeof tag === "string").map((tag) => text(tag, 40)).filter(Boolean))].slice(0, 12),
     code: v.code,
     sources: list(v.sources).slice(0, 12).flatMap((source) => {
