@@ -72,10 +72,17 @@ export async function exerciseWorkbench(page) {
   const modified = 'note("c3").s("sine").gain(.02)';
   await change(modified);
   await practice.press("Control+Enter");
-  await lesson.locator(".sounding-token").first().waitFor();
+  const active = lesson.locator(".practice-editor .sounding-token").first();
+  await active.waitFor();
+  const colors = await active.evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.backgroundColor, style.color];
+  });
+  assert.notEqual(colors[0], "rgba(0, 0, 0, 0)", "the active practice note must be visibly highlighted");
+  assert.notEqual(colors[0], colors[1], "the highlight must preserve readable text");
   assert.equal(await draft(), old);
   await favorite.click();
-  await lesson.locator(".sounding-token").first().waitFor();
+  await active.waitFor();
   await page.locator("#main-transport").click();
   await favorite.click();
   await lesson.locator('[data-action="load-lesson"]:not([data-play])').click();

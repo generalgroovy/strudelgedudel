@@ -107,7 +107,7 @@ button.primary:hover { color: #0c211a; background: var(--ink); }
   .mix-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr)); max-height: 72px; }
   .editor-mount .cm-editor { min-height: 0; }
 }
-.editor-mount .cm-gutters { background: var(--well); border-color: var(--line); color: var(--muted); }
+:is(.editor-mount, .practice-editor) .cm-gutters { background: var(--well); border-color: var(--line); color: var(--muted); }
 .editor-mount .cm-scroller { font-family: var(--mono); line-height: 1.58; }
 .editor-mount .cm-activeLineGutter { background: var(--active); color: var(--mint); }
 .editor-mount .cm-focused { outline: none; }
