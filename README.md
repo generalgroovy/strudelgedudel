@@ -2,6 +2,8 @@
 
 A standalone Windows and Linux music studio for learning Strudel, playing patterns and building songs. The desktop window contains the editor, interpreter, synthesizers, song registry and resizable workspace. Included songs play offline.
 
+[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [Learn the implementation](LEARNING.md) · [Engineering review](docs/REVIEW-0.18.md)
+
 ## Use the app
 
 Open **strudelgedudel** from your desktop or Applications menu.
@@ -10,13 +12,13 @@ Press **Ctrl+K** to find a tool, lesson, function, language entry or song. Type 
 
 Use **Page Up** and **Page Down** to browse results. Hold **Ctrl** with either key to switch search categories and keep your search text.
 
-- **Learn** keeps the chapter list in view. Narrow panes use fixed Chapter and Section selectors. **Preview** plays an example on the shared transport and leaves your draft intact. **Load** puts it in Code. **Load ▶** also plays it. **Undo** brings back your draft.
+- **Learn** keeps chapters in view. **Try** opens an example for editing. **Ctrl+Enter** previews it here. **Load** puts it in Code. **Load ▶** also plays it. **Undo** brings back your draft.
 
   - **Start:** cycles, notes, subdivisions, and a first beat you can save.
   - **Build:** drum grooves, synthesis, harmony, mixing, and track recipes.
   - **Master:** section form, transcription, generative variation, polymeter, voicing, live debugging, and a finished track.
   - **Reference:** track and effects cheat sheets and a searchable function catalog. The sample, MIDI and other output recipes link to the official REPL for external setups.
-- **Transcribe** opens local audio beside **Code**. Loop a short passage, tap the tempo and write what you hear.
+- **Transcribe** opens local audio beside **Code**. Use **Set A** and **Set B** at the playhead, then **Loop A–B**. Slow the recording down and tap four beats while it plays. The app adjusts for playback speed when setting the original BPM. **Play from A** repeats a difficult entrance.
 - **Experiment** opens the drum and melody grid. Pick a groove, add notes, and press **Arrange track** to hear an intro, full section, breakdown and return. Edit the sections in Code, then **Save** a named version. The original loop stays in Experiment.
 
 In Code, choose **Development** for editing and inspection or **Performance** for larger code and live event visuals. Use **Split right** and **Split below** to work on several parts of the same draft. Each editor keeps its own cursor, scroll, coding mode and Follow playback setting. Drag a divider to resize.
@@ -32,6 +34,8 @@ Open **Code → Parts → + Add**. Pick instruments and click **Add to song**. T
 Click a name to jump to its code. **M** mutes a part. **S** solos it. Solo several to hear them together. **Reset** clears the mix. These switches affect upcoming notes across all Code panes and leave the saved song unchanged. Loading a draft clears the switches.
 
 The mixer follows live labels, stacks, arrangements and the song templates. A custom expression can appear as one part. To control its layers separately, give them their own `$:` lines or `stack()` arguments. Solo respects the current section and the template’s **Part** selector.
+
+**Ctrl+K** also finds **Parts**, **Add parts**, **Reset mix** and **Inspect events**. Very large mixes have 64 parts per page. Native Strudel solo labels such as `S$:` limit the active parts. Additions join the active group. For named registrations use `.p('keys')`.
 
 ### Start a song
 
@@ -99,6 +103,8 @@ Suggestions work offline using the function atlas, strudelgedudel helpers, built
 
 Open **Learn** and use the chapter list or the Chapter and Section selectors to jump. Search filters explanations and code. The action column beside each example holds its star and load controls. **Undo** restores your draft after a load.
 
+Choose **Try** on a playable step. Edit the example with the same suggestions as Code. **Preview** plays that edit and marks active notes. **Reset** returns to the lesson text. **Done** collapses the editor. Edits stay in that Learn pane until you close it or quit. Use **Load** to keep an edit in your song.
+
 Click **☆** to save an item, then **Favorites** to find it again. Favorites work in Learning and Functions and travel with project JSON files. Split panes keep separate searches and scroll positions.
 
 **Functions** groups entries by category and shows the signature and example together. The arrow before a function or cheat sheet example opens its **Notes**. **Load**, **Beside**, the star and the docs link stay in the slim column to the right.
@@ -133,6 +139,13 @@ Open **Tools → Controllers** and select the input you use. Press a button to c
 - **X1 USB** connects to a Traktor Kontrol X1 Mk1 exposed by WinUSB on Windows or an accessible USB interface on Linux. Right Play, Cue, Sync and Browse have starting assignments. Close any other app using the X1 interface before connecting.
 
 Select **Learn** beside an action, then press the desired control. The assignments save on this device. Enable the input when you want to use it.
+
+## Protect your work
+
+- **Draft tools & snapshots → Save snapshot** keeps the exact editor text and tempo separately. Click a snapshot to restore it. The project keeps the last eight.
+- **Tools → Workspace → Export project** includes the draft, arrangement, loop, reference notes, snapshots and learning progress. **Undo** after project import restores the previous project. Use **Export saved songs** separately for the registry.
+- Drafts over 60,000 characters reopen and can be exported. Shorten them to play, inspect or save a named song. Each JSON import accepts up to 32 MiB. Available local storage may be smaller.
+- If **Unsaved** appears, use **Export a copy** before closing. If an existing document cannot be read, use the backup button to preserve the original too. Automatic saving to that document stays blocked to prevent accidental replacement.
 
 ## Install a desktop shortcut from source
 

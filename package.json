@@ -1,6 +1,6 @@
 {
   "name": "strudelgedudel",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -12,7 +12,7 @@
     "build:engine": "vite build --config vite.engine.config.ts",
     "build": "tsc --noEmit && npm run build:engine && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test --test-concurrency=2 tests/*.test.ts",
     "check": "tsc --noEmit",
     "desktop:package": "npm run build && node scripts/package-desktop.mjs",
     "predesktop:install": "node scripts/retire-preview.mjs"

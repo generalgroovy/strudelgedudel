@@ -1,0 +1,143 @@
+# Rebuild strudelgedudel
+
+This desktop studio helps a musician learn Strudel, transcribe a recording by ear and turn an experiment into an editable song. The main design constraint is that a musician should be able to browse, audition, edit and listen without accidentally replacing a draft.
+
+## Start with one pattern
+
+In **Code**, set 120 BPM. Enter the following exercise, then choose **Inspect events**.
+
+```js
+const pulse = note("c3 ~ e3 ~").s("sine").gain(.08)
+const answer = note("~ a3 ~ g3").s("triangle").gain(.06)
+stack(pulse, answer)
+```
+
+A Strudel Pattern answers time interval queries. A returned event, or *hap*, has a value, timing and potentially several source locations. In these strings spaces divide one cycle into quarters. A tilde consumes a slot without sounding. The two voices share the same interval. At four beats per cycle, 120 BPM gives 0.5 cycles per second. Inspect queries cycles 0 through 4, excluding the right endpoint. Expect 16 note onsets. Solo **pulse** and inspect again for eight. Play and watch each token. Alter the note names while playing to see why a highlight needs a source revision.
+
+Double-quoted strings and backtick patterns pass through Strudel mini-notation. Use single quotes for ordinary JavaScript keys such as `'verse'`. A pattern can override the toolbar clock. Imported code can run JavaScript when you play, preview or inspect it. Use trusted exercises.
+
+## Architecture and reading order
+
+```text
+Electron main ── app assets, permissions, native menu
+   │ preload commands
+   ▼
+Renderer ── layout tree ── pane views, CodeMirror, practice, reference audio
+   │  └── current project, independent song registry, local preferences
+   │ postMessage with channel + request
+   ▼
+Engine frame ── prepareMix → Strudel evaluation → Pattern
+   │                                             ├─ queryArc → events
+   │                                             └─ scheduler → Web Audio
+   └── result, diagnostic or timed frame ──→ renderer
+```
+
+Read in this order. Follow one action through the files before exploring the other tools.
+
+| Stop | Start here | Question to answer |
+| --- | --- | --- |
+| 1 | [Project](src/lib/project.ts), [registry](src/lib/registry.ts), [workspace](src/lib/workspace.ts) | Which fields belong to a project, a saved song and a pane? |
+| 2 | [Main process](desktop/main.cjs), [preload](desktop/preload.cjs), [host](src/main.ts) | Who serves the assets, owns the state and handles a native command? |
+| 3 | [Editor](src/ui/editor.ts), [practice](src/ui/practice.ts), [assistance](src/ui/code-assist.ts) | How can views share editing behavior while keeping separate histories? |
+| 4 | [Client](src/lib/audio.ts), [engine](src/engine.ts), [live timing](src/lib/live.ts) | What happens between pressing Play and painting a token? |
+| 5 | [Parts](src/lib/parts.ts), [gates](src/lib/mix.ts), [mixer](src/ui/parts.ts) | How does a mute change future queries without rewriting text? |
+| 6 | [Experiment](src/lib/loop.ts), [song generator](src/lib/new-song.ts), [arrangement](src/lib/song.ts), [Rework](src/lib/rework.ts) | When may visual controls regenerate the draft? |
+| 7 | [Runtime index](src/lib/runtime-index.ts), [navigation](src/lib/navigate.ts), [lessons](src/data/lessons.ts), [course](src/data/course.ts) | How do runtime discovery, documentation and search differ? |
+| 8 | [Interpreter tests](tests/catalog.test.ts), [packaged workflow](scripts/test-player.mjs), [release](.github/workflows/release.yml) | Which claims require the actual interpreter or desktop? |
+
+**Directory conventions.** TypeScript domain logic lives in `src/lib/`. Views, browser event handlers and adapters live in `src/ui/`. Static teaching material and proposals live in `src/data/`. CSS is in `src/`. Bundled programs and their metadata are in `songs/`. Vite builds the engine separately, then the host and the on-demand offline language resources. `public/engine.js` and `dist/` are generated. Packaging, installation and end-to-end checks live in `scripts/`. Start with [the pinned dependencies](package.json) and retain the lockfile.
+
+### Startup, editing and shutdown
+
+1. Electron registers the internal `atlas` scheme, resolves the existing profile, acquires the single-instance lock, installs asset and permission handlers and opens a sandboxed window. The preload bridge carries menu commands. Ordinary page code has no Node integration.
+2. The renderer reads the draft and registry independently. A recovered draft takes precedence over startup choices. The host builds the toolbar, normalizes the layout and mounts panes. A layout is a binary tree of panels and ratio splits, limited to 12 leaves. Geometry assigns rectangles to stable sibling DOM nodes, so resizing keeps editors and frames alive.
+3. The audio client mounts an opaque-origin frame. The engine initializes the pinned Strudel runtime, describes globals and Pattern members and reports readiness. The host indexes these for completions and Language. The official online editor is a separate, optional frame with its own transport.
+4. A CodeMirror transaction updates the shared draft through `editSource`. The host maps changes into sibling editors without adding duplicate undo entries. Selection, scroll, display mode and playback following belong to the pane. Normal editing saves locally and invalidates stale event links. The active engine revision continues until a playback command.
+5. On page exit, playback stops and reference media is released. The next launch reads persisted documents. Practice buffers, mix switches, undo state and recording handles are session data.
+
+### What gets stored
+
+| Owner | Lifetime and invariant |
+| --- | --- |
+| Project, `strudel-atlas-v1` | Draft text and BPM, loop, optional Rework source/settings, arrangement with reference notes, favorites, completed chapters and up to eight snapshots. Snapshot text and tempo are separate. |
+| Songs, `strudel-atlas-registry-v1` | Up to 32 named versions. Imports validate before merging, preserve existing records and assign fresh IDs on collisions. The bundled records stay separate. |
+| Workspace and preferences | Separate device keys for pane tree, theme, editor defaults, controller bindings and new-song choices. Project transfer leaves them alone. |
+| In memory | One previous draft or full pre-import project for toolbar Undo. CodeMirror handles typing undo. Each Learn pane remembers edited examples until closed. The selected audio file stays local. |
+
+`openDocument` distinguishes missing state from an unreadable document. A failed read blocks automatic replacement of that document. Export the original bytes with the recovery control when available and export current work separately. A quota failure leaves the current edit in memory with a warning. A restart loses unsaved edits. A project import is reversible until the next action that replaces toolbar Undo. Local storage is synchronous and finite. For much larger libraries, move validated documents into versioned IndexedDB transactions and test migrations before changing this contract.
+
+## Trace the important algorithms
+
+### Play, stop and diagnose
+
+```text
+evaluate(source, bpm, play, preview)
+  reject oversized evaluation, retain source
+  if engine is starting, keep the pending request
+  otherwise send the revision with the current mix or an empty preview mix
+engine
+  set cycles per second to bpm / 240
+  evaluate extension prelude + instrumented copy
+  query [0, 4), report total and serialize up to 512 events
+  if playing, resume audio and start the scheduler
+host
+  accept responses from the matching frame, channel and request
+  display diagnostics and event positions only for the matching text
+```
+
+A fresh channel identifies a replacement frame. A monotonically increasing request identifies work inside it. Stopping a pending evaluation invalidates the request and boots a new frame. A 12-second watchdog covers stalled evaluation. Synchronous JavaScript can still stall the renderer. The frame, content policies and navigation restrictions reduce exposure but cannot make arbitrary code safe.
+
+The trigger hook records scheduler time, duration and token locations. The engine keeps up to 2,048 hits. `draw` samples the audio output clock, chooses the tempo segment audible now and computes `cycle = segment.cycle + elapsedSeconds × cps`. An event is active on `[at, until)`. The 16-step display and source highlights derive from that result. The draw interval only refreshes the UI. Actual scheduling belongs to Strudel and Web Audio. A transport label alone cannot establish that an output device produced sound.
+
+### Add a voice, then mute it
+
+Acorn parses complete JavaScript for source-preserving changes. CodeMirror's incremental Lezer tree serves editing while the document is incomplete. In **Parts → + Add**, the generator allocates unused names and calculates insertions. CodeMirror applies them as one undoable edit. Selection text survives.
+
+`analyzeMix` follows recognized output expressions to lane IDs and disjoint source spans. For evaluated code only, `prepareMix` wraps each span in a uniquely named gate. The gate filters future haps against a mutable blocked-ID set. A mix message updates that set without running a pending edit. A table of cumulative inserted lengths maps transformed offsets back in constant time after subtracting the prelude. Memory is linear in source length. A per-label counter avoids scanning earlier lanes for each repeated name. The pane displays 64 rows per page.
+
+Native Strudel registrations decide which voices exist. Repeated names replace earlier registrations and native solo labels restrict the result. Dynamic control flow, computed labels and nested registration side effects can defeat static analysis. Prefer explicit names and a final `stack(...)` for independent switches. Already scheduled sound and effect tails may continue.
+
+### Practice, experiment and transcribe
+
+- **Learn → Try.** The pane creates one lightweight CodeMirror instance on demand. Ctrl+Enter previews the local text. Preview errors and positions stay attached to that lesson. Redrawing a favorite rebinds the button and marks. Load transfers the example explicitly to the draft. Reset restores the lesson.
+- **Experiment.** The model generates normal Strudel text. Source and BPM equality determine whether editing the grid may still update Code. Hand edits detach the model. A linked tempo change uses the same path for toolbar, tap and controller input. A bounded grid window handles loops up to 512 beats.
+- **Transcribe.** [The view](src/ui/reference.ts) owns an audio element and local object URL. [The timing functions](src/lib/reference.ts) work in recording seconds. At half speed, A=2 and B=3 span two listening seconds. The loop schedules a wake-up near B and checks the media clock again. A four-tap estimate at one audible beat per second gives 120 original BPM at half speed. Media seeking is approximate. Use decoded Web Audio buffers for sample-level looping if that becomes necessary.
+
+## Build, inspect and debug
+
+Use Node 24 and the checked-in lockfile. On Windows use `npm.cmd` if PowerShell blocks `npm.ps1`.
+
+```sh
+npm ci
+npm test
+npm run desktop:package
+node scripts/check-desktop.mjs
+node scripts/test-player.mjs
+```
+
+The package command type-checks and builds both bundles before creating the standalone app. The desktop checks use temporary profiles. On headless Linux prefix the player command with `xvfb-run -a`. For daily work use `npm run desktop`, or `npm run dev` for fast renderer edits. Restart the dev server after engine edits. Use `npm run check` for TypeScript only and `node --import tsx --test tests/project.test.ts` for one suite. Install a real user shortcut only when intended, with `npm run desktop:install`.
+
+Debug with a disposable project. Set renderer breakpoints in `editSource`, `submit` and `paintPlayback`. Select the engine frame in development tools to inspect `activeRequest`, `mix.position` and `pattern.queryArc`. For a missing mark, check the event's locations, mapped range, active request, source equality, then audible time. For a wrong tempo, check the source for an explicit clock call. For persistence, compare the export and the relevant storage key before reloading. Never commit a personal profile or recording.
+
+## Rebuild in stages
+
+Each row is a small implementation exercise with a testable exit condition.
+
+| Stage | Implement | Acceptance check |
+| --- | --- | --- |
+| 1 | Headless Strudel evaluation and interval queries | The opening exercise produces 16 onsets. Querying the halves gives the same onsets as the full interval. |
+| 2 | A single CodeMirror view, Play, Inspect and a request counter | Inspect returns the same haps without starting audio. Stop a pending asynchronous evaluation and verify it cannot restart playback. |
+| 3 | Scheduled hits, source ranges and diagnostics | At 120 BPM the cycle spans two seconds. A rest has no active token. A bad quote points to the submitted source and editing clears it. |
+| 4 | Project storage, export, import and Undo | Restore a 60,004-character comment after restart. Keep its snapshot text unchanged. Undo a different project and compare the entire prior document. |
+| 5 | Split panes and a practice buffer | Scroll two editors independently. Edit one and see the other update. Preview an altered lesson, star it, then verify the draft has not changed. |
+| 6 | Visual generator and source-aware mixer | Add a voice over a selection, undo once and compare bytes. Solo a voice without evaluating a deliberately failing pending edit. |
+| 7 | Local audio, packaging and migration | Use the generated silent WAV in the desktop suite. Observe a backward seek at B, retain A after an invalid replacement and confirm no filename in the project. Test the packaged app with a disposable profile. |
+
+## Where to extend it
+
+- Add a playable exercise to [the course](src/data/course.ts). Give it one observable change. Keep stable IDs and step order because favorites use them. Check the real REPL in [catalog tests](tests/catalog.test.ts) and click Try, Load and Undo.
+- Add a command to [the index](src/lib/navigate.ts) and route it in `navigate` through the same action as the button. Verify exact search, keyboard activation, Escape and focus return in [the workbench check](scripts/check-workbench.mjs).
+- Add an instrument generator in [new-song.ts](src/lib/new-song.ts). Exercise both a blank setup and insertion into existing code. Assert unique names, no source loss and the expected queried events.
+- Change a file format by keeping old fixtures, adding explicit version handling and round-trip tests, then migrating only after a successful read. Project and registry imports have different semantics.
+
+The renderer still coordinates many tools in [main.ts](src/main.ts). Extract a controller when it can own a lifecycle and be tested in isolation, as with practice and reference audio. For the evidence behind the current choices, see [the engineering review](docs/REVIEW-0.18.md).

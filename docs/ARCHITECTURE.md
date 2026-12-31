@@ -97,7 +97,7 @@ A parent-side recovery timer is set to twelve seconds for requests that do not r
 
 Stop invalidates the current request number. If evaluation is still pending, Stop replaces the frame so an older asynchronous continuation cannot later restart sound. A newer evaluation arriving during a pending one also replaces the frame and queues the newest action until the replacement engine is ready. Frame identity, channel nonce and request IDs together distinguish current results from obsolete ones.
 
-The current source-size cap is 60,000 characters. Display data is capped at 512 haps. The latter limits UI and message volume; it does not cap work performed inside an arbitrary pattern query. A future engine budget should separately limit query duration, event generation and audio polyphony where supported.
+Playback and inspection accept up to 60,000 characters. Draft recovery and snapshots preserve longer source. Display data is capped at 512 haps. A full query still runs before slicing. Future engine budgets should separately address query duration, event generation and audio polyphony.
 
 ## Timing and event inspection
 
@@ -122,7 +122,7 @@ There are two distinct exports:
 
 The native export should not require strudelgedudel helper names merely to play the arrangement. Imported custom user code may still depend on functions or samples the user chose; exporting does not magically bundle those assets. The UI should preserve that distinction.
 
-Pattern lab export and official-editor handoff prepend the selected lab tempo before user source. Tempo instructions in the user source remain later in execution order and can override that default. Snapshots likewise preserve the selected tempo through a source instruction. This avoids a pattern silently changing speed when opened in an editor with a different default.
+Pattern export and official-editor handoff prepend the selected tempo before the source. User tempo calls can override that default. Snapshots save editor text and tempo as separate fields. Older snapshots retain their original tempo instructions. See [the project model](../src/lib/project.ts) and [the lifecycle guide](../LEARNING.md).
 
 Local persistence is scoped to this app's browser origin. A JSON export is a useful portable backup. Reference audio uses a user-selected local file and an object URL; project metadata cannot embed a durable pointer to an arbitrary file on another machine. Object URLs must be released when the reference is replaced or the UI is disposed.
 

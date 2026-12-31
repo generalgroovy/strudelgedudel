@@ -1,6 +1,6 @@
 # strudelgedudel technical breakdown
 
-The [design and implementation study](WORKBENCH-RESEARCH.md) follows a note through parsing, scheduling, playback and inspection.
+Start with the [rebuild guide](../LEARNING.md) for a reading order and exercises. The [design study](WORKBENCH-RESEARCH.md) follows a note through playback and inspection. The [0.18 review](REVIEW-0.18.md) covers practice, media timing, recovery and mixer behavior.
 
 | Layer | Implementation |
 | --- | --- |
@@ -31,7 +31,10 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/ui/editor.ts, src/lib/code-assist.ts, src/lib/editor-semantics.ts | Independently scrolling editor views, contextual proposals and semantic colors |
 | src/ui/performance.ts | Canvas view of scheduled musical events |
 | src/ui/controllers.ts and src/lib/controllers.ts | Device connections, input decoding, monitor and saved assignments |
-| src/ui/reference.ts | Transcription pane and recording details |
+| src/ui/practice.ts and src/ui/learning.ts | Session-only exercise edits and the chapter reader |
+| src/lib/parts.ts, src/lib/mix.ts and src/ui/parts.ts | Static part discovery, source mapping and live mute/solo gates |
+| src/ui/reference.ts and src/lib/reference.ts | Local media lifecycle, A–B playback and tap tempo |
+| src/lib/project.ts | Draft, snapshot and import validation, guarded storage |
 | src/lib/registry.ts | Saved song validation and transfer |
 
 Built-in synthesized material works offline. External samples and the official Strudel REPL may need a network. Play and Inspect execute JavaScript inside the engine iframe. Use trusted patterns.
