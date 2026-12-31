@@ -39,6 +39,15 @@ export async function exerciseWorkbench(page) {
   await lesson.locator('[data-action="preview-lesson"]').click();
   await lesson.locator("pre mark").first().waitFor();
   await page.locator("#transport-position .current").waitFor();
+  const favorite = lesson.locator('[data-action="favorite"]');
+  await favorite.click();
+  await lesson.locator("pre mark").first().waitFor();
+  assert.equal(await lesson.locator('[data-action="preview-lesson"]').getAttribute("aria-pressed"), "true");
+  await page.locator("#more-button").click();
+  await page.keyboard.press("Escape");
+  await page.locator("#more-tools").waitFor({ state: "hidden" });
+  assert.equal(await page.locator("[data-transport-label]").textContent(), "Stop");
+  await favorite.click();
   await page.keyboard.press("Control+k");
   await page.locator("#navigator input").press("Escape");
   await page.locator("#navigator").waitFor({ state: "hidden" });
@@ -46,6 +55,37 @@ export async function exerciseWorkbench(page) {
   await page.locator("#main-transport").click();
   assert.equal(await draft(), old);
   assert.equal(await lesson.locator("mark").count(), 0);
+
+  const edit = lesson.locator('[data-action="try-lesson"]');
+  const practice = lesson.getByRole("textbox", { name: "Practice Insert rests" });
+  const example = await lesson.locator("pre code").textContent();
+  const change = async source => {
+    await practice.press("Control+a");
+    await page.keyboard.insertText(source);
+  };
+  await edit.press("Enter");
+  assert.equal(await practice.evaluate(el => el === document.activeElement), true);
+  await change('note("a3"');
+  await practice.press("Control+Enter");
+  await lesson.locator(".practice-error:not(:empty)").waitFor();
+  assert.equal(await page.locator(".editor-mount .cm-lintRange-error").count(), 0);
+  const modified = 'note("c3").s("sine").gain(.02)';
+  await change(modified);
+  await practice.press("Control+Enter");
+  await lesson.locator(".sounding-token").first().waitFor();
+  assert.equal(await draft(), old);
+  await favorite.click();
+  await lesson.locator(".sounding-token").first().waitFor();
+  await page.locator("#main-transport").click();
+  await favorite.click();
+  await lesson.locator('[data-action="load-lesson"]:not([data-play])').click();
+  assert.equal(await draft(), modified);
+  await page.locator("#undo-load").click();
+  assert.equal(await draft(), old);
+  await lesson.locator(".practice-tools button").click();
+  await edit.click();
+  assert.equal(await lesson.locator("pre code").textContent(), example);
+  console.log("Practice passed edit, preview diagnostics, highlights across redraw, load, undo and reset.");
 
   await go("queryArc");
   await page.locator('[data-runtime-name="queryArc"][open] .language-param').first().waitFor();
@@ -76,7 +116,7 @@ export async function exerciseWorkbench(page) {
   assert.equal(await draft(), input.replace("900", "910"));
   await box.press("Control+z");
   assert.equal(await draft(), input);
-  await page.getByRole("button", { name: "Inspect events", exact: true }).click();
+  await go(">Inspect events");
   const roll = page.getByRole("region", { name: "Events pane" });
   await roll.locator("[data-hit]").first().waitFor();
   assert.equal(await roll.locator(".hit-row").count(), 2);

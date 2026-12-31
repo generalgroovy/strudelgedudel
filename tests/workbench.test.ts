@@ -26,6 +26,8 @@ test("outline ignores comments, strings and nested variables and preserves sourc
   const items = destinations(code, [], [{ name: "queryArc", member: "function" }]);
   assert.equal(searchDestinations(items, "@kit", "All")[0].detail.startsWith("Line 3"), true);
   assert.equal(searchDestinations(items, ">new song", "All")[0].target, "new");
+  for (const [label, target] of [["parts", "parts"], ["add parts", "add-parts"], ["reset mix", "reset-mix"], ["inspect events", "inspect"]])
+    assert.equal(searchDestinations(items, ">" + label, "All")[0].target, target);
   assert.equal(searchDestinations(items, "queryArc", "All")[0].kind, "Language");
   assert.equal(searchDestinations(items, "insert rests", "Learn")[0].target, "first-loop:1");
   assert.equal(searchDestinations(items, "lpf", "Functions")[0].label, "lpf");

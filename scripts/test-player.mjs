@@ -11,6 +11,8 @@ import { exerciseLengths } from "./check-loop-length.mjs";
 import { exerciseControllers } from "./check-controllers.mjs";
 import { exerciseWorkbench } from "./check-workbench.mjs";
 import { exerciseParts } from "./check-parts.mjs";
+import { exerciseReference } from "./check-reference.mjs";
+import { exerciseProject } from "./check-project.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const testRoot = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
@@ -137,6 +139,7 @@ async function exerciseBuilder(top, play) {
   assert.equal(await page.getByRole("region", {name: "Reference audio pane"}).isVisible(), true);
   assert.equal(await codeBox().isVisible(), true);
   assert.equal((await project()).code, original.code);
+  await exerciseReference(page);
   await openStudioTool(page, "Experiment");
   const builder = page.getByRole("region", { name: "Make pane" });
   await builder.locator(".pane-menu summary").click();
@@ -476,6 +479,7 @@ try {
   assert.equal(await recalled.getByLabel("Drum pattern").inputValue(), "steps");
   await recalled.getByRole("button", { name: "Cancel" }).click();
   assert.equal(await page.locator(".cm-editor").first().evaluate(el => getComputedStyle(el).fontSize), "16px");
+  await exerciseProject(page);
   assert.deepEqual(errors, []);
   console.log("Packaged desktop passed navigation and back, one transport, drum loop and return, undo, holding a live target list, safe shortcuts, edit/apply, split panes, event inspection and restart persistence.");
 } catch (error) {
