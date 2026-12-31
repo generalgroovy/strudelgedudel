@@ -89,7 +89,14 @@ export function createNavigator(index: () => Destination[], open: (item: Destina
     else return;
     e.preventDefault();
   };
-  dialog.addEventListener("close", () => { all = []; results = []; shown = 0; list.replaceChildren(); });
+  dialog.addEventListener("close", () => {
+    // A previous close event can arrive after the next Ctrl+K has already populated the list.
+    if (dialog.open) return;
+    all = [];
+    results = [];
+    shown = 0;
+    list.replaceChildren();
+  });
   return (scope: SearchSection = "All") => {
     if (dialog.open) { dialog.close(); return; }
     if (document.querySelector("dialog[open]")) return;

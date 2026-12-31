@@ -32,6 +32,18 @@ export async function exerciseWorkbench(page) {
   await page.keyboard.press("Control+PageUp");
   assert.equal(await category.textContent(), "Songs");
   assert.ok(await query.evaluate(el => el === document.activeElement));
+  // Chrome queues the close event. Reopen in the same task so it arrives after the new search.
+  const reopened = await page.locator("#navigator").evaluate(async dialog => {
+    const closed = new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+    dialog.close();
+    document.querySelector('[data-action="navigate"]').click();
+    const field = dialog.querySelector("input");
+    field.value = "Insert rests";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await closed;
+    return dialog.querySelector('[aria-selected="true"] strong')?.textContent;
+  });
+  assert.equal(reopened, "Insert rests", "a delayed close must not clear a reopened navigator");
   await page.keyboard.press("Escape");
   assert.equal(await draft(), old);
   await go("Insert rests");

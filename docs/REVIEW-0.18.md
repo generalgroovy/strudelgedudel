@@ -53,6 +53,8 @@ for (let i = 0; i < 2; i++) {
 
 A slow initial CodeMirror parse exposed a formatting race. The immutable editor snapshot could still contain a partial tree after parsing finished. [The regression](../tests/editor-format.test.ts) forces an initial yield and checks the exact whitespace. Formatting now uses the completed tree for indentation and chaining, and cancels both steps on a parse timeout. Test-file concurrency is capped at two to reduce peak load on small workstations.
 
+An intermittent Windows release check revealed another race. A queued dialog close could erase the next Ctrl+K search. The desktop regression reopens the navigator and submits a search before the close event arrives. The earlier build lost the selected row. The [navigator](../src/ui/navigator.ts) now skips cleanup while open. The same suite checks the rendered foreground and background of a sounding note in Learn.
+
 ### Checks and limits
 
 The local Windows x64 package passed TypeScript, both Vite builds, shortcut migration and reinstall, and the complete isolated Electron suite. Electron reported active audio output and the 199 BPM arrangement advanced with live source marks. An initial run caught shared state between a loaded loop and its saved version. Loading now creates a working copy. The test edits the grid, reloads the named song and compares its original rows before checking Undo and restart.
@@ -61,7 +63,7 @@ The local Windows x64 package passed TypeScript, both Vite builds, shortcut migr
 - [Project tests](../tests/project.test.ts) exercise malformed or denied reads, retryable write failure, legacy snapshots and multibyte exports. [Desktop recovery](../scripts/check-project.mjs) deliberately ends with corrupt local state in an isolated profile.
 - [Reference audio](../scripts/check-reference.mjs) uses a generated silent WAV to observe a backward seek and exercise invalid file recovery. [Timing tests](../tests/reference.test.ts) cover boundaries, clock conversion and rate changes. A successful property check cannot establish pitch quality.
 - Visual inspection included 1360×820 and 760×560 windows. Keyboard paths are tested. Human learning outcomes, screen reader acceptance, listening quality and physical controller response still need direct evidence. Controller checks simulate inputs.
-- The Vite host bundle grew from 301.48 to 304.74 kB compressed. Its uncompressed 904.62 kB still exceeds the default 500 kB warning threshold. Offline runtime notes and implementation data already load on demand. A future split should be justified by measured launch and first-use times.
+- The Vite host bundle grew from about 301 to 305 kB compressed. Its uncompressed size of about 905 kB still exceeds the default 500 kB warning threshold. Offline runtime notes and implementation data already load on demand. A future split should be justified by measured launch and first-use times.
 
 ## Next work in priority order
 
