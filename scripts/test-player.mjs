@@ -13,6 +13,8 @@ import { exerciseWorkbench } from "./check-workbench.mjs";
 import { exerciseParts } from "./check-parts.mjs";
 import { exerciseReference } from "./check-reference.mjs";
 import { exerciseProject } from "./check-project.mjs";
+import { exerciseHistory } from "./check-history.mjs";
+import { exerciseRecovery } from "./check-engine-recovery.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const testRoot = await mkdtemp(join(tmpdir(), "atlas-player-test-"));
@@ -479,6 +481,8 @@ try {
   assert.equal(await recalled.getByLabel("Drum pattern").inputValue(), "steps");
   await recalled.getByRole("button", { name: "Cancel" }).click();
   assert.equal(await page.locator(".cm-editor").first().evaluate(el => getComputedStyle(el).fontSize), "16px");
+  await exerciseRecovery(page);
+  await exerciseHistory(page);
   await exerciseProject(page);
   assert.deepEqual(errors, []);
   console.log("Packaged desktop passed navigation and back, one transport, drum loop and return, undo, holding a live target list, safe shortcuts, edit/apply, split panes, event inspection and restart persistence.");

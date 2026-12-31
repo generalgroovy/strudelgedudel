@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  importProject, openDocument, PROJECT_FILE_BYTES,
+  exportProject, importProject, openDocument, PROJECT_FILE_BYTES,
   readProject, readSnapshots,
 } from "../src/lib/project.ts";
 import { PLAY_LIMIT } from "../src/lib/audio.ts";
 import { normalizeRecord, parseRegistry, registryDocument, REGISTRY_LIMITS } from "../src/lib/registry.ts";
+
+test("exports near the import limit compact without losing source or miscounting Unicode", () => {
+  const project = readProject({ code: "// 音符\nsilence" });
+  const raw = JSON.stringify({ version: 1, ...project });
+  const bytes = Buffer.byteLength(raw);
+  assert.ok(exportProject(project).text.includes("\n"));
+  const compact = exportProject(project, bytes);
+  assert.deepEqual(compact, { text: raw, oversized: false });
+  assert.deepEqual(importProject(compact.text, []), project);
+  assert.deepEqual(exportProject(project, bytes - 1), { text: raw, oversized: true });
+});
 
 test("draft storage accepts oversized code and normalizes only line endings", () => {
   const code = "// " + "x".repeat(PLAY_LIMIT) + "\r\n\r  silence  \n";

@@ -45,6 +45,7 @@ const tools = [
   ["split-right", "Split code right", "Independent scroll"],
   ["split-below", "Split code below", "Independent scroll"],
   ["format", "Format code", "Selection or draft · Ctrl+Shift+F"],
+  ["history", "History", "Preview and restore automatic project revisions"],
   ["snapshot", "Save snapshot", "Keep a copy of the draft"],
 ];
 

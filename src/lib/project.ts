@@ -38,6 +38,15 @@ export function readProject(value: unknown): Project {
   };
 }
 
+/** Keep a recovery export intact, even when it outgrows the import budget. */
+export function exportProject(project: Project, limit = PROJECT_FILE_BYTES) {
+  const document = { version: 1, ...project };
+  const pretty = JSON.stringify(document, null, 2);
+  if (new Blob([pretty]).size <= limit) return { text: pretty, oversized: false };
+  const text = JSON.stringify(document);
+  return { text, oversized: new Blob([text]).size > limit };
+}
+
 export function importProject(raw: string, favorites: string[]): Project {
   const data = JSON.parse(raw);
   if (data?.version !== 1 || !data.song || typeof data.song !== "object" || Array.isArray(data.song))
