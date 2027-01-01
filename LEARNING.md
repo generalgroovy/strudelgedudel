@@ -135,6 +135,24 @@ Try moving straight across several cells. Compare interpolated levels with the s
 5. Find the [query transformation](src/lib/take-pattern.ts). It splits across jumps, keeps the original note onset and looks up the control values at that onset. Compare the same range in a [standalone export](src/lib/take-portable.ts) and in Code. [The packaged check](scripts/check-takes.mjs) compares sound, start time and pan.
 6. Reopen through **Code → Sections → Edit take**. Detach it. Verify the original code, undo the load and check that the take is back. A separate copy remains available in **Tools → Takes**.
 
+### Layer a second performance
+
+1. Attach a take with pan on two voices. Press **Ctrl+Shift+R**. Move one pan, hold it across an earlier change and press **Resume**. Listen to the second voice. Its timing and values should match the first pass.
+2. Follow [Overdub](src/lib/overdub.ts). The underlying lane still advances while a knob is held. Resume writes the previous lane's **current** value. Finish restores the lane after the last heard tick. A mix override records the IDs you touched so an earlier mute on a different part can still change.
+3. In [live overdub playback](src/lib/overdub-player.ts), identify the inner section mapping and outer mix query. Launch a section halfway through the pass. The source position jumps while the take position advances. Watch how the final merger translates the jump into ordinary source beat positions.
+4. Predict what happens if two events target the same lane and tick. Check [the merge tests](tests/overdub.test.ts), then follow the live versus replay comparison in [the pattern tests](tests/take-pattern.test.ts). After an early Finish, **Undo** in the toolbar should restore the entire earlier draft once you send the edit to Code.
+
+### Match a reference to the scheduler
+
+1. Select two seconds in a local recording and enter four beats. At normal speed that is 120 BPM. At half speed the same four beats occupy four seconds, so Code runs at 60 BPM. Record **1 loop**. The take spans four beats at the original 120 BPM.
+2. Compare the time origin in [the interpreter](src/engine.ts) with the offset calculation in [reference sync](src/lib/reference-sync.ts). The audio contexts have different clocks. The common value is the projected presentation time of cycle zero. A late start joins the current loop phase. Positive offset delays A.
+3. In [the decoded player](src/lib/recording.ts), find the playback-rate correction for a stretched buffer rounded to whole frames. Check [the clock tests](tests/reference-sync.test.ts) and [the desktop flow](scripts/check-overdub.mjs). Confirm that changing speed or closing the file stops both transports, while a volume change leaves the pass running.
+4. Release the audio file, apply the take and inspect the `// @project-tempo` marker. Compare playback and a standalone export with an embedded `setcps()`. Detach to recover the original program.
+
+### Shape automation
+
+Select two filter points in **Edit take** using Shift+click. Change **Step**, apply **Ease**, then **Thin**. Inspect the new rows after **Send to Code**. [The algorithm](src/lib/take-automation.ts) samples ramps into ordinary control points. Smooth uses the timing of neighboring points. Thin preserves turns and plateau edges. Test a reset in the middle. Neither operation should cross it or affect a different part. Compare the outputs in [the gesture tests](tests/take-automation.test.ts).
+
 ### Compare playback and rendering
 
 **Ctrl+Enter** starts a fresh performance. **Apply** sends the draft with `keepClock` when the live engine is playing Code. Follow [the client](src/lib/audio.ts) through [the engine](src/engine.ts). Old token offsets are invalid after the source changes, even when the clock is continuous. A preview has its own source and starts a new timeline.
@@ -192,6 +210,7 @@ Each row is a small implementation exercise with a testable exit condition.
 | 7 | Local audio and packaging | In [the audio check](scripts/check-reference.mjs), compare three offline repeats against the captured buffer. Then force a decoder failure and observe a streaming seek. Verify no file name in the project. |
 | 8 | Transactional recovery | Run [the history check](scripts/check-history.mjs) in a disposable profile. Simulate a full draft store, abort a revision transaction, restore and undo. Confirm the original project and previous revisions survive. |
 | 9 | Editable takes | Run [capture checks](tests/take.test.ts), [timeline edits](tests/take-editor.test.ts) and [pattern checks](tests/take-pattern.test.ts). Record a switch, loop and release. Check replay after seeking, exporting and reopening the app. |
+| 10 | Layering and sync | [Record over an existing take](scripts/check-overdub.mjs). Verify untouched lanes, a half-speed reference, a single-loop finish, preview, detached tempo and undo. |
 
 ## Where to extend it
 

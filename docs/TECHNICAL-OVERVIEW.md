@@ -8,8 +8,8 @@ Start with the [rebuild guide](../LEARNING.md) for a reading order and exercises
 | Interface | TypeScript, HTML and CSS built by Vite. CodeMirror 6 provides completion, diagnostics and live source marks. |
 | Interpreter | Bundled Strudel runs in a persistent iframe. Strudel's scheduler sends scheduled events to Web Audio. |
 | Timing | The renderer aligns events with the audio clock to highlight the active beat, pad and source token. |
-| Recording | Record from rest or while playing. Section switches, mix changes and gestures become editable timeline events. Play, inspect, export audio or send the take to Code. |
-| Transcription | Open local audio, drag a passage, step through adjacent phrases and set tempo from taps or beat count. The waveform shows amplitude over time. Write notes by ear in Code. |
+| Recording | Record decisions into a take. Overdub a selected part or control, resume earlier values and edit ranges as one undoable operation. Preview, inspect or render the result. |
+| Transcription | Open local audio, drag across a phrase and enter the beat count. Link the loop to Code, practice at another speed and keep original BPM on the take. |
 | Experiment | Drum and melody controls generate ordinary Strudel. One cycle is four beats at the app's tempo setting. The 4–512 beat loop uses a bounded editing window and a full overview. |
 | Storage | One autosaved project plus transactional local revision history. The registry, six local takes, layout and preferences stay independent. Export project and saved songs separately for portable backups. |
 | Controllers | Standard gamepad buttons and triggers, MIDI notes and CCs, and native USB input for the X1 Mk1. Transport, section, take and tempo actions share the same command paths as the interface. |
@@ -31,7 +31,7 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/lib/loop.ts and src/lib/rework.ts | Pattern generation and transformations |
 | src/ui/editor.ts, src/lib/code-assist.ts, src/lib/editor-semantics.ts | Independently scrolling editor views, contextual proposals and semantic colors |
 | src/ui/performance.ts | Canvas view of scheduled musical events |
-| src/ui/controllers.ts and src/lib/controllers.ts | Device connections, input decoding, monitor and saved assignments |
+| src/ui/controllers.ts and src/lib/controllers.ts | Device connections, input decoding, monitor, saved assignments and per-binding slider calibration |
 | src/ui/practice.ts and src/ui/learning.ts | Session-only exercise edits and the chapter reader |
 | src/lib/parts.ts, src/lib/mix.ts and src/ui/parts.ts | Static part discovery, source mapping and live mute/solo gates |
 | src/lib/part-edits.ts and src/lib/part-controls.ts | Reversible source operations and numeric control edits |
@@ -43,6 +43,9 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/lib/take-live.ts and src/lib/take-capture.ts | Schedule writes, timestamp them, track elapsed time across jumps and collect changes |
 | src/lib/take.ts and src/lib/take-store.ts | Validate rows, attach or read the source table and retain recent takes separately |
 | src/lib/take-pattern.ts and src/lib/take-portable.ts | Map queries onto source sections, apply mixes and controls by onset and expand standalone exports |
+| src/lib/overdub.ts and src/lib/overdub-player.ts | Current-lap capture, mixing of touched parts, source routing, layer merge and restoration |
+| src/lib/take-automation.ts | Range selection, linear and eased ramps, smoothing and point reduction |
+| src/lib/reference-sync.ts | Beat-count tempo, presentation clock conversion, offset and linked transport lifetime |
 | src/lib/song.ts and src/ui/arrangement.ts | Visual voice-by-section grid, project data, preview and compilation |
 | src/ui/export-wav.ts, src/lib/render-audio.ts and src/lib/wav.ts | One-shot engine frame, chronological scheduling and stereo WAV encoding |
 | src/lib/stem-zip.ts | One aligned PCM file per selected voice in a ZIP archive |

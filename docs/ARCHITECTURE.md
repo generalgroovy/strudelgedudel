@@ -132,6 +132,20 @@ The [recorder](../src/ui/takes.ts) snapshots the draft, tempo and active mix at 
 
 Recording follows the app's four-beat cycle. There is one attached take per draft. A part rename can invalidate stored voice IDs. Playback and export report missing references so the user can reassign or remove those events. Gestures affect future note onsets. Existing audio tails can continue.
 
+### Overdubs and automation ranges
+
+An attached take becomes the immutable input to [a pass](../src/lib/overdub.ts). Punching into a playing take subtracts the current lap's origin. Passes stop at the existing end. Pending gestures after the playhead are excluded. An early Finish restores any held controls and mix at the next tick. A pass that exceeds the editor or event limit keeps a fitting prefix and warns the user.
+
+The [overdub player](../src/lib/overdub-player.ts) routes the previous take's sections through the live launch clock. The outer query applies automation and mix at elapsed take time. A jump changes the source position while an untouched control keeps following its original timeline. If the mix or a gesture changed, the next scheduler query rebuilds the affected score once, including all pending changes. The final pass flattens section moves back to source offsets, avoiding nested take tables.
+
+The merger tracks the original value and the manual override independently for every voice and parameter. Resume restores the original value at that tick. A mix carries the set of touched voice IDs until Resume mix. The saved take uses ordinary control events and complete mix snapshots. [Gesture tools](../src/lib/take-automation.ts) edit only an interval on one control and part. Original resets divide intervals. A range operation is a single undo entry.
+
+### Reference timing
+
+The [reference link](../src/lib/reference-sync.ts) runs in the host. A valid decoded loop supplies the engine with cycles per second from `beats × speed / (4 × (B − A))`. The interpreter sends the projected presentation time of cycle zero after the first scheduler tick. Both contexts use their own output timestamps relative to a shared performance time origin. The [decoded player](../src/lib/recording.ts) schedules one looping buffer, applies a signed offset, and skips to the correct phase if preparation finished late. Stretching compensates for rounding to a whole output frame. A session token prevents cancelled starts from reviving a stopped link.
+
+Linked Code playback and take preview use the practice rate. The saved take retains the original tempo. The optional `// @project-tempo` line before the table tells the app to restore project BPM after evaluation, including during rendering. Standalone export sets the same tempo after source setup. Removing the take removes the marker. Audio data and file paths stay out of engine messages and take storage. Reference sync is session-only. Streaming files retain manual playback.
+
 ## Transcription and recovery
 
 [Reference audio](../src/ui/reference.ts) stages a selected local file before disposing of the previous one. [Waveform navigation](../src/ui/waveform.ts) maps between recording time, sample frames and canvas pixels. Peak summaries cover all channels. The playhead updates separately from the graph. [The player](../src/lib/recording.ts) uses a looping buffer source on the audio thread or a clearly labelled streaming fallback. A generation counter invalidates pending work when the user pauses, seeks or changes the playback configuration.
@@ -209,7 +223,7 @@ The timeline is a visual aid with equivalent textual event information. Color sh
 | Composition unit tests | Normalization, arranging semantics, export behavior | Whether a song is musically satisfying |
 | Real Pattern queries | Interpreter/event semantics for tested examples | Audio rendering, physical device output |
 | Browser interaction | UI flow, frame messaging, errors, persistence, audio-context state | Listener perception or all browsers/devices |
-| Recorded performance | [Packaged capture and export](../scripts/check-takes.mjs), [MIDI and gamepad simulation](../scripts/check-controllers.mjs), [WAV samples and duration](../scripts/check-wav.mjs) | Physical controller or sound-card latency, acoustic output and listener judgement |
+| Recorded performance | [Overdub and sync](../scripts/check-overdub.mjs), [packaged capture and export](../scripts/check-takes.mjs), [MIDI and gamepad simulation](../scripts/check-controllers.mjs), [WAV samples and duration](../scripts/check-wav.mjs) | Physical controller or sound-card latency, acoustic output and listener judgement |
 | Human listening | Audible behavior on the tested setup | Universal timing/performance guarantees |
 | Remote repository verification | Repository identity, source revision and visibility | Passing builds and correct release contents |
 
