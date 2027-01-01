@@ -2,7 +2,7 @@
 
 A Windows and Linux desktop studio for learning [Strudel](https://strudel.cc/), transcribing by ear and writing songs. You can start with a grid, a lesson, a local recording or an empty editor. The instrument patterns and song structure are visible as editable code. The bundled lessons, synths and songs work offline.
 
-[Download the desktop app](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [First song](#make-a-first-song) · [Record a performance](#record-a-performance) · [Overdub](#overdub-a-take) · [Sync a reference](#record-with-a-reference) · [Shape automation](#shape-a-gesture) · [Keyboard](#code-and-keyboard) · [Implementation](#how-it-works) · [Engineering review](docs/REVIEW-0.23.md)
+[Download the desktop app](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [First song](#make-a-first-song) · [Record a performance](#record-a-performance) · [Record a region](#record-a-region) · [Compare takes](#compare-takes) · [Sync a reference](#record-with-a-reference) · [Shape automation](#shape-a-gesture) · [Keyboard](#code-and-keyboard) · [Implementation](#how-it-works) · [Engineering review](docs/REVIEW-0.24.md)
 
 ## Open the app
 
@@ -99,7 +99,7 @@ Use **Code → Sections** or the pads in **Player**. With playback stopped, clic
 - **Alt+[ / Alt+]** go back or forward one section. **Alt+Backslash** cancels a jump or returns. These commands also appear in **Ctrl+K**.
 - A jump leaves Code and the saved song untouched. A changed draft must be applied before launching into it. **Apply** keeps the running clock, clears replaceable jumps and releases the loop. **Stop** clears live jumps.
 
-Launches use one four-beat bar per cycle. They require a full arrangement with known whole-bar timing. For a transformed or fractional arrangement use the isolated preview or edit the timing in Code. [Record a take](#record-a-performance) to keep live jumps in your arrangement.
+Launches use one four-beat bar per cycle. Ordinary arrangements need known whole-bar timing. An attached take can also launch partial bars aligned to the recording grid. For transformed arrangements, try the isolated preview or edit the timing in Code. [Record a take](#record-a-performance) to keep live jumps.
 
 ### Plan visually
 
@@ -128,6 +128,22 @@ Select a name to edit the voice or section below the grid. Set the pattern, soun
 4. **Finish** early to keep the rest of the original performance. Otherwise the pass ends automatically at the end of the take. Preview the result, then **Keep take** or **Send to Code**. The original stays in Code until you replace it. Toolbar **Undo** brings it back.
 
 Each pass keeps the same length. Untouched controls and parts keep their earlier events. A pass with no changes leaves the original alone. To start a new arrangement, use **Edit take → Detach**.
+### Record a region
+
+1. Open **Code → Sections → Edit take**, or open a pass in **Tools → Takes**. Drag across the ruler. **Step** sets the snap distance. **Region** or **R** selects the current section or bar.
+2. Refine **In beat** and **Out**. For beats 7–10, enter **7** and **11**. Out is the first protected beat. Use **Preview region** to check the cut.
+3. Choose **Record region**. The strip counts down four beats. Move a control during the lead-in to set its value at In. From In, change sections, mutes, solos or controls as usual. Recording stops at Out. **Finish** ends it early.
+4. Review the new take. A touched control returns to the value the earlier take would have reached at Out. Untouched lanes continue through the passage. Record again for another version.
+
+The song in Code must match the take’s source to record. Choose **Current edit** to record again after comparing. Without a linked reference the preview repeats. With [Sync to Code](#record-with-a-reference) it plays once from the matching point in A–B. A count-in before beat one leaves Code silent and wraps the linked reference.
+
+### Compare takes
+
+1. Give versions short names with **Tools → Takes → Rename**. Select a region in **Edit take**. **Compare** appears when another performance has the same source and length.
+2. Choose **In Code** or a saved version. Listen to **All lanes**, **Sections**, **Mix** or a single control. A dashed amber line shows the other version on existing control lanes. During preview, switching the version or lane restarts that passage.
+3. **Use region** copies only that choice into the highlighted beats. **Undo** reverses the whole change. **Keep take** saves a separate version. **Send to Code** applies the edit to the draft.
+
+![Beats 7 through 10 selected across two sections, comparing the original pan with a new pass](docs/punch-region.png)
 
 ### Edit a take
 
@@ -153,7 +169,7 @@ Select a control point. **Shift+click** another point on that lane, choose **Fro
 
 **Tools → Takes** holds the six most recent takes on this device. Editing the source or stopping playback during recording ends the take and keeps it there. If storage fills up, send the in-memory take to Code and export the project before closing.
 
-The engine writes mix and control changes on the first available 1/16-beat grid point. A value holds until another point or a release. Finish rounds up to a beat. The take repeats at its end. Live section pads need known whole-bar sections. Attached takes with fractional sections or more than 64 segments can still be edited on the timeline. Parts and controls need identifiable voices. Recording stops at 512 bars, 4,096 events or the available space in the 60,000-character draft, whichever comes first.
+The engine writes mix and control changes on the first available 1/16-beat grid point. A value holds until another point or a release. A new performance rounds up to a beat. Punch regions can be as short as 1/16 of a beat. The take repeats at its end. Live section pads support up to 64 segments in attached takes. Longer forms remain editable on the timeline. Parts and controls need identifiable voices. Recording stops at 512 bars, 4,096 events or the available space in the 60,000-character draft, whichever comes first.
 
 To share a performance, send the take to Code first. Project JSON and saved songs preserve the editable `// @take` table at the end of Code. Keep that block last. **Export .strudel** expands it into runnable Strudel code. **Export WAV** renders the performance as audio.
 
@@ -176,6 +192,7 @@ Choose **Development** for editing or **Performance** for larger type and event-
 | Keys | Action |
 | --- | --- |
 | **Ctrl+Shift+R** | Record, overdub an attached take or finish the active pass. |
+| **R** in Edit take | Select the current section or bar, or clear the region. Works outside input fields and lists. |
 | **Alt+[** / **Alt+]** / **Alt+Backslash** | Previous section / next section / cancel or return during playback. |
 | **Ctrl+Enter** / **Ctrl+Shift+Enter** | Play from the beginning / apply on the current draft clock. From stopped playback or a preview, either starts the draft. |
 | **Space** / **Esc** | Play or stop outside an input or button / dismiss the current popup or stop. On a focused waveform, Space controls that recording. |
@@ -221,7 +238,16 @@ Choose **Development** for editing or **Performance** for larger type and event-
 
 Changing the selection, beat count, speed, offset or file stops the linked transport. Volume and zoom remain adjustable. Sync requires decoded audio and a passage corresponding to 30–240 BPM. Audio and file paths stay local and outside the take, project and WAV exports.
 
-![Reference and Code playing together while overdubbing a filter and solo](docs/overdub-sync.png)
+### Fit uneven beats
+
+**Sync to Code** automatically corrects small timing differences between the player and Strudel. **Offset (ms)** stays under your control. This calibration uses playback clocks. It cannot measure speaker or Bluetooth delay.
+
+If the musicians speed up or slow down inside the loop, check **Fit beats**. Numbered marks show where the original beats fall. The status shows the number of clear hits and the largest shift. Compare with the box off to hear the original groove. Only playback changes. The file, beat count and saved tempo stay intact.
+
+Start with clear downbeats and at least three counted beats. Use up to 60 seconds within the 64 MiB processing limit. **Already steady** or **No clear beat · unchanged** leaves the timing alone. If the marks follow the wrong instrument, try a shorter loop or leave the box off.
+
+![A linked eight-beat loop with numbered beats, a 48 ms maximum shift and a recording that will stop on beat 11](docs/fit-beats.png)
+
 
 Decoded loops use the audio clock. **Keep pitch** precomputes passages from 80 ms to 60 seconds within a 64 MiB output budget. For precise speed changes outside that range, turn it off and expect pitch to change with speed. Large files or unsupported decoders use a labeled streaming fallback with approximate looping. Transcription is manual. The app cannot identify songs or extract instruments from a recording. Stem export works with the voices in Code.
 
@@ -269,12 +295,13 @@ The editable draft, the program playing and the saved song are separate states. 
 | Section switching | [Launch controls](src/ui/section-launch.ts) send a numeric cue. [Section clock](src/lib/section-clock.ts) splits live queries at launch and repeat boundaries and maps note times back to the running scheduler. The display waits for the output clock. |
 | Recording | [Capture](src/lib/take-capture.ts) follows audible section changes. The [live mixer](src/lib/take-live.ts) timestamps gestures. [Take editing](src/ui/take-editor.ts), [storage](src/lib/take-store.ts) and [pattern playback](src/lib/take-pattern.ts) share a [validated event format](src/lib/take.ts). |
 | Overdubbing | [Pass merger](src/lib/overdub.ts) and [live replay](src/lib/overdub-player.ts) preserve the earlier timeline while replacing touched values. [Gesture tools](src/lib/take-automation.ts) produce ordinary take events. |
-| Reference timing | [Clock conversion](src/lib/reference-sync.ts) aligns the decoded loop with the interpreter's scheduled first beat. The host gives the engine a tempo. The reference buffer stays in the host. |
+| Regions and versions | [Ruler and comparison](src/ui/take-region.ts) choose a range. [Playback](src/lib/punch-playback.ts) limits the scheduler to the pass. [Region editing](src/lib/take-comp.ts) carries the correct values into and out of a selection. |
+| Reference timing | [Clock conversion](src/lib/reference-sync.ts) aligns the decoded loop with the interpreter's scheduled first beat. [Clock calibration](src/lib/clock-follow.ts) corrects drift. [Beat fitting](src/lib/reference-fit.ts) adjusts the selected passage locally. Only timing crosses into the engine. |
 | Render | [Export dialog](src/ui/export-wav.ts) starts a separate engine frame. [Renderer](src/lib/render-audio.ts) queries the range, sorts onsets and schedules SuperDough on an offline audio context. [WAV encoder](src/lib/wav.ts) interleaves PCM. [Stem ZIP](src/lib/stem-zip.ts) collects independent passes. The frame is discarded after success, cancellation or failure. |
 | Local audio | [Waveform](src/ui/waveform.ts) draws cached peaks. [Recording](src/lib/recording.ts) owns clock and loop boundaries. [Stretch](src/lib/stretch.ts) prepares bounded pitch-preserved loops. |
 | Persistence | [Project](src/lib/project.ts), [file operations](src/ui/project-files.ts), [revision history](src/lib/history.ts) and [song registry](src/lib/registry.ts) keep independent recovery and transfer paths. |
 
-See the [source reading guide and exercises](LEARNING.md), [architecture](docs/ARCHITECTURE.md), [technical overview](docs/TECHNICAL-OVERVIEW.md), [overdub and sync verification](docs/REVIEW-0.23.md), [recording design](docs/REVIEW-0.22.md), [DAW and IDE comparison](docs/REVIEW-0.21.md) and [Strudel research](docs/RESEARCH.md).
+See the [source reading guide and exercises](LEARNING.md), [architecture](docs/ARCHITECTURE.md), [technical overview](docs/TECHNICAL-OVERVIEW.md), [region and timing verification](docs/REVIEW-0.24.md), [overdub and sync verification](docs/REVIEW-0.23.md), [recording design](docs/REVIEW-0.22.md), [DAW and IDE comparison](docs/REVIEW-0.21.md) and [Strudel research](docs/RESEARCH.md).
 
 ## Build and install from source
 

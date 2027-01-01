@@ -142,12 +142,25 @@ Try moving straight across several cells. Compare interpolated levels with the s
 3. In [live overdub playback](src/lib/overdub-player.ts), identify the inner section mapping and outer mix query. Launch a section halfway through the pass. The source position jumps while the take position advances. Watch how the final merger translates the jump into ordinary source beat positions.
 4. Predict what happens if two events target the same lane and tick. Check [the merge tests](tests/overdub.test.ts), then follow the live versus replay comparison in [the pattern tests](tests/take-pattern.test.ts). After an early Finish, **Undo** in the toolbar should restore the entire earlier draft once you send the edit to Code.
 
+### Punch and compare a passage
+
+1. Pick a take with a pan change on beat 8. Drag from 7 to 11 in the ruler and record a new pan during the count-in. Predict its value on beats 6, 7, 8 and 11. The old beat-8 value becomes audible again on 11 unless a later point has replaced it.
+2. In [the region control](src/ui/take-region.ts), find the conversion from beat 7 to cycle 1.5. [Playback](src/lib/punch-playback.ts) starts one cycle earlier. Query a window across Out. Onsets there belong to the protected side, even when the audio engine asks for them in advance.
+3. Choose **Compare → In Code** and just **Pan**. Use the region, then Undo. Read [the merge](src/lib/take-comp.ts) and [the tests](tests/take-comp.test.ts). Look for a control held across In, a reset inside the cut and an event exactly at Out. Explain why copying just the rows inside the cut would lose information.
+4. Repeat with a section returning to an earlier bar. Trace the source offset at either edge. The [desktop exercise](scripts/check-punch.mjs) also checks the smallest possible region starting on beat 1 and preservation of the original after applying an edit.
+
 ### Match a reference to the scheduler
 
 1. Select two seconds in a local recording and enter four beats. At normal speed that is 120 BPM. At half speed the same four beats occupy four seconds, so Code runs at 60 BPM. Record **1 loop**. The take spans four beats at the original 120 BPM.
 2. Compare the time origin in [the interpreter](src/engine.ts) with the offset calculation in [reference sync](src/lib/reference-sync.ts). The audio contexts have different clocks. The common value is the projected presentation time of cycle zero. A late start joins the current loop phase. Positive offset delays A.
 3. In [the decoded player](src/lib/recording.ts), find the playback-rate correction for a stretched buffer rounded to whole frames. Check [the clock tests](tests/reference-sync.test.ts) and [the desktop flow](scripts/check-overdub.mjs). Confirm that changing speed or closing the file stops both transports, while a volume change leaves the pass running.
 4. Release the audio file, apply the take and inspect the `// @project-tempo` marker. Compare playback and a standalone export with an embedded `setcps()`. Detach to recover the original program.
+
+### Follow two audio clocks
+
+1. A player running 300 parts per million fast gains 54 ms in three minutes. [Simulate that drift](tests/clock-follow.test.ts), then inspect the [five-sample median](src/lib/clock-follow.ts). Locate the scheduled return to normal speed. It runs on the audio thread even if the UI stalls.
+2. For a different problem, look at [an uneven recorded beat](tests/reference-fit.test.ts). Count eight beats over four seconds and expect 500 ms per beat. With **Fit beats** the host can move a late hit to its counted position without changing the saved BPM. [Beat fitting](src/lib/reference-fit.ts) maps playback back to the original sample positions for the waveform.
+3. Compare steady, sparse and ambiguous hits. Explain why a constant **Offset** cannot fix one beat arriving late, and why forcing a fit on ambiguous percussion would be risky. The recording stays local and unchanged.
 
 ### Shape automation
 
@@ -211,6 +224,7 @@ Each row is a small implementation exercise with a testable exit condition.
 | 8 | Transactional recovery | Run [the history check](scripts/check-history.mjs) in a disposable profile. Simulate a full draft store, abort a revision transaction, restore and undo. Confirm the original project and previous revisions survive. |
 | 9 | Editable takes | Run [capture checks](tests/take.test.ts), [timeline edits](tests/take-editor.test.ts) and [pattern checks](tests/take-pattern.test.ts). Record a switch, loop and release. Check replay after seeking, exporting and reopening the app. |
 | 10 | Layering and sync | [Record over an existing take](scripts/check-overdub.mjs). Verify untouched lanes, a half-speed reference, a single-loop finish, preview, detached tempo and undo. |
+| 11 | Regions and timing | [Punch the opening beat](scripts/check-punch.mjs). Check both edges, lane-only comparison, restoration and the phase of a fitted reference. |
 
 ## Where to extend it
 
@@ -219,4 +233,4 @@ Each row is a small implementation exercise with a testable exit condition.
 - Add an instrument generator in [new-song.ts](src/lib/new-song.ts). Exercise both a blank setup and insertion into existing code. Assert unique names, no source loss and the expected queried events.
 - Change a file format by keeping old fixtures, adding explicit version handling and round-trip tests, then migrating only after a successful read. Project and registry imports have different semantics.
 
-The renderer still coordinates many tools in [main.ts](src/main.ts). Extract a controller when it can own a lifecycle and be tested in isolation, as with practice and reference audio. For the evidence behind the current choices, see [the engineering review](docs/REVIEW-0.19.md).
+The renderer still coordinates many tools in [main.ts](src/main.ts). Extract a controller when it can own a lifecycle and be tested in isolation, as with practice and reference audio. For the evidence behind the current choices, see [the engineering review](docs/REVIEW-0.24.md).

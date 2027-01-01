@@ -113,7 +113,7 @@ Transport rendering is subordinate to Strudel's scheduler. Visual animation must
 
 ### Live section switching
 
-[The launcher](../src/ui/section-launch.ts) derives a shared list from the current source or the bundled section metadata. It accepts known whole-bar arrangements. The scheduler clock remains monotonic. Each [move](../src/lib/section-clock.ts) maps that clock to song time by an offset. Looping advances the offset at each wrap. A queued move can be changed until the scheduler has queried across its boundary. The last query end covers rests as well as notes.
+[The launcher](../src/ui/section-launch.ts) derives a shared list from the current source or the bundled section metadata. It accepts known whole-bar arrangements and attached takes with up to 64 segments on the 1/64-cycle grid. The latter can begin between bars after a region edit. The scheduler clock remains monotonic. Each [move](../src/lib/section-clock.ts) maps that clock to song time by an offset. Looping advances the offset at each wrap. A queued move can be changed until the scheduler has queried across its boundary. The last query end covers rests as well as notes.
 
 Only the live scheduler goes through the mapping. A request crossing a launch or wrap is split at that edge. Each piece runs against the original pattern, with its controls and fractional endpoints preserved. Mapping both whole and part back to the original clock preserves onset checks. The host sees the new bar when its audio is due. Inspection, render and the isolated preview retain their original coordinates. A new play clears the mapping. Apply releases the loop and clears any still-cancellable jump.
 
@@ -140,9 +140,21 @@ The [overdub player](../src/lib/overdub-player.ts) routes the previous take's se
 
 The merger tracks the original value and the manual override independently for every voice and parameter. Resume restores the original value at that tick. A mix carries the set of touched voice IDs until Resume mix. The saved take uses ordinary control events and complete mix snapshots. [Gesture tools](../src/lib/take-automation.ts) edit only an interval on one control and part. Original resets divide intervals. A range operation is a single undo entry.
 
+### Punch regions and alternatives
+
+[The region control](../src/ui/take-region.ts) translates the one-based beat fields and ruler into a half-open interval of take cycles. A one-cycle lead-in starts at `from − 1`. [The query wrapper](../src/lib/punch-playback.ts) clips each scheduler request to nonnegative take time and the first excluded instant. It moves event spans back to the scheduler’s time axis. A delayed host repaint cannot add a note at Out. Controls touched during lead-in are queued for In. Early Finish discards future gestures.
+
+The editor holds a working copy. A punch stages it for playback while the draft remains intact. A completed pass saves independently. The six-slot shelf accepts optional names and region bounds with old entries still readable. [Alternatives](../src/lib/take-store.ts) require identical underlying source and duration, skip duplicates and contribute event data only. The current edit supplies tempo.
+
+[The region merger](../src/lib/take-comp.ts) reconstructs the incoming state at In and the prior version’s state at Out. It handles a control held across either edge, a release back to Code, a full mix snapshot and the source phase inside a section. Unselected lanes stay intact. The same operation provides the preview and a single undoable replacement. A preview slice keeps absolute section offsets. A linked preview uses the matching A–B phase once, while an unlinked preview can repeat freely.
+
 ### Reference timing
 
 The [reference link](../src/lib/reference-sync.ts) runs in the host. A valid decoded loop supplies the engine with cycles per second from `beats × speed / (4 × (B − A))`. The interpreter sends the projected presentation time of cycle zero after the first scheduler tick. Both contexts use their own output timestamps relative to a shared performance time origin. A stale wall timestamp can shift an entire pass. When the device provides latency estimates, [the clock reader](../src/lib/live.ts) uses them to estimate presentation during that gap. The visible window requests playhead updates while playing so the engine frame's timer throttling during silence does not stall the display. The [decoded player](../src/lib/recording.ts) schedules one looping buffer, applies a signed offset, and skips to the correct phase if preparation finished late. Stretching compensates for rounding to a whole output frame. A session token prevents cancelled starts from reviving a stopped link.
+
+During linked playback the engine sends a cycle-zero estimate about every 90 ms. [Calibration](../src/lib/clock-follow.ts) projects each estimate onto the deck’s clock. It takes the median of five readings, requires three to agree within 6 ms and ignores errors within 1.5 ms. A temporary rate change of at most 0.5% returns to nominal after 250 ms on the audio thread. The playhead integrates these changes. The signed user offset stays in the target. Restarting creates a fresh calibration.
+
+[Beat fitting](../src/lib/reference-fit.ts) handles variation in the recording itself. It compares short energy rises on the first two channels inside the circular A–B window. The search radius is 22% of a beat, capped at 130 ms. At least three clear attacks and 70% coverage are required. The fitter interpolates at most two missing beats in a row and rejects adjacent timing changes over a quarter of a beat. Shifts under 2 ms leave the loop alone. Each accepted interval is stretched to its share of the original beat count. The waveform maps output time back to the input frames. Fitting is optional and bounded to 60 seconds and a 64 MiB buffer budget.
 
 Linked Code playback and take preview use the practice rate. The saved take retains the original tempo. The optional `// @project-tempo` line before the table tells the app to restore project BPM after evaluation, including during rendering. Standalone export sets the same tempo after source setup. Removing the take removes the marker. Audio data and file paths stay out of engine messages and take storage. Reference sync is session-only. Streaming files retain manual playback.
 
@@ -223,7 +235,7 @@ The timeline is a visual aid with equivalent textual event information. Color sh
 | Composition unit tests | Normalization, arranging semantics, export behavior | Whether a song is musically satisfying |
 | Real Pattern queries | Interpreter/event semantics for tested examples | Audio rendering, physical device output |
 | Browser interaction | UI flow, frame messaging, errors, persistence, audio-context state | Listener perception or all browsers/devices |
-| Recorded performance | [Overdub and sync](../scripts/check-overdub.mjs), [packaged capture and export](../scripts/check-takes.mjs), [MIDI and gamepad simulation](../scripts/check-controllers.mjs), [WAV samples and duration](../scripts/check-wav.mjs) | Physical controller or sound-card latency, acoustic output and listener judgement |
+| Recorded performance | [Punch and comparison](../scripts/check-punch.mjs), [overdub and sync](../scripts/check-overdub.mjs), [packaged capture and export](../scripts/check-takes.mjs), [MIDI and gamepad simulation](../scripts/check-controllers.mjs), [WAV samples and duration](../scripts/check-wav.mjs) | Physical controller or sound-card latency, acoustic output and listener judgement |
 | Human listening | Audible behavior on the tested setup | Universal timing/performance guarantees |
 | Remote repository verification | Repository identity, source revision and visibility | Passing builds and correct release contents |
 

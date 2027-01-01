@@ -8,8 +8,8 @@ Start with the [rebuild guide](../LEARNING.md) for a reading order and exercises
 | Interface | TypeScript, HTML and CSS built by Vite. CodeMirror 6 provides completion, diagnostics and live source marks. |
 | Interpreter | Bundled Strudel runs in a persistent iframe. Strudel's scheduler sends scheduled events to Web Audio. |
 | Timing | The renderer aligns events with the audio clock to highlight the active beat, pad and source token. |
-| Recording | Record decisions into a take. Overdub a selected part or control, resume earlier values and edit ranges as one undoable operation. Preview, inspect or render the result. |
-| Transcription | Open local audio, drag across a phrase and enter the beat count. Link the loop to Code, practice at another speed and keep original BPM on the take. |
+| Recording | Record sections, mix and controls. Overdub a passage with a four-beat lead-in. Compare versions and keep a single lane or the full region. Preview, undo, inspect or render the result. |
+| Transcription | Open local audio, select a loop and count beats. Sync automatically follows the Code clock. Fit beats can even out a drifting performance while preserving the original file and average tempo. |
 | Experiment | Drum and melody controls generate ordinary Strudel. One cycle is four beats at the app's tempo setting. The 4–512 beat loop uses a bounded editing window and a full overview. |
 | Storage | One autosaved project plus transactional local revision history. The registry, six local takes, layout and preferences stay independent. Export project and saved songs separately for portable backups. |
 | Controllers | Standard gamepad buttons and triggers, MIDI notes and CCs, and native USB input for the X1 Mk1. Transport, section, take and tempo actions share the same command paths as the interface. |
@@ -40,12 +40,15 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/lib/song-form.ts and src/ui/code-form.ts | Code section routing, changes to order and duration, independent auditions |
 | src/lib/section-clock.ts and src/ui/section-launch.ts | Beat and bar cues, loop boundaries, cancellation and device-time display |
 | src/ui/takes.ts, src/ui/take-dock.ts, src/ui/take-editor.ts | Session, recording controls, timeline, preview and local undo |
+| src/ui/take-region.ts | Snap a ruler selection, edit In and Out, compare lanes and audition a version |
 | src/lib/take-live.ts and src/lib/take-capture.ts | Schedule writes, timestamp them, track elapsed time across jumps and collect changes |
-| src/lib/take.ts and src/lib/take-store.ts | Validate rows, attach or read the source table and retain recent takes separately |
+| src/lib/take.ts and src/lib/take-store.ts | Validate rows, attach or read the source table and retain named versions with optional region bounds |
 | src/lib/take-pattern.ts and src/lib/take-portable.ts | Map queries onto source sections, apply mixes and controls by onset and expand standalone exports |
 | src/lib/overdub.ts and src/lib/overdub-player.ts | Current-lap capture, mixing of touched parts, source routing, layer merge and restoration |
+| src/lib/punch-playback.ts and src/lib/take-comp.ts | Count-in, clipping of scheduler queries, preview slices and restoration at the boundaries |
 | src/lib/take-automation.ts | Range selection, linear and eased ramps, smoothing and point reduction |
 | src/lib/reference-sync.ts | Beat-count tempo, presentation clock conversion, offset and linked transport lifetime |
+| src/lib/clock-follow.ts and src/lib/reference-fit.ts | Correct playback clock drift, locate counted attacks, stretch beat intervals and map back to source frames |
 | src/lib/song.ts and src/ui/arrangement.ts | Visual voice-by-section grid, project data, preview and compilation |
 | src/ui/export-wav.ts, src/lib/render-audio.ts and src/lib/wav.ts | One-shot engine frame, chronological scheduling and stereo WAV encoding |
 | src/lib/stem-zip.ts | One aligned PCM file per selected voice in a ZIP archive |
