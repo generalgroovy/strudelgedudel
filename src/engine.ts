@@ -1,4 +1,5 @@
 import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini, strudelScope, Pattern, isControlName, getControlName } from "@strudel/web";
+import { renderAudio } from "./lib/render-audio";
 import { runtimeIndex } from "./lib/runtime-index";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { compileProblem } from "./lib/diagnostics";
@@ -10,6 +11,7 @@ const prefix = EXTENSION_PRELUDE + "\n";
 const channel =
   new URLSearchParams(location.hash.slice(1)).get("channel") ||
   document.body.dataset.channel;
+const exporting = new URLSearchParams(location.hash.slice(1)).has("export");
 const send = (type: string, payload: Record<string, unknown> = {}) =>
   parent.postMessage({ channel, type, ...payload }, "*");
 let repl: any;
@@ -101,6 +103,7 @@ async function boot() {
         });
     },
   });
+  if (exporting) return send("ready");
   send("ready", { names: runtimeIndex(strudelScope, Pattern.prototype, isControlName, getControlName) });
 }
 window.addEventListener("message", async (event) => {
@@ -123,7 +126,7 @@ window.addEventListener("message", async (event) => {
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
     return;
   }
-  if (type !== "evaluate" || typeof code !== "string" || code.length > 60000)
+  if (type !== (exporting ? "render" : "evaluate") || typeof code !== "string" || code.length > 60000)
     return;
   activeRequest = request;
   compilingRequest = request;
@@ -144,6 +147,14 @@ window.addEventListener("message", async (event) => {
     if (request !== activeRequest) return;
     if (!pattern || repl.state.evalError) {
       throw repl.state.evalError || new Error("End your code with a Strudel pattern.");
+    }
+    if (exporting) {
+      if (compilationLog) throw new Error(compilationLog);
+      const { buffer, peak } = await renderAudio(pattern, repl.scheduler.cps, event.data.settings,
+        message => send("progress", { message }));
+      if (compilationLog) throw new Error(compilationLog);
+      parent.postMessage({ channel, type: "wav", buffer, peak }, "*", [buffer]);
+      return;
     }
     const haps = pattern.queryArc(0, 4, { _cps: repl.scheduler.cps });
     const events = haps

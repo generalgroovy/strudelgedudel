@@ -1,0 +1,12 @@
+#wav-export {
+  background: var(--surface); color: var(--ink); width: min(390px, 94vw);
+  border: 1px solid var(--line); padding: 18px; border-radius: 9px;
+}
+#wav-export::backdrop { background: rgb(0 0 0 / 55%); }
+#wav-export h2 { font-size: 17px; margin: 0; }
+#wav-export p { font-size: 13px; color: var(--muted); margin: 5px 0 12px; }
+#wav-export fieldset { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; border: 0; margin: 0; padding: 0; }
+#wav-export label { font-size: 13px; margin: 0; }
+#wav-export label.check { grid-column: 1 / -1; }
+#wav-export [role=status] { font-size: 13px; overflow-wrap: anywhere; max-height: 28vh; overflow-y: auto; }
+#wav-export footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

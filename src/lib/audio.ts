@@ -189,6 +189,16 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   return {
     stop,
     evaluate,
+    // Applying a draft can reuse the clock of the playing draft. A preview owns a different timeline.
+    apply(code: string, bpm: number) {
+      if (!ready || !playing || evaluating || failed || audition || code.length > PLAY_LIMIT)
+        return evaluate(code, bpm, true);
+      callbacks.diagnostic(code, null);
+      callbacks.beforePlay();
+      revision = undefined;
+      submit(code, bpm, true, true);
+      return true;
+    },
     setMix() {
       if (audition || (!playing && !evaluating)) return;
       frame.contentWindow?.postMessage({ channel, type: "mix", request, muted: callbacks.muted(submitted) }, "*");
