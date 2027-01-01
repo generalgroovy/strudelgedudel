@@ -54,10 +54,17 @@ export function playbackFrame(hits: ScheduledHit[], now: number, cycle: number, 
 }
 
 // Chromium's output timestamp refers to the audio device presentation clock.
-export function audibleTime(context: AudioContext): number {
+export function audibleTime(context: AudioContext, nowMs = performance.now()): number {
   const stamp = context.getOutputTimestamp?.();
-  if (typeof stamp?.performanceTime === "number" && typeof stamp.contextTime === "number" && stamp.performanceTime > 0) {
-    return Math.min(context.currentTime, stamp.contextTime + Math.max(0, performance.now() - stamp.performanceTime) / 1000);
-  }
-  return context.currentTime;
+  const { currentTime, baseLatency, outputLatency } = context;
+  const at = stamp?.performanceTime ?? 0;
+  const age = at > 0 ? Math.max(0, nowMs - at) / 1000 : Infinity;
+  // At startup Chromium can return an old wall timestamp alongside a fresh
+  // audio time. Extrapolating it can shift an entire recording by a buffer.
+  // Estimate presentation at the midpoint of the current render block instead.
+  if (baseLatency > 0 && outputLatency > 0 && age > Math.max(.015, 1.5 * baseLatency))
+    return currentTime - outputLatency - baseLatency / 2;
+  if (typeof stamp?.contextTime === "number" && Number.isFinite(stamp.contextTime) && Number.isFinite(age))
+    return Math.min(currentTime, stamp.contextTime + age);
+  return currentTime;
 }

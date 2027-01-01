@@ -27,7 +27,7 @@ let sourceSize = 0;
 let mix = prepareProgram("");
 let hits: ScheduledHit[] = [];
 let clockSegments: { at: number; cycle: number; cps: number }[] = [];
-let monitor: ReturnType<typeof setInterval> | undefined;
+let monitoring = false;
 let last: LiveFrame | null = null;
 let sections = new SectionClock();
 let take: Take | undefined;
@@ -39,8 +39,7 @@ let syncCps: number | undefined;
 function stopMonitor() {
   desk = layer = sourcePattern = undefined;
   syncCps = undefined;
-  clearInterval(monitor);
-  monitor = undefined;
+  monitoring = false;
   hits = [];
   last = null;
   clockSegments = [];
@@ -119,7 +118,7 @@ async function boot() {
           hit.withValue((value: object) => ({ ...value, cps: syncCps })));
       }, score._steps);
       return routed.onTrigger((hap: any, _time: number, cps: number, at: number) => {
-        if (revision !== activeRequest || monitor === undefined) return;
+        if (revision !== activeRequest || !monitoring) return;
         const hit = scheduledHit(hap, at, cps, prefix.length, sourceSize, mix.position);
         if (hit) {
           hits.push(hit);
@@ -142,7 +141,11 @@ window.addEventListener("message", async (event) => {
   if (event.source !== parent || event.data?.channel !== channel || !repl)
     return;
   const { type, code, bpm, request } = event.data;
-  if (type === "record" && request === activeRequest && monitor !== undefined && !desk && !layer) {
+  if (type === "draw") {
+    if (monitoring && request === activeRequest) draw();
+    return;
+  }
+  if (type === "record" && request === activeRequest && monitoring && !desk && !layer) {
     // Capture starts on the existing scheduler. Session gates are now handled in
     // output time so one voice can be controlled across any number of jumps.
     if (take) layer = overdubPlayer(sourcePattern, take, sections, event.data.origin);
@@ -160,7 +163,7 @@ window.addEventListener("message", async (event) => {
     mix.set(event.data.muted);
     return;
   }
-  if (type === "jump" && request === activeRequest && monitor !== undefined && event.data.command) {
+  if (type === "jump" && request === activeRequest && monitoring && event.data.command) {
     if (!sections.schedule(event.data.command, repl.scheduler.lastEnd)) send("committed", { request });
     return;
   }
@@ -183,7 +186,7 @@ window.addEventListener("message", async (event) => {
   compilingRequest = request;
   compilationLog = "";
   sourceSize = code.length;
-  const keepClock = event.data.keepClock === true && event.data.play && repl.scheduler.started && monitor !== undefined;
+  const keepClock = event.data.keepClock === true && event.data.play && repl.scheduler.started && monitoring;
   if (keepClock) {
     sections.apply(repl.scheduler.lastEnd);
     // Already queued hits belong to the previous source offsets.
@@ -238,7 +241,7 @@ window.addEventListener("message", async (event) => {
       await initAudio();
       await getAudioContext().resume();
       if (request !== activeRequest) return;
-      monitor = setInterval(draw, 16);
+      monitoring = true;
       await repl.start();
     }
     // Bridge two independent audio contexts through the presentation time

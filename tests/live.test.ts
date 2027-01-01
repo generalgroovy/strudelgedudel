@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scheduledHit, playbackFrame } from "../src/lib/live.ts";
+import { audibleTime, scheduledHit, playbackFrame } from "../src/lib/live.ts";
 
 const hap = { whole: { begin: 0.75 }, duration: 0.5, value: { s: "triangle", note: "g3" }, context: {
   locations: [{ start: 12, end: 14 }, { start: 12, end: 14 }, { start: 1, end: 3 }, { start: 21, end: 40 }, { start: 17, end: 16 }],
@@ -28,4 +28,16 @@ test("rests advance the beat ruler independently of events and use the runtime t
   const beat = playbackFrame([], 4.5, 3.5, 199 / 240)!;
   assert.deepEqual([beat.bar, beat.step, beat.bpm], [4, 8, 199]);
   assert.deepEqual(beat.active, []);
+});
+
+test("stale output timestamps cannot shift a linked take by a full audio buffer", () => {
+  const device = (age: number) => ({
+    currentTime: 1.06133, outputLatency: .04, baseLatency: .01,
+    getOutputTimestamp: () => ({ performanceTime: 1000 - age, contextTime: 1.00779 }),
+  } as AudioContext);
+  const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-8);
+  close(audibleTime(device(4), 1000), 1.01179);
+  close(audibleTime(device(73.3), 1000), 1.01633);
+  close(audibleTime(device(1000), 1000), 1.01633);
+  close(audibleTime({ currentTime: 7 } as AudioContext, 1000), 7);
 });

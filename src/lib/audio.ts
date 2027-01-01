@@ -57,7 +57,19 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     current?.stop();
   }
   const clearLive = () => callbacks.live(null, submitted);
-  const update = () => callbacks.transport(playing, (!playing && evaluating) || !!queued);
+  // A silent, cross-origin frame may run its timers only once a second.
+  // Request the playhead from the visible window. The engine's audio clock
+  // still decides all event times, including rests and one-loop finishes.
+  let monitor: ReturnType<typeof setInterval> | undefined;
+  const update = () => {
+    if (playing && monitor === undefined) {
+      monitor = setInterval(() => frame.contentWindow?.postMessage({ channel, type: "draw", request }, "*"), 16);
+    } else if (!playing && monitor !== undefined) {
+      clearInterval(monitor);
+      monitor = undefined;
+    }
+    callbacks.transport(playing, (!playing && evaluating) || !!queued);
+  };
   function startupFailed() {
     clearTimeout(watchdog);
     failed = true;
