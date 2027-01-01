@@ -21,6 +21,20 @@
 #take-editor :is([data-take-delete],[data-take-remove]) { color: var(--warm); }
 #take-editor .take-tools { padding: 0 15px 10px; }
 #take-editor .take-tools label:first-of-type, #take-editor [data-take-cancel] { margin-left: auto; }
+#take-editor [data-take-region][aria-pressed=true] { border-color: var(--warm); color: var(--warm); }
+#take-editor :is(.take-region, .take-compare) {
+  display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap;
+}
+#take-editor .take-region { padding: 0 15px 9px; }
+#take-editor .take-region input[type=number] { width: 94px; padding-inline: 5px; }
+#take-editor .take-region [aria-invalid=true] { border-color: var(--warm); }
+#take-editor .take-compare { flex: 1; justify-content: flex-end; }
+#take-editor .take-compare label { flex: 1; justify-content: flex-end; }
+#take-editor .take-compare select { text-overflow: ellipsis; padding-inline: 4px; }
+#take-editor [data-take-alternative] { flex: 1; max-width: 165px; }
+#take-editor [data-take-comp-lane] { width: min(30%, 150px); }
+#take-editor [data-take-comp] { flex: none; }
+#take-editor [data-take-punch] { color: var(--warm); }
 #take-editor footer { border-top: 1px solid var(--line); }
 #take-editor [data-take-preview][aria-pressed=true] { color: var(--mint); background: var(--active); }
 .take-scroll {
@@ -53,7 +67,14 @@
   pointer-events: none;
 }
 .take-ruler span { position: absolute; top: 3px; padding-left: 4px; pointer-events: none; }
-.take-ruler [data-take-track] { overflow: hidden; }
+.take-ruler [data-take-track] { overflow: hidden; touch-action: none; user-select: none; }
+.take-grid .take-band { display: none; }
+.take-grid.has-region .take-band {
+  display: block; position: absolute; inset-block: 0; left: var(--region-start); width: var(--region-width);
+  z-index: 2; pointer-events: none; padding: 0;
+  background: color-mix(in srgb, var(--warm) 12%, transparent); border-inline: 1px solid var(--warm);
+}
+.take-grid.has-region .take-ruler .take-band { background: color-mix(in srgb, var(--warm) 25%, transparent); }
 #take-editor [data-take-event] {
   position: absolute; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
   padding: 0 4px; border-radius: 3px; border-color: var(--line); font-size: 12px; height: 32px;
@@ -94,10 +115,25 @@
   #take-editor [data-take-slider] { flex-basis: 84px; }
   #take-editor :is(header, footer, .take-inspector) { padding-block: 9px; }
   #take-editor .take-fields { margin-top: 7px; }
+  #take-editor .take-tools, #take-editor .take-region { padding-bottom: 7px; }
+  #take-editor .take-region input[type=number] { width: 86px; }
+  #take-editor .take-mix { max-height: 13dvh; }
+}
+@media (max-width: 730px) {
+  #take-editor .take-region { flex-wrap: wrap; }
+  #take-editor .take-compare { flex-basis: 100%; }
+  #take-editor .take-compare label { justify-content: flex-start; }
 }
 @media (max-width: 550px) {
   #take-editor :is(header, footer, .take-inspector, .take-tools) { padding-inline: 9px; gap: 5px; }
   #take-editor .take-tools label:first-of-type { margin-left: 0; }
   #take-editor h2 { flex-basis: 100%; }
   #take-editor [data-take-index] { flex-basis: 100%; }
+  #take-editor .take-region { padding-inline: 9px; }
+}
+
+.take-alternate {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: 2; pointer-events: none; fill: none;
+  stroke: var(--warm); stroke-width: 1.6; stroke-dasharray: 4 3;
 }

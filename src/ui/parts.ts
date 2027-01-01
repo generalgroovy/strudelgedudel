@@ -46,6 +46,7 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
   let timer: ReturnType<typeof setTimeout>;
   const off = (id: string) => muted.has(id) || (solo.size > 0 && !solo.has(id));
   let recording: ((id: string, key: TakeControl, value: number) => void) | undefined;
+  let baseline: ((id: string, key: TakeControl) => number | null | undefined) | undefined;
   const overrides = new Map<string, number>();
   let currentBar: number | undefined, currentSource = "";
 
@@ -59,7 +60,8 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
 
   function follow(row: HTMLElement, id: string) {
     for (const input of row.querySelectorAll<HTMLInputElement>(".part-control input")) {
-      const value = overrides.get(id + ":" + input.closest<HTMLElement>(".part-control")!.dataset.control);
+      const key = input.closest<HTMLElement>(".part-control")!.dataset.control as TakeControl;
+      const value = overrides.get(id + ":" + key) ?? baseline?.(id, key) ?? undefined;
       if (document.activeElement !== input || input.type !== "number")
         input.value = value === undefined ? input.defaultValue : String(value);
     }
@@ -209,7 +211,13 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
 
   return {
     paint, command,
-    recordControls(handler?: typeof recording) {
+    followControls() {
+      if (!baseline) return;
+      for (const row of workspace.querySelectorAll<HTMLElement>(".part-mixer:not([hidden]) .mix-edit"))
+        if (row.dataset.subject) follow(row, row.dataset.subject);
+    },
+    recordControls(handler?: typeof recording, original?: typeof baseline) {
+      baseline = original;
       recording = handler;
       overrides.clear();
       if (!handler) {

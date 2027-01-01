@@ -47,7 +47,7 @@ export function createSectionLaunch(workspace: HTMLElement, options: Options) {
       const current = readTake(source);
       if (current) {
         const rows = takeSections(current.take);
-        return rows.length <= 64 && rows.every(s => Number.isInteger(s.bars)) ? rows : [];
+        return rows.length <= 64 ? rows : [];
       }
     } catch { return []; }
     const form = songForm(source);
@@ -69,7 +69,8 @@ export function createSectionLaunch(workspace: HTMLElement, options: Options) {
 
   function index() {
     if (!frame || !total) return -1;
-    const bar = (frame.bar - 1) % total;
+    const pos = frame.clock ? frame.clock.cycle + frame.clock.offset : frame.bar - 1 + frame.step / 16;
+    const bar = Math.max(0, pos) % total;
     return sections.findIndex(s => s.start <= bar && bar < s.start + s.bars);
   }
 
@@ -152,7 +153,7 @@ export function createSectionLaunch(workspace: HTMLElement, options: Options) {
     update(next: LiveFrame | null, changed: boolean) {
       frame = next;
       dirty = changed;
-      const key = JSON.stringify([frame?.bar, frame?.jump, dirty]);
+      const key = JSON.stringify([frame?.bar, index(), frame?.jump, dirty]);
       if (key === previousKey) return;
       previousKey = key;
       if (previous !== options.draft()) {

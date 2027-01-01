@@ -39,16 +39,16 @@ export function paintSections(root: HTMLElement, source: string, selected?: numb
     const current = readTake(source);
     if (current) {
       const sections = takeSections(current.take);
-      const whole = sections.length <= 64 && sections.every(s => Number.isInteger(s.bars));
+      const launchable = sections.length <= 64;
       const form = { sections: sections.map(s => ({ name: s.name, cycles: s.bars, from: 0, to: 0, parts: [], editable: false })),
-        choices: [], canArrange: false, timed: whole };
+        choices: [], canArrange: false, timed: launchable };
       info.set(root, { source, form, selected: 0 });
       root.innerHTML = '<div class="form-head"><span>' + current.take.length * 4 + ' beats</span>' +
-        action("edit-take", "Edit take") + action("record-take", "Overdub", 'title="Record a new pass over this take (Ctrl+Shift+R)"') + '</div>' + (whole ? '<div class="form-launch"></div>' : "") +
+        action("edit-take", "Edit take") + action("record-take", "Overdub", 'title="Record a new pass over this take (Ctrl+Shift+R)"') + '</div>' + (launchable ? '<div class="form-launch"></div>' : "") +
         '<div class="form-rows">' + sections.map((s, i) => '<div class="form-row take-row" data-start="' +
           (s.start + 1) + '" data-end="' + (s.start + s.bars + 1) + '">' +
           action("edit-take", '<span>' + esc(s.name) + '</span><small>' + (s.bars * 4) + ' beats</small>') +
-          (whole ? jumpButton(s.name, i) : "") + '</div>').join("") + '</div>';
+          (launchable ? jumpButton(s.name, i) : "") + '</div>').join("") + '</div>';
       return;
     }
   } catch {

@@ -4,17 +4,18 @@ import {
 } from "../lib/take";
 import { knobs } from "../lib/part-controls";
 import { editTakeAutomation, takeGesture, type AutomationRange, type TakeShape } from "../lib/take-automation";
+import type { Punch } from "../lib/take-comp";
+import { createTakeRegion, regionMarkup, type RegionOptions } from "./take-region";
 import { esc } from "./views";
 import "./take-editor.css";
 
-type Options = {
+type Options = RegionOptions & {
   take: Take;
   lanes: TakeLane[];
   sections: TakeSection[];
-  audition(button: HTMLElement, take: Take): void;
-  endPreview(button: HTMLElement): void;
+  audition(button: HTMLElement, take: Take, region?: Punch): void;
   apply(take: Take): void;
-  save(take: Take): void;
+  save(take: Take, region?: Punch): void;
   remove?(): void;
 };
 type Snapshot = { take: Take; selected: number; at: number; range?: AutomationRange };
@@ -64,12 +65,15 @@ const markup = `
     <button data-take-add="section">+ Section</button>
     <button data-take-add="mix">+ Mix</button>
     <button data-take-add="control">+ Control</button>
+    <button data-take-region aria-controls="take-region" aria-keyshortcuts="R"
+      title="Select or clear a region (R) · Drag across the ruler to set the limits">Region</button>
     <label>Step <select data-take-grid>
       <option value="1">Bar</option><option value=".25" selected>Beat</option>
       <option value=".0625">¼ beat</option><option value=".015625">1/16 beat</option>
     </select></label>
     <label>Zoom <input type="range" min="0" max="6" value="0" data-take-zoom></label>
   </div>
+  ${regionMarkup}
   <div class="take-scroll" role="region" aria-label="Take timeline" tabindex="0"><div class="take-grid"></div></div>
   <section class="take-inspector" aria-label="Event details">
     <div class="take-position">
@@ -84,6 +88,7 @@ const markup = `
   <div class="take-note" role="status"></div>
   <footer>
     <button data-take-preview data-preview-title="Take">Preview</button>
+    <button data-take-punch hidden>Record region</button>
     <button data-take-remove hidden>Detach</button>
     <button data-take-cancel>Cancel</button><button data-take-save>Keep take</button>
     <button data-take-apply class="primary">Send to Code</button>
@@ -111,6 +116,7 @@ export function openTakeEditor(options: Options) {
   const note = dialog.querySelector<HTMLElement>(".take-note")!;
   const active = () => state.take.events[state.selected];
   const pct = (at: number) => (100 * at / state.take.length) + "%";
+  const region = createTakeRegion(dialog, options, () => state, label);
 
   function caption(event: TakeEvent) {
     if (event.type === "section") return event.name;
@@ -142,7 +148,8 @@ export function openTakeEditor(options: Options) {
     timeline.style.setProperty("--cursor", pct(state.at));
     const ticks = Array.from({ length: Math.ceil(length / stride) }, (_, i) =>
       `<span style="left:${pct(i * stride)}">${stride < 1 ? beat(i * stride) : i * stride + 1}</span>`).join("");
-    const html = [`<div class="take-ruler"><b>${stride < 1 ? "Beats" : "Bars"}</b><div data-take-track title="Choose a position">${ticks}</div></div>`];
+    const band = '<span class="take-band" aria-hidden="true"></span>';
+    const html = [`<div class="take-ruler"><b>${stride < 1 ? "Beats" : "Bars"}</b><div data-take-track data-take-ruler title="Click to position or drag to select a region">${ticks}${band}</div></div>`];
     for (const [key, ids] of rows) {
       const first = events[ids[0]];
       const name = key === "section" ? "Sections" : key === "mix" ? "Mix" :
@@ -167,7 +174,7 @@ export function openTakeEditor(options: Options) {
         const line = event.value === null ? "" : `<i style="${style};width:${pct(span)}"></i>`;
         return `${line}${edge}<button ${attrs} class="take-dot${event.value === null ? " original" : ""}" style="${style}"></button>`;
       });
-      html.push(`<div class="take-row"><b title="${esc(name)}">${esc(name)}</b><div data-take-track>${buttons.join("")}</div></div>`);
+      html.push(`<div class="take-row"><b title="${esc(name)}">${esc(name)}</b><div data-take-track data-compare-lane="${esc(key)}">${buttons.join("")}${band}</div></div>`);
     }
     timeline.innerHTML = html.join("");
   }
@@ -235,6 +242,7 @@ export function openTakeEditor(options: Options) {
     const { take, selected, at } = state;
     if (refresh) {
       drawTimeline();
+      region.paint();
       length.value = String(take.length);
       index.innerHTML = choice(-1, "Insert at cursor", false) + take.events.map((e, i) =>
         choice(i, position(e.at) + " · " + caption(e), i === selected)).join("");
@@ -293,6 +301,7 @@ export function openTakeEditor(options: Options) {
     redo.length = 0;
     const selected = target ? next.events.findIndex(e => same(target, e)) : Math.min(state.selected, next.events.length - 1);
     state = { take: next, selected, at: next.events[selected]?.at ?? Math.min(state.at, next.length - tick), range };
+    region.resetComparison();
     paint();
   }
 
@@ -301,6 +310,7 @@ export function openTakeEditor(options: Options) {
     options.endPreview(preview);
     to.push(state);
     state = from.pop()!;
+    region.resetComparison();
     paint();
   }
 
@@ -342,6 +352,7 @@ export function openTakeEditor(options: Options) {
   }
 
   function change(el: HTMLInputElement | HTMLSelectElement) {
+    if (region.change(el)) return;
     const event = active();
     const value = el instanceof HTMLInputElement ? el.valueAsNumber : Number(el.value);
     if (el === length) {
@@ -414,12 +425,31 @@ export function openTakeEditor(options: Options) {
     } else if (button === field("split")) {
       const repeat = splitRepeat(state.take, event);
       if (repeat) update(repeat, true);
-    } else if (button === preview) options.audition(preview, state.take);
+    } else if (button === field("region")) region.toggle();
+    else if (button === field("reset-region")) region.reset();
+    else if (button === field("comp") && region.range) {
+      const next = region.candidate();
+      if (next === state.take) {
+        options.endPreview(preview);
+        region.resetComparison();
+        region.paint();
+        note.textContent = "The selected versions already match here.";
+        return;
+      }
+      const { from, to } = region.range;
+      const lane = field<HTMLSelectElement>("comp-lane").value;
+      commit(next, next.events.find(e => e.at >= from && e.at < to && (lane === "all" || track(e) === lane)));
+      note.textContent = "Region updated. Ctrl+Z to undo.";
+    } else if (button === field("punch") && options.punch && region.range) {
+      options.endPreview(preview);
+      options.punch(state.take, region.range);
+      dialog.close();
+    } else if (button === preview) options.audition(preview, region.audition(), region.range);
     else if (button === field("cancel")) dialog.close();
     else if (button === field("apply") || button === field("save") || button === field("remove")) {
       options.endPreview(preview);
       if (button === field("apply")) options.apply(state.take);
-      else if (button === field("save")) options.save(state.take);
+      else if (button === field("save")) options.save(state.take, region.range);
       else options.remove?.();
       dialog.close();
     } else if (event?.type === "mix") {
@@ -436,8 +466,11 @@ export function openTakeEditor(options: Options) {
 
   // Move in time and value, then commit one edit on release.
   timeline.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    const ruler = (e.target as HTMLElement).closest<HTMLElement>("[data-take-ruler]");
+    if (ruler) return region.drag(e, ruler, Number(grid.value));
     const button = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-take-event]");
-    if (!button || !e.isPrimary || e.button !== 0) return;
+    if (!button) return;
     const { take } = state;
     const id = Number(button.dataset.takeEvent), point = take.events[id];
     const { width, height } = button.parentElement!.getBoundingClientRect();
@@ -499,7 +532,11 @@ export function openTakeEditor(options: Options) {
     if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) run(() => change(el));
   };
   dialog.onkeydown = e => {
-    if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) {
+    if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !(e.target as HTMLElement).matches("input, select")) {
+      e.preventDefault();
+      if (!e.repeat) run(region.toggle);
+    } else if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) {
       e.preventDefault();
       if (e.shiftKey || e.key.toLowerCase() === "y") history(redo, undo);
       else history(undo, redo);

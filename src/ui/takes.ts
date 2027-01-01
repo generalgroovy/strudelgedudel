@@ -4,7 +4,8 @@ import { songLanes } from "../lib/parts";
 import { Overdub, type LayerPoint } from "../lib/overdub";
 import { attachTake, readTake, takeLanesMatch, type Take, type TakeMix, type TakeSection } from "../lib/take";
 import { TakeCapture } from "../lib/take-capture";
-import { keepTake, readTakes, TAKE_SLOTS, TAKE_STORAGE, type SavedTake } from "../lib/take-store";
+import { alternativesFor, keepTake, regionText, readTakes, TAKE_SLOTS, TAKE_STORAGE, type SavedTake } from "../lib/take-store";
+import { checkPunch, sliceTake, type Punch } from "../lib/take-comp";
 import type { createMixer } from "./parts";
 import { createTakeDock } from "./take-dock";
 import { openTakeEditor } from "./take-editor";
@@ -23,7 +24,7 @@ type Options = {
   storage: Pick<Storage, "getItem" | "setItem">;
   play(): boolean;
   load(source: string, bpm: number): void;
-  preview(button: HTMLElement, code: string, bpm: number, tick: (frame: LiveFrame | null) => void): void;
+  preview(button: HTMLElement, code: string, bpm: number, tick: (frame: LiveFrame | null) => void, region?: Punch): void;
   endPreview(button: HTMLElement): void;
   paint(): void;
   notify(message: string): void;
@@ -31,6 +32,7 @@ type Options = {
 
 type Session = {
   source: string;
+  program: string;
   tempo: number;
   capture: TakeCapture | Overdub;
   previousMix: TakeMix;
@@ -44,8 +46,8 @@ export function createTakes(options: Options) {
   const record = document.querySelector<HTMLButtonElement>("#record-take")!;
   const tempo = document.querySelector<HTMLInputElement>(".global-tempo input")!;
   let active: Session | undefined;
-  let armed: string | undefined;
-  let memory: SavedTake | undefined;
+  let armed: { draft: string; program: string; region?: Punch; bpm?: number } | undefined;
+  let memory: SavedTake[] = [];
 
   function report(error: unknown) { notify(error instanceof Error ? error.message : "Check the take."); }
   function indicator() {
@@ -66,10 +68,37 @@ export function createTakes(options: Options) {
   function save(item: SavedTake) {
     try {
       keepTake(storage, item);
-      if (item.when === memory?.when) memory = undefined;
+      memory = memory.filter(r => r.when !== item.when);
     } catch {
-      memory = item;
+      memory = [item, ...memory.filter(r => r.when !== item.when)].slice(0, TAKE_SLOTS);
       notify("Take kept in memory only. Send to Code and export the project.");
+    }
+  }
+
+  function previous() {
+    try {
+      const rows = readTakes(storage);
+      return [...memory, ...rows.filter(r => !memory.some(m => m.when === r.when))];
+    } catch { return memory; }
+  }
+  function recordRegion(item: SavedTake, draft: string, region: Punch) {
+    if (draft !== options.draft()) throw Error("The draft changed. Reopen this take.");
+    if (options.busy() || active || armed) throw Error("Wait for playback to start.");
+    const take = readTake(item.code)!.take;
+    const range = checkPunch(region, take.length);
+    // Keep an edited, unsent starting point available even if the pass is
+    // interrupted. Never write the audition program into the shared draft.
+    if (item.code !== draft) {
+      const match = previous().find(row => row.code === item.code);
+      // Refresh an older starting pass before adding its replacement so
+      // the comparison survives even when the shelf is full.
+      save(match ?? { ...item, when: Date.now(), region: range });
+    }
+    armed = { draft, program: item.code, region: range, bpm: item.bpm };
+    indicator();
+    if (!audio.evaluate(item.code, item.bpm, true, false, undefined, range)) {
+      complete(false);
+      throw Error("Could not start recording.");
     }
   }
 
@@ -79,6 +108,9 @@ export function createTakes(options: Options) {
       const saved = readTake(item.code);
       if (!saved) throw Error("No take in this draft.");
       const { source, take } = saved;
+      const history = previous();
+      let canPunch = false;
+      try { canPunch = (readTake(current)?.source ?? current) === source; } catch { /* Saved takes still open. */ }
       const lanes = songLanes(source);
       function build(next: Take) {
         const code = attachTake(source, next, saved?.projectTempo);
@@ -92,18 +124,28 @@ export function createTakes(options: Options) {
       }
       openTakeEditor({
         take, lanes, sections: options.sections(source),
-        audition: (button, next) => {
+        region: item.region ?? history.find(r => r.code === item.code)?.region,
+        alternatives: alternativesFor(item, current, history),
+        punch: canPunch ? (next, region) =>
+          recordRegion({ ...item, code: build(next) }, current, region) : undefined,
+        audition: (button, next, region) => {
           const grid = button.closest("dialog")!.querySelector<HTMLElement>(".take-grid")!;
-          options.preview(button, build(next), item.bpm, frame => {
+          const cut = region ? sliceTake(next, region) : next;
+          options.preview(button, build(cut), item.bpm, frame => {
             grid.classList.toggle("playing", !!frame);
             if (frame) {
               const cycle = frame.clock?.cycle ?? frame.bar - 1 + frame.step / 16;
-              grid.style.setProperty("--playhead", (cycle % next.length) * 100 / next.length + "%");
+              if (region && audio.reference && cycle >= cut.length) return options.endPreview(button);
+              const at = (region?.from ?? 0) + cycle % cut.length;
+              grid.style.setProperty("--playhead", at * 100 / next.length + "%");
             }
-          });
+          }, region);
         },
         endPreview: options.endPreview,
-        save: next => save({ ...item, code: build(next) }),
+        save: (next, region) => {
+          const code = build(next);
+          save({ ...item, code, region, when: code === item.code ? item.when : Date.now() });
+        },
         apply: next => load(build(next)),
         remove: attached ? () => load(source) : undefined,
       });
@@ -118,7 +160,7 @@ export function createTakes(options: Options) {
     const rows: SavedTake[] = [];
     let invalid = false;
     try { rows.push(...readTakes(storage)); } catch { invalid = true; }
-    const items = memory ? [memory, ...rows.filter(r => r.when !== memory!.when)] : rows;
+    const items = [...memory, ...rows.filter(row => !memory.some(m => m.when === row.when))];
     let inCode = false;
     try { inCode = !!readTake(options.draft()); } catch (error) { report(error); }
     dialog.innerHTML = `<header><h2>Takes</h2><button data-close>Close</button></header>
@@ -131,11 +173,52 @@ export function createTakes(options: Options) {
       const take = readTake(item.code)!.take;
       const row = document.createElement("div");
       const date = new Date(item.when).toLocaleString();
-      const name = take.events.find(e => e.type === "section")?.name ?? "Take";
+      const name = item.label || (item.region ? regionText(item.region) : take.events.find(e => e.type === "section")?.name ?? "Take");
       row.innerHTML = `<button data-open><strong>${esc(name)}</strong> · ${take.length * 4} beats · ${Number(item.bpm.toFixed(2))} BPM
-        <small>${esc(date)}${memory === item ? " · in memory" : ""}</small></button>
+        <small>${esc(date)}${memory.includes(item) ? " · in memory" : ""}</small></button>
+        <button data-rename title="Rename take" aria-label="Rename take">Rename</button>
         <button data-delete aria-label="Remove take ${esc(date)}">×</button>`;
       row.querySelector<HTMLElement>("[data-open]")!.onclick = () => { dialog.close(); edit(item); };
+      const rename = row.querySelector<HTMLButtonElement>("[data-rename]")!;
+      const open = row.querySelector<HTMLButtonElement>("[data-open]")!;
+      rename.onclick = () => {
+        const input = document.createElement("input");
+        input.maxLength = 64;
+        input.value = item.label ?? name;
+        input.setAttribute("aria-label", "Take name");
+        open.replaceWith(input);
+        rename.disabled = true;
+        const close = (keep: boolean) => {
+          if (!input.isConnected) return;
+          const label = input.value.trim();
+          if (keep && label && label !== name) {
+            try {
+              if (memory.includes(item)) item.label = label;
+              else {
+                const rows = readTakes(storage);
+                const stored = rows.find(r => r.when === item.when);
+                if (!stored) throw Error("Take no longer available.");
+                stored.label = label;
+                storage.setItem(TAKE_STORAGE, JSON.stringify(rows));
+                item.label = label;
+              }
+              open.querySelector("strong")!.textContent = label;
+            } catch { notify("Could not rename the take."); }
+          }
+          input.onblur = null;
+          input.replaceWith(open);
+          rename.disabled = false;
+        };
+        input.onblur = () => close(true);
+        input.onkeydown = e => {
+          if (e.key !== "Escape" && e.key !== "Enter") return;
+          e.preventDefault();
+          e.stopPropagation();
+          close(e.key === "Enter");
+          rename.focus();
+        };
+        input.select();
+      };
       const remove = row.querySelector<HTMLButtonElement>("[data-delete]")!;
       remove.onclick = () => {
         if (remove.textContent === "×") { remove.textContent = "Remove"; return; }
@@ -144,7 +227,7 @@ export function createTakes(options: Options) {
             const next = readTakes(storage).filter(entry => entry.when !== item.when);
             storage.setItem(TAKE_STORAGE, JSON.stringify(next));
           }
-          if (memory === item) memory = undefined;
+          memory = memory.filter(row => row.when !== item.when);
           row.remove();
         } catch { notify("Could not remove the saved take."); }
       };
@@ -171,13 +254,13 @@ export function createTakes(options: Options) {
       refresh();
     } else audio.setMix();
   }
-  function begin(program: string, clock?: LiveFrame["clock"]) {
+  function begin(program: string, clock?: LiveFrame["clock"], region?: Punch, tempo = options.bpm()) {
     const attached = readTake(program);
     const source = attached?.source ?? program;
     const lanes = songLanes(source);
     const sections = options.sections(program);
     const mix = mixer.snapshot();
-    const layer = attached ? new Overdub(attached.take, clock) : undefined;
+    const layer = attached ? new Overdub(attached.take, clock, region) : undefined;
     const capture = layer ?? new TakeCapture(sections, mix, clock, 59900 - source.length);
     if (!audio.record(mix, layer?.origin)) throw Error("Wait for the song to start.");
     const dock = createTakeDock(root, {
@@ -190,10 +273,11 @@ export function createTakes(options: Options) {
       },
     });
     active = {
-      source, capture, previousMix: mix, tempo: audio.reference?.bpm ?? options.bpm(), dock,
+      source, program, capture, previousMix: mix, tempo: audio.reference?.bpm ?? tempo, dock,
       projectTempo: !!(audio.reference || attached?.projectTempo),
     };
-    mixer.recordControls(dock.write);
+    mixer.recordControls(dock.write, layer?.value.bind(layer));
+    mixer.followControls();
     indicator();
     refresh();
     options.paint();
@@ -213,12 +297,22 @@ export function createTakes(options: Options) {
       ? capture.finish(next => attachTake(source, next, projectTempo).length <= 60000) : capture.finish(until);
     if (capture instanceof Overdub && take === capture.base) {
       notify(capture.full ? "No room for this overdub. Shorten Code or thin a gesture." : "No changes. Original take kept.");
+      if (review && capture.punch) edit({ code: session.program, bpm: tempo, region: capture.punch, when: Date.now() },
+        session.program === options.draft());
       return;
     }
-    const item = { code: attachTake(source, take, projectTempo), bpm: tempo, when: Date.now() };
+    const region = capture instanceof Overdub ? capture.punch : undefined;
+    const when = Date.now();
+    // An imported take may have no shelf copy. Preserve the starting version
+    // through Send to Code, without consuming a slot on a cancelled pass.
+    if (region && session.program === options.draft()) {
+      save(previous().find(row => row.code === session.program) ??
+        { code: session.program, bpm: options.bpm(), when: when - 1 });
+    }
+    const item = { code: attachTake(source, take, projectTempo), bpm: tempo, when, region };
     save(item);
     if (capture.full) notify("Take reached its limit. Review the captured passage.");
-    else if (!review && memory !== item) notify("Recorded performance saved in Tools → Takes.");
+    else if (!review && !memory.includes(item)) notify("Recorded performance saved in Tools → Takes.");
     if (review) edit(item);
   }
   function finish() {
@@ -241,7 +335,7 @@ export function createTakes(options: Options) {
         if (!clock) return notify("Wait for the first beat or apply edits before recording.");
         begin(source, clock);
       } else {
-        armed = source;
+        armed = { draft: source, program: source };
         indicator();
         if (!options.play()) complete(false);
       }
@@ -253,6 +347,7 @@ export function createTakes(options: Options) {
     toggle, finish, shelf, editCurrent, mixChanged, indicator,
     control(mode: "mute" | "solo" | "value", value?: number) { active?.dock.control(mode, value); },
     get active() { return !!active || armed !== undefined; },
+    get program() { return active?.program ?? armed?.program; },
     beforeSubmit() { if (active) complete(false); },
     interrupted() {
       if (!active && armed === undefined) return;
@@ -263,17 +358,20 @@ export function createTakes(options: Options) {
       indicator();
       if (!playing && !busy && (active || armed !== undefined)) complete(false);
       if (armed !== undefined && playing && !busy) {
-        const source = armed;
+        const { program, draft, region, bpm } = armed;
         armed = undefined;
         try {
-          if (options.draft() === source) begin(source);
+          if (options.draft() === draft) begin(program, undefined, region, bpm);
         } catch (error) { report(error); }
         indicator();
       }
     },
     frame(frame: LiveFrame | null) {
       if (!active || !frame?.clock) return;
-      active.capture.advance(frame.clock);
+      const capture = active.capture;
+      const revision = capture instanceof Overdub ? capture.revision : 0;
+      capture.advance(frame.clock);
+      if (capture instanceof Overdub && capture.revision !== revision) mixer.followControls();
       if (active.capture.full || active.capture.elapsed >= active.dock.end ||
           active.capture instanceof Overdub && active.capture.done) return finish();
       refresh();

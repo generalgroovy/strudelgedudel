@@ -58,3 +58,6 @@
   .take-gesture [data-take-control] { grid-column: 2 / -1; }
   #take-dock .jump-pads { grid-column: 1 / -1; grid-row: 2; }
 }
+
+#take-dock[data-mode=lead] strong { color: var(--mint); }
+#take-dock[data-mode=punch] strong { color: #fa8b86; }

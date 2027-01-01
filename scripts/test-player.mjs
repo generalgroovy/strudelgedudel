@@ -14,6 +14,7 @@ import { exerciseParts } from "./check-parts.mjs";
 import { exerciseProduction } from "./check-production.mjs";
 import { exerciseTakes } from "./check-takes.mjs";
 import { exerciseOverdub } from "./check-overdub.mjs";
+import { exercisePunch } from "./check-punch.mjs";
 import { exerciseSectionLaunch } from "./check-section-launch.mjs";
 import { exerciseAutomation } from "./check-automation.mjs";
 import { exerciseEditPreview } from "./check-edit-preview.mjs";
@@ -484,6 +485,7 @@ try {
   await exerciseArrangement(page);
   await exerciseWav(page);
   await exerciseOverdub(page);
+  await exercisePunch(page);
   await app.close(); app = undefined;
   await launch();
   assert.equal(await page.locator("html").getAttribute("data-theme"), "pine");

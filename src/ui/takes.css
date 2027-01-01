@@ -25,3 +25,5 @@
 @media (max-width: 790px) {
   .app-header .tool-nav { gap: 2px; }
 }
+
+.takes [aria-label="Take name"] { min-width: 0; flex: 1; }

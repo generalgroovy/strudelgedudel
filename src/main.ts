@@ -43,6 +43,7 @@ import { bundledSongs } from "./data/registry";
 import { openSongPicker } from "./ui/new-song";
 import { createSectionLaunch } from "./ui/section-launch";
 import { createTakes } from "./ui/takes";
+import type { Punch } from "./lib/take-comp";
 import { readTake } from "./lib/take";
 import { portableTake } from "./lib/take-portable";
 import { createMixer } from "./ui/parts";
@@ -231,12 +232,14 @@ const narrowViewport = matchMedia("(max-width:760px)");
 $("#app").innerHTML = studioToolbar(viewOptions("lessons"), displayMode);
 $<HTMLInputElement>('.global-tempo input').value = String(bpm);
 const workspace = $("#workspace");
+let takes: ReturnType<typeof createTakes> | undefined;
+const performanceCode = () => takes?.program ?? code;
 const launches = createSectionLaunch($("#app"), {
-  draft: () => code,
+  draft: performanceCode,
   bundled: source => fullEditions.has(source) ? starterSections.map(s => ({
     name: s.name, start: s.startCycle, bars: s.cycles,
   })) : undefined,
-  send: command => audio.jump(code, bpm, command),
+  send: command => audio.jump(performanceCode(), bpm, command),
   notify: toast,
 });
 const mixer = createMixer(workspace, {
@@ -283,10 +286,10 @@ function clearPreview() {
   preview?.clear();
   preview = undefined;
 }
-function previewExample(button: HTMLElement, source: string, tick?: (frame: LiveFrame | null) => void, tempo = bpm) {
+function previewExample(button: HTMLElement, source: string, tick?: (frame: LiveFrame | null) => void, tempo = bpm, region?: Punch) {
   if (preview?.button === button) return stopPlayback();
   practice.diagnose(button, source, null);
-  if (!audio.evaluate(source, tempo, true, true)) return;
+  if (!audio.evaluate(source, tempo, true, true, undefined, region)) return;
   preview = previewTarget(button, source, tick);
   paintPlayback();
 }
@@ -309,7 +312,7 @@ function updateDisplay() {
 narrowViewport.addEventListener("change", updateDisplay);
 updateDisplay();
 
-let takes: ReturnType<typeof createTakes> | undefined;
+
 const audio = createAudioClient($("#engine-mount"), {
   beforeSubmit() { takes?.beforeSubmit(); },
   written(point) { takes?.written(point); },
@@ -379,7 +382,7 @@ takes = createTakes({
   playingDraft: () => playing && !preview && (!!audio.reference || !reference.sync()),
   busy: () => evaluating, play: () => audio.evaluate(code, bpm, true),
   sections: launches.list, mixer, audio, storage, paint: launches.paint, notify: toast, load: loadCode,
-  preview: (button, source, tempo, tick) => previewExample(button, source, tick, tempo),
+  preview: (button, source, tempo, tick, region) => previewExample(button, source, tick, tempo, region),
   endPreview(button) { if (preview?.button === button) stopPlayback(); },
 });
 function updateTransport() {
@@ -393,7 +396,7 @@ function updateTransport() {
   }
   button.classList.toggle("is-running", playing || evaluating);
   const apply = $('[data-action="apply-edits"]');
-  apply.hidden = !playing || evaluating || (!preview && code === liveSource);
+  apply.hidden = !playing || evaluating || (!preview && performanceCode() === liveSource);
   const labelApply = preview ? "Play draft" : "Apply";
   if (apply.textContent !== labelApply) {
     apply.textContent = labelApply;
@@ -418,14 +421,19 @@ function paintProblems(scroll = false) {
   }
 }
 function paintPlayback() {
-  const dirty = playing && code !== liveSource;
+  const dirty = playing && performanceCode() !== liveSource;
   launches.update(!preview && playing ? liveFrame : null, !preview && dirty);
-  mixer.showBar(!preview && !dirty && playing ? liveFrame?.bar : undefined, code);
+  const clock = liveFrame?.clock;
+  const position = clock && code.includes("\n// @take ") ? Math.max(0, clock.cycle + clock.offset) + 1 : liveFrame?.bar;
+  mixer.showBar(!preview && !dirty && playing ? position : undefined, code);
   const ranges = !preview && !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
   if (preview && liveFrame && preview.source === liveSource) {
     const active = uniqueRanges(liveFrame.active, liveSource.length);
-    preview.paint(active, liveFrame);
-    practice.paint(preview.button, active);
+    const target = preview;
+    target.paint(active, liveFrame);
+    // A linked region may stop itself at its last beat and repaint on Stop.
+    if (preview !== target) return;
+    practice.paint(target.button, active);
   }
   for (const [id, editor] of editors) {
     const pane = paneElements.get(id);
@@ -434,7 +442,7 @@ function paintPlayback() {
     editor.mark(ranges, follow);
     editor.paintStage(liveFrame);
     const state = pane?.querySelector(".draft-state");
-    const message = preview ? "Preview · draft unchanged" : dirty ? "Edited · Apply to hear" : playing ? "Playing this version" : "Local draft";
+    const message = preview ? "Preview · draft unchanged" : dirty ? "Edited · Apply to hear" : takes?.active && liveSource !== code ? "Recording · draft unchanged" : playing ? "Playing this version" : "Local draft";
     if (state && state.textContent !== message) state.textContent = message;
   }
   const sounding = playing ? liveSource : code;

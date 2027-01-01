@@ -29,7 +29,8 @@ function strip(lane: TakeLane) {
 /** One dock per recording. A gesture overrides a control until release, even across part changes. */
 export function createTakeDock(root: HTMLElement, options: Options) {
   const { lanes, source, layer, beats } = options;
-  const length = layer?.base.length ?? (beats ? beats / 4 : 0);
+  const punch = layer?.punch;
+  const length = layer?.limit ?? (beats ? beats / 4 : 0);
   root.dataset.mode = layer ? "overdub" : "record";
   root.innerHTML = `<div class="take-tools">
     <div class="take-info"><strong>${layer ? "Overdub" : "REC"}${beats ? " · A–B" : ""}</strong><span data-take-time title="Bar · beat">1.1</span>
@@ -54,6 +55,9 @@ export function createTakeDock(root: HTMLElement, options: Options) {
   const slider = get<HTMLInputElement>("value"), readout = get("readout");
   const release = get<HTMLButtonElement>("release"), reset = get<HTMLButtonElement>("reset");
   const time = get("time"), changes = get("count");
+  const mode = root.querySelector("strong")!;
+  if (punch) mode.title = "In at beat " + (punch.from * 4 + 1) + " · Out at beat " + (punch.to * 4 + 1) +
+    ". Moves during the lead-in start at In.";
   const once = get<HTMLInputElement>("once");
   let end = Infinity;
   if (once) once.onchange = () => {
@@ -173,8 +177,17 @@ export function createTakeDock(root: HTMLElement, options: Options) {
       if (layer && lanes.length && release.disabled &&
           previousValue !== layer.value(part.value, effect.value as TakeControl)) select(selected);
       if (length) {
-        const progress = layer ? Math.min(1, position / length) : (position % length) / length;
+        const progress = punch ? Math.max(0, Math.min(1, (position - punch.from) / (punch.to - punch.from))) :
+          layer ? Math.min(1, position / length) : (position % length) / length;
         root.style.setProperty("--pass", (progress * 100).toFixed(2) + "%");
+      }
+      if (punch) {
+        const waiting = position < punch.from;
+        root.dataset.mode = waiting ? "lead" : "punch";
+        const remaining = Math.ceil((punch.from - position) * 4);
+        const text = waiting ? "In · " + remaining + (remaining === 1 ? " beat" : " beats") :
+          "REC · Out " + (1 + punch.to * 4);
+        if (mode.textContent !== text) mode.textContent = text;
       }
       const tick = Math.floor(Math.max(0, elapsed) * 4);
       if (beat !== tick) {
