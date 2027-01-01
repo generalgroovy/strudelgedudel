@@ -117,6 +117,21 @@ Transport rendering is subordinate to Strudel's scheduler. Visual animation must
 
 Only the live scheduler goes through the mapping. A request crossing a launch or wrap is split at that edge. Each piece runs against the original pattern, with its controls and fractional endpoints preserved. Mapping both whole and part back to the original clock preserves onset checks. The host sees the new bar when its audio is due. Inspection, render and the isolated preview retain their original coordinates. A new play clears the mapping. Apply releases the loop and clears any still-cancellable jump.
 
+### Editable performances
+
+The [recorder](../src/ui/takes.ts) snapshots the draft, tempo and active mix at the start. The [dock](../src/ui/take-dock.ts), Parts and controller bindings share one path for effect values. A source change or new evaluation finalizes the current take before switching contexts. Recording has no microphone permission or audio buffer.
+
+| Stage | Invariant |
+| --- | --- |
+| Schedule | The [live mixer](../src/lib/take-live.ts) receives writes for the active engine request. It rounds the scheduler's exclusive query end up to a 1/64-cycle tick and acknowledges that position. It keeps only the current and pending states. The per-part tag travels on the Strudel event context. |
+| Capture | The [capture clock](../src/lib/take-capture.ts) uses elapsed cycles for recording and adds the audible offset to locate the source. A new audible boundary establishes a section row. Natural section crossings, wraps and returns follow the same rule. A queued jump that is cancelled leaves no trace. The last write to a destination on one tick wins. Finish closes on a beat and drops still-pending writes. |
+| Edit | The [timeline](../src/ui/take-editor.ts) edits a copy and keeps 32 undo steps. One pointer drag commits once. A move onto an occupied point is rejected. Preview runs the same attached source as playback. Sending it checks the draft again and uses the normal reversible load. |
+| Persist | [Rows](../src/lib/take.ts) use one-based beats for both timeline and source positions. A mix is a complete mute and solo snapshot. A control contains a voice ID, key and value, with null returning to the pattern. Parsing uses JSON, validation and bounds checks. Code retains its original line offsets above the table. [Recent takes](../src/lib/take-store.ts) keep source and BPM independently. A failed store leaves a session copy and a warning. |
+| Replay | [The pattern adapter](../src/lib/take-pattern.ts) splits arbitrary queries across source jumps and the take end. Each hit retains its whole and partial span. The most recent mix and per-voice settings are found by binary search at the note onset. A seek therefore works without replaying prior gestures. The normal live section clock can still wrap the resulting pattern. |
+| Export | Preview, inspection and offline audio share the replay transformation. [Standalone export](../src/lib/take-portable.ts) emits the same function and voice tagging code with Strudel's `all()`. The normal project and registry store the editable source table. WAV length allows multiples of 1/64 cycle. |
+
+Recording follows the app's four-beat cycle. There is one attached take per draft. A part rename can invalidate stored voice IDs. Playback and export report missing references so the user can reassign or remove those events. Gestures affect future note onsets. Existing audio tails can continue.
+
 ## Transcription and recovery
 
 [Reference audio](../src/ui/reference.ts) stages a selected local file before disposing of the previous one. [Waveform navigation](../src/ui/waveform.ts) maps between recording time, sample frames and canvas pixels. Peak summaries cover all channels. The playhead updates separately from the graph. [The player](../src/lib/recording.ts) uses a looping buffer source on the audio thread or a clearly labelled streaming fallback. A generation counter invalidates pending work when the user pauses, seeks or changes the playback configuration.
@@ -194,6 +209,7 @@ The timeline is a visual aid with equivalent textual event information. Color sh
 | Composition unit tests | Normalization, arranging semantics, export behavior | Whether a song is musically satisfying |
 | Real Pattern queries | Interpreter/event semantics for tested examples | Audio rendering, physical device output |
 | Browser interaction | UI flow, frame messaging, errors, persistence, audio-context state | Listener perception or all browsers/devices |
+| Recorded performance | [Packaged capture and export](../scripts/check-takes.mjs), [MIDI and gamepad simulation](../scripts/check-controllers.mjs), [WAV samples and duration](../scripts/check-wav.mjs) | Physical controller or sound-card latency, acoustic output and listener judgement |
 | Human listening | Audible behavior on the tested setup | Universal timing/performance guarantees |
 | Remote repository verification | Repository identity, source revision and visibility | Passing builds and correct release contents |
 

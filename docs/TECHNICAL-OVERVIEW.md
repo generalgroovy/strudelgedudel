@@ -8,10 +8,11 @@ Start with the [rebuild guide](../LEARNING.md) for a reading order and exercises
 | Interface | TypeScript, HTML and CSS built by Vite. CodeMirror 6 provides completion, diagnostics and live source marks. |
 | Interpreter | Bundled Strudel runs in a persistent iframe. Strudel's scheduler sends scheduled events to Web Audio. |
 | Timing | The renderer aligns events with the audio clock to highlight the active beat, pad and source token. |
+| Recording | Record from rest or while playing. Section switches, mix changes and gestures become editable timeline events. Play, inspect, export audio or send the take to Code. |
 | Transcription | Open local audio, drag a passage, step through adjacent phrases and set tempo from taps or beat count. The waveform shows amplitude over time. Write notes by ear in Code. |
 | Experiment | Drum and melody controls generate ordinary Strudel. One cycle is four beats at the app's tempo setting. The 4–512 beat loop uses a bounded editing window and a full overview. |
-| Storage | One autosaved project plus transactional local revision history. The registry, layout and preferences stay independent. Export project and saved songs separately for portable backups. |
-| Controllers | Gamepad buttons, MIDI notes and button CCs, and native USB input for the X1 Mk1. Actions use the same transport and tempo commands as the toolbar. |
+| Storage | One autosaved project plus transactional local revision history. The registry, six local takes, layout and preferences stay independent. Export project and saved songs separately for portable backups. |
+| Controllers | Standard gamepad buttons and triggers, MIDI notes and CCs, and native USB input for the X1 Mk1. Transport, section, take and tempo actions share the same command paths as the interface. |
 
 The audio path is **controls or Code → Strudel source → interpreter → scheduler → Web Audio**. Scheduled events also carry source locations back to the editor. Compile errors are tied to the submitted source so past failures cannot mark a newer draft.
 
@@ -38,6 +39,10 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/lib/edit-preview.ts and src/ui/edit-preview.ts | Context lines and confirmation for structural edits |
 | src/lib/song-form.ts and src/ui/code-form.ts | Code section routing, changes to order and duration, independent auditions |
 | src/lib/section-clock.ts and src/ui/section-launch.ts | Beat and bar cues, loop boundaries, cancellation and device-time display |
+| src/ui/takes.ts, src/ui/take-dock.ts, src/ui/take-editor.ts | Session, recording controls, timeline, preview and local undo |
+| src/lib/take-live.ts and src/lib/take-capture.ts | Schedule writes, timestamp them, track elapsed time across jumps and collect changes |
+| src/lib/take.ts and src/lib/take-store.ts | Validate rows, attach or read the source table and retain recent takes separately |
+| src/lib/take-pattern.ts and src/lib/take-portable.ts | Map queries onto source sections, apply mixes and controls by onset and expand standalone exports |
 | src/lib/song.ts and src/ui/arrangement.ts | Visual voice-by-section grid, project data, preview and compilation |
 | src/ui/export-wav.ts, src/lib/render-audio.ts and src/lib/wav.ts | One-shot engine frame, chronological scheduling and stereo WAV encoding |
 | src/lib/stem-zip.ts | One aligned PCM file per selected voice in a ZIP archive |

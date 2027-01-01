@@ -65,6 +65,7 @@ Read in this order. Follow one action through the files before exploring the oth
 | Songs, `strudel-atlas-registry-v1` | Up to 32 named versions. Imports validate before merging, preserve existing records and assign fresh IDs on collisions. The bundled records stay separate. |
 | Workspace and preferences | Separate device keys for pane tree, theme, editor defaults, controller bindings and new-song choices. Project transfer leaves them alone. |
 | History, IndexedDB `strudelgedudel-history` | One index of revision metadata and separate project JSON records. Local only. The index, insertion and evictions commit together. |
+| Takes, localStorage `strudelgedudel-takes-v1` | Six newest performances, each with a timestamp, source including the take, and tempo. Attaching a take to Code includes it in project backups. |
 | In memory | One previous draft or full project for toolbar Undo. CodeMirror handles typing undo. Each Learn pane remembers edited examples until closed. The selected audio file, loop markers and playback speed live in the reference pane. |
 
 `openDocument` distinguishes missing state from an unreadable document. A failed read blocks automatic replacement of that document. Export the original bytes with the recovery control when available and export current work separately. A quota failure leaves the current edit in memory with a warning. A restart loses unsaved edits. A project import is reversible until the next action that replaces toolbar Undo. Local storage is synchronous and finite. For much larger libraries, move validated documents into versioned IndexedDB transactions and test migrations before changing this contract.
@@ -125,6 +126,15 @@ Open **Automation** on a part with a regular pulse. Pick a triangle and switch t
 
 Try moving straight across several cells. Compare interpolated levels with the step values in Code. Preview the temporary draft, then cancel. Confirm no source changed. Repeat and Apply. Reopen, verify the bounds and step count, undo and compare the old source. [These tests](tests/automation.test.ts) also evaluate the curves with the pinned interpreter. Changes in a control only reach an instrument at the onsets where the pattern reads that value.
 
+### Record a performance and follow one event
+
+1. Open a starter arrangement. Press **Ctrl+Shift+R**, switch sections, solo one voice and move **Pan**. Choose **Use code** and finish. Keep the editor open. The song draft should still match its initial text.
+2. Follow [the recording strip](src/ui/take-dock.ts) through [the session](src/ui/takes.ts) to [the engine mixer](src/lib/take-live.ts). Why use the last queried time? A note might already be scheduled even when its beat still looks far away. Moving that note during replay would change the performance.
+3. In [capture](src/lib/take-capture.ts), distinguish elapsed time from source position. If you jump at bar 3 to bar 9, the take stores the jump at beat 9 with source beat 33. A repeat gets another row even when its destination stays the same.
+4. Drag a point up, then use **Undo**. Move it one beat later and preview. **Send to Code** adds an [event table](src/lib/take.ts). Check that its beat and value match the inspector. A null value releases a control. Clear a solo and inspect the next mix snapshot.
+5. Find the [query transformation](src/lib/take-pattern.ts). It splits across jumps, keeps the original note onset and looks up the control values at that onset. Compare the same range in a [standalone export](src/lib/take-portable.ts) and in Code. [The packaged check](scripts/check-takes.mjs) compares sound, start time and pan.
+6. Reopen through **Code → Sections → Edit take**. Detach it. Verify the original code, undo the load and check that the take is back. A separate copy remains available in **Tools → Takes**.
+
 ### Compare playback and rendering
 
 **Ctrl+Enter** starts a fresh performance. **Apply** sends the draft with `keepClock` when the live engine is playing Code. Follow [the client](src/lib/audio.ts) through [the engine](src/engine.ts). Old token offsets are invalid after the source changes, even when the clock is continuous. A preview has its own source and starts a new timeline.
@@ -181,6 +191,7 @@ Each row is a small implementation exercise with a testable exit condition.
 | 6 | Visual generator and source-aware mixer | Add a voice over a selection, undo once and compare bytes. Solo a voice without evaluating a deliberately failing pending edit. |
 | 7 | Local audio and packaging | In [the audio check](scripts/check-reference.mjs), compare three offline repeats against the captured buffer. Then force a decoder failure and observe a streaming seek. Verify no file name in the project. |
 | 8 | Transactional recovery | Run [the history check](scripts/check-history.mjs) in a disposable profile. Simulate a full draft store, abort a revision transaction, restore and undo. Confirm the original project and previous revisions survive. |
+| 9 | Editable takes | Run [capture checks](tests/take.test.ts), [timeline edits](tests/take-editor.test.ts) and [pattern checks](tests/take-pattern.test.ts). Record a switch, loop and release. Check replay after seeking, exporting and reopening the app. |
 
 ## Where to extend it
 

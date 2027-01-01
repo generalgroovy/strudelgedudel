@@ -2,7 +2,7 @@
 
 A Windows and Linux desktop studio for learning [Strudel](https://strudel.cc/), transcribing by ear and writing songs. You can start with a grid, a lesson, a local recording or an empty editor. The instrument patterns and song structure are visible as editable code. The bundled lessons, synths and songs work offline.
 
-[Download the desktop app](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [First song](#make-a-first-song) · [Switch sections](#switch-sections-while-playing) · [Automation](#draw-automation) · [Keyboard](#code-and-keyboard) · [Implementation](#how-it-works) · [Engineering review](docs/REVIEW-0.21.md)
+[Download the desktop app](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [First song](#make-a-first-song) · [Record a performance](#record-a-performance) · [Switch sections](#switch-sections-while-playing) · [Automation](#draw-automation) · [Keyboard](#code-and-keyboard) · [Implementation](#how-it-works) · [Engineering review](docs/REVIEW-0.22.md)
 
 ## Open the app
 
@@ -18,7 +18,7 @@ A fresh profile opens **Learn**. Returning users resume their local draft. **Ctr
 2. Open **Parts**. Solo the kick and bass with **S**. Use **Reset** to hear everything again. Click the bass name to find the code, or **⋯** to adjust gain and add a filter.
 3. Choose **Apply** to hear an edit on the running clock. **Ctrl+Enter** starts at bar one. **Esc** stops playback after any open editor popup closes.
 4. Open **Sections → Create sections**. Duplicate the four-bar section. Name the first one *Intro* and turn off a few parts there. Press **Ctrl+Enter** to play. Click **▶** on the second row to go there on the next bar.
-5. Press **Save** for a named version in **Songs**. Use **Tools → Export WAV…** to render an audio file. [Export the project](#save-undo-and-recover) to move the editable work to another computer.
+5. To try a different order, [record a performance](#record-a-performance). Press **Save** for a named version in **Songs**. Use **Tools → Export WAV…** for audio or [export the project](#save-undo-and-recover) to keep editing elsewhere.
 
 ![Code and the Sections rail showing the playing section, bar ranges and voice routing](docs/section-launch.png)
 
@@ -61,7 +61,7 @@ Choose **Parts** or put the cursor on a voice and press **Ctrl+.**. Each Code sp
 
 Each completed edit is one **Ctrl+Z** step. The optional **Review edits** switch in a Code pane covers commenting, restoring, duplicating, removing and changing section structure. Numeric controls and automation have their own direct editors.
 
-**What persists** — Code edits, including disabled parts, travel with the source. Code **M** and **S** are shared session switches and clear on load. Solo still respects the currently playing section and the template’s **Part** selector. Previews use their own source and bypass the temporary Code mix.
+**What persists** — Code edits, including disabled parts, travel with the source. Code **M** and **S** are shared session switches and clear on load. During recording, the take stores their changes. Solo still respects the currently playing section and the template’s **Part** selector. Previews use their own source and bypass the temporary Code mix.
 
 The editor recognizes common `stack()`, `arrange()`, labeled layers, named registrations such as `.p('keys')` and generated songs. Very large mixes show 64 parts per page. For stable identity, name repeated layers. With complex shared dependencies a voice can appear as one group, or the editor can ask you to edit the source directly. Mute is useful for trying a change there.
 
@@ -99,7 +99,7 @@ Use **Code → Sections** or the pads in **Player**. With playback stopped, clic
 - **Alt+[ / Alt+]** go back or forward one section. **Alt+Backslash** cancels a jump or returns. These commands also appear in **Ctrl+K**.
 - A jump leaves Code and the saved song untouched. A changed draft must be applied before launching into it. **Apply** keeps the running clock, clears replaceable jumps and releases the loop. **Stop** clears live jumps.
 
-Launches use one four-beat bar per cycle. They require a full arrangement with known whole-bar timing. For a transformed or fractional arrangement use the isolated preview or edit the timing in Code. Live jumps do not change the exported arrangement.
+Launches use one four-beat bar per cycle. They require a full arrangement with known whole-bar timing. For a transformed or fractional arrangement use the isolated preview or edit the timing in Code. [Record a take](#record-a-performance) to keep live jumps in your arrangement.
 
 ### Plan visually
 
@@ -111,14 +111,38 @@ Select a name to edit the voice or section below the grid. Set the pattern, soun
 
 **Arrangement is a separate project model.** Its mute and solo choices are saved and influence the generated song. Use **Reset mix** before sending if you want every routed voice. **Send to Code** creates a program you can continue editing with **Parts** and **Sections**. Later hand edits stay in Code. Sending again replaces those edits. Use **Undo** to recover the previous draft.
 
+## Record a performance
+
+1. Open a song in **Code**. Press **●** beside Play or **Ctrl+Shift+R**. Start from silence or join a playing draft. Recording captures performance decisions at a fixed tempo. It leaves the microphone and reference audio alone.
+2. Launch sections on the next beat or bar. Toggle **M** or **S** on any part. **Reset mix** brings everyone back. The recorder follows the section you actually hear, including repeats and returns. Cancelled jumps leave no event.
+3. Pick a part, choose a control such as **Pan** or **Low pass** and move the slider. Changes apply to new notes. **Use code** hands that control back to the pattern, including its original modulation. Numeric effect sliders in **Code → Parts** also write gestures while recording.
+4. Press **Finish** or the shortcut again. The app saves the take locally and opens **Edit take**. Your draft stays as it was.
+
+![Recording strip with part, effect, mute, solo and section controls](docs/record.png)
+
+### Edit a take
+
+- **Move an event** by dragging it left or right. Set **Step** to a bar, beat, quarter beat or sixteenth of a beat. For an exact position, enter **Beat** counted from 1. Drag a control point up or down to change its value. Arrow keys work on the selected point.
+- **Change the arrangement** by selecting a section and choosing its replacement. **Split & repeat** restarts it halfway through. Click the ruler and add a section, mix or control. Each mix stores the full set of mutes and solos.
+- **Change the length** in bars. Trim or extend the end, or stretch the event positions. Stretch leaves the source patterns at their written speed. **Undo**, **Redo** and **Preview** work inside the editor.
+- **Keep take** saves the edit separately. **Send to Code** loads the recorded source and tempo with the edited take attached. Use toolbar **Undo** to get your previous draft back. Open **Code → Sections → Edit take** to revise it. **Detach** keeps the pattern and removes the performance so you can record another.
+
+![Take editor with section, mix and parameter lanes, beat position and value controls](docs/take-editor.png)
+
+**Tools → Takes** holds the six most recent takes on this device. Editing the source or stopping playback during recording ends the take and keeps it there. If storage fills up, send the in-memory take to Code and export the project before closing.
+
+The engine writes mix and control changes on the first available 1/16-beat grid point. A value holds until another point or **Use code**. Finish rounds up to a beat. The take repeats at its end. Live section pads need known whole-bar sections. Attached takes with fractional sections or more than 64 segments can still be edited on the timeline. Parts and controls need identifiable voices. Recording stops at 512 bars, 4,096 events or the available space in the 60,000-character draft, whichever comes first.
+
+To share a performance, send the take to Code first. Project JSON and saved songs preserve the editable `// @take` table at the end of Code. Keep that block last. **Export .strudel** expands it into runnable Strudel code. **Export WAV** renders the performance as audio.
+
 ## Render a WAV
 
-Open **Tools → Export WAV…** or **Draft tools & snapshots → Export WAV…**. Choose the first bar, number of bars and optional effect tail. If Code has a temporary mix, choose whether to include it. The renderer runs the current Code draft, including edits you have yet to play.
+Open **Tools → Export WAV…** or **Draft tools & snapshots → Export WAV…**. Choose the first bar, number of bars and optional effect tail. If Code has a temporary mix, choose whether to include it. The renderer runs the current Code draft, including edits you have yet to play. With a take attached, the range defaults to its exact length, including partial bars.
 
 For one stereo file, leave **Separate voices (ZIP)** off. For stems, enable it, choose the voices and select **Render ZIP**. Import the files at the same start time in a DAW. Each gets the same range and tail, including silence before its first note. To include a muted voice, clear **Use mute and solo**.
 
 - Stereo PCM, 44.1 kHz, 16-bit. The exporter only reduces the level if a peak exceeds full scale. Both channels receive the same adjustment.
-- Up to 512 bars per request, six minutes including the tail and 12,000 onsets per pass. **Cancel** discards the render.
+- 1/64 to 512 bars per request in 1/64-bar steps, six minutes including the tail and 12,000 onsets per pass. **Cancel** discards the render.
 - Up to 16 selected voices and 256 MiB of WAV data per ZIP. Each pass evaluates the code independently. Randomness, shared effects and peak scaling can make the sum differ from a stereo render. A completely silent batch gives a warning.
 - Bars are one-based. The range includes notes starting inside it. Sounds from earlier bars do not carry in. Add 1, 2 or 4 seconds to hear releases, delays and reverb after the last bar.
 - The estimate uses the toolbar tempo. The render uses the initial evaluated tempo. Random patterns can vary on each run. External devices, the reference recording and the official editor are outside the render. Start with bundled sounds when checking a silent result.
@@ -129,6 +153,7 @@ Choose **Development** for editing or **Performance** for larger type and event-
 
 | Keys | Action |
 | --- | --- |
+| **Ctrl+Shift+R** | Record a performance / finish and edit the take. |
 | **Alt+[** / **Alt+]** / **Alt+Backslash** | Previous section / next section / cancel or return during playback. |
 | **Ctrl+Enter** / **Ctrl+Shift+Enter** | Play from the beginning / apply on the current draft clock. From stopped playback or a preview, either starts the draft. |
 | **Space** / **Esc** | Play or stop outside an input or button / dismiss the current popup or stop. On a focused waveform, Space controls that recording. |
@@ -172,11 +197,12 @@ Decoded loops use the audio clock. **Keep pitch** precomputes passages from 80 m
 | What you need | Use |
 | --- | --- |
 | Resume on this computer | Autosave stores the project locally. If **Unsaved** appears, use **Export a copy** before closing. A failed read protects the original document and offers a backup. |
+| Recover a performance | **Tools → Takes** stores up to six takes with their source and tempo. Send a take to Code to include it in project exports and named songs. |
 | Save a named version | **Save** records Code and tempo in **Songs**. Transfer these versions using **Songs → Import, export, and storage → Export saved songs**. Import appends versions and handles ID collisions. |
 | Save a quick checkpoint | **Draft tools & snapshots → Save snapshot** keeps up to eight code and tempo snapshots in the project. |
 | Recover an older project | **Tools → History** shows local revisions. Review code and notes, then **Restore project**. Toolbar **Undo** returns to the previous project. |
 | Move editable work | **Tools → Workspace → Export project** includes Code, BPM, loop, Arrangement, Rework, notes, snapshots, favorites and lesson progress. Import the registry separately. Reopen local audio on the other device. |
-| Share one pattern | **Draft tools & snapshots → Export .strudel** saves the source. External samples and devices remain separate dependencies. |
+| Share one pattern | **Draft tools & snapshots → Export .strudel** saves the source with any take expanded for playback. External samples and devices remain separate dependencies. |
 
 History checkpoints can occur before structural edits and loads, after a three-second pause or every 30 seconds during continuous edits. Consecutive identical states are skipped. History retains up to 40 projects within 32 MiB. Disable or clear it from its dialog. History, registry and workspace preferences stay separate. Audio buffers, filenames and loop markers stay in memory. Notes you type are part of the project.
 
@@ -186,9 +212,9 @@ Drafts above 60,000 characters can be reopened and exported. Shorten them to pla
 
 Open **Tools → Controllers**, enable an input and watch **Last input**. Choose **Learn** beside an action and press the physical control. Mappings are saved on this device.
 
-- **Gamepad** uses the standard Xbox-style mapping. A toggles playback, B stops, X applies edits, and LB/RB change tempo by one BPM. D-pad left/right switch sections. Y cancels a jump or returns.
-- **MIDI** accepts notes and button CCs. For a Traktor F1 or X1, select [MIDI mode](https://support.native-instruments.com/support/solutions/articles/69000880031-native-instruments-switching-your-controller-to-midi-mode) and check the port.
-- **X1 USB** targets the Traktor Kontrol X1 Mk1 through WinUSB on Windows or an accessible USB interface on Linux. Close other software using the device first. Physical support depends on firmware, drivers and the input port. Turn Left Browse to change sections and press it to cancel or return.
+- **Gamepad** uses the standard Xbox-style mapping. A toggles playback, B stops, X applies edits, and LB/RB change tempo by one BPM. D-pad left/right switch sections. Y cancels a jump or returns. View starts or finishes recording. During a take, D-pad up/down mute or solo the selected part. RT moves its slider.
+- **MIDI** accepts notes and CCs. Select **Learn** beside **Take slider** and move a CC knob or fader to use its full range. For a Traktor F1 or X1, select [MIDI mode](https://support.native-instruments.com/support/solutions/articles/69000880031-native-instruments-switching-your-controller-to-midi-mode) and check the port.
+- **X1 USB** targets the Traktor Kontrol X1 Mk1 through WinUSB on Windows or an accessible USB interface on Linux. Close other software using the device first. Physical support depends on firmware, drivers and the input port. Turn Left Browse to change sections and press it to cancel or return. Left Play starts or finishes recording.
 
 These are defaults. Earlier custom bindings stay in place. Use **Learn** for individual assignments or **Reset assignments** to restore all defaults.
 
@@ -206,11 +232,12 @@ The editable draft, the program playing and the saved song are separate states. 
 | Evaluation | [Audio client](src/lib/audio.ts) sends source, tempo and request identity to a persistent [engine](src/engine.ts). [Program preparation](src/lib/engine-program.ts) instruments loops and [mix gates](src/lib/mix.ts) in an evaluation copy. Source maps point back to the original text. |
 | Sound and feedback | The bundled interpreter queries pattern events and schedules Web Audio. [Live timing](src/lib/live.ts) maps the audio clock to beats and token ranges. Frame, channel and request checks discard stale results. |
 | Section switching | [Launch controls](src/ui/section-launch.ts) send a numeric cue. [Section clock](src/lib/section-clock.ts) splits live queries at launch and repeat boundaries and maps note times back to the running scheduler. The display waits for the output clock. |
+| Recording | [Capture](src/lib/take-capture.ts) follows audible section changes. The [live mixer](src/lib/take-live.ts) timestamps gestures. [Take editing](src/ui/take-editor.ts), [storage](src/lib/take-store.ts) and [pattern playback](src/lib/take-pattern.ts) share a [validated event format](src/lib/take.ts). |
 | Render | [Export dialog](src/ui/export-wav.ts) starts a separate engine frame. [Renderer](src/lib/render-audio.ts) queries the range, sorts onsets and schedules SuperDough on an offline audio context. [WAV encoder](src/lib/wav.ts) interleaves PCM. [Stem ZIP](src/lib/stem-zip.ts) collects independent passes. The frame is discarded after success, cancellation or failure. |
 | Local audio | [Waveform](src/ui/waveform.ts) draws cached peaks. [Recording](src/lib/recording.ts) owns clock and loop boundaries. [Stretch](src/lib/stretch.ts) prepares bounded pitch-preserved loops. |
 | Persistence | [Project](src/lib/project.ts), [file operations](src/ui/project-files.ts), [revision history](src/lib/history.ts) and [song registry](src/lib/registry.ts) keep independent recovery and transfer paths. |
 
-See the [source reading guide and exercises](LEARNING.md), [architecture](docs/ARCHITECTURE.md), [technical overview](docs/TECHNICAL-OVERVIEW.md), [DAW and IDE comparison](docs/REVIEW-0.21.md) and [Strudel research](docs/RESEARCH.md).
+See the [source reading guide and exercises](LEARNING.md), [architecture](docs/ARCHITECTURE.md), [technical overview](docs/TECHNICAL-OVERVIEW.md), [recording design and tests](docs/REVIEW-0.22.md), [DAW and IDE comparison](docs/REVIEW-0.21.md) and [Strudel research](docs/RESEARCH.md).
 
 ## Build and install from source
 
