@@ -56,9 +56,11 @@ function view(song: Song) {
         <label>Beats in A–B<input data-beats aria-label="Beats in A–B" type="number" min="1" max="512" value="4"></label>
         <button data-apply-bpm title="Set Code tempo from the selection"></button>
         <div class="reference-sync">
-          <label title="Play A–B with Code at the selected speed"><input type="checkbox" data-sync-code aria-describedby="ref-sync-status">Sync to Code</label>
+          <label title="Play A–B with Code. Device clocks align automatically. Use Offset for manual adjustment."><input type="checkbox" data-sync-code aria-describedby="ref-sync-status">Sync to Code</label>
+          <label data-fit-toggle hidden title="Align recorded attacks to the counted beats during sync. Uncheck to restore the original timing."><input type="checkbox" data-fit-beats aria-describedby="ref-fit-status">Fit beats</label>
           <label data-sync-adjust hidden title="Positive delays the reference. Negative plays it earlier.">Offset (ms)<input data-sync-offset type="number" min="-2000" max="2000" step="1" value="0" required></label>
           <span id="ref-sync-status" data-sync-status role="status"></span>
+          <span id="ref-fit-status" data-fit-status role="status"></span>
         </div>
       </div>
     </div>
@@ -116,6 +118,22 @@ export function createReference({ beforePlay, stopSync, setTempo, toast }: Actio
     return link.read(tempo, input("[data-sync-offset]").valueAsNumber, player);
   }
 
+  function showFit(armed: boolean, beats?: number) {
+    if (!player) return;
+    const box = input("[data-fit-beats]");
+    const status = field("[data-fit-status]");
+    const issue = beats ? player.fitIssue(beats) : "";
+    if (!armed) box.checked = false;
+    field("[data-fit-toggle]").hidden = !armed || !beats;
+    box.disabled = !!issue;
+    const result = player.fit(armed && box.checked && !issue ? beats : undefined);
+    wave?.showFit(result?.state === "fitted" ? result.fit : undefined);
+    status.dataset.state = !armed ? "off" : issue ? "disabled" : result?.state ?? "off";
+    status.textContent = !armed ? "" : issue ||
+      (result?.state === "fitted" ? result.fit.hits + "/" + beats + " beats · " + result.fit.maxMs + " ms max" :
+        result?.state === "steady" ? "Already steady" : result?.state === "weak" ? "No clear beat · unchanged" : "");
+  }
+
   function showSync() {
     if (!player || !root) return;
     const box = input("[data-sync-code]"), offset = input("[data-sync-offset]");
@@ -124,6 +142,7 @@ export function createReference({ beforePlay, stopSync, setTempo, toast }: Actio
     box.disabled = "reason" in tempo;
     if (!player.passage.loop) box.checked = false;
     field("[data-sync-adjust]").hidden = !box.checked;
+    showFit(box.checked, "beats" in tempo ? tempo.beats : undefined);
     const problem = "reason" in tempo ? tempo.reason :
       box.checked && !offset.validity.valid ? "Use −2000 to 2000 ms." : "";
     const state = problem ? "disabled" : !box.checked ? "off" :
@@ -313,6 +332,7 @@ export function createReference({ beforePlay, stopSync, setTempo, toast }: Actio
       filename = file.name;
       input("[data-beats]").value = "4";
       input("[data-sync-code]").checked = false;
+      input("[data-fit-beats]").checked = false;
       input("[data-sync-offset]").value = "0";
       tap = tapTempo();
       next.className = "reference-audio";
@@ -411,6 +431,7 @@ export function createReference({ beforePlay, stopSync, setTempo, toast }: Actio
       showSync();
     };
     input("[data-sync-offset]").oninput = () => { interrupt(); showSync(); };
+    input("[data-fit-beats]").onchange = () => { interrupt(); showSync(); };
     field("[data-apply-bpm]").onclick = () => {
       if (!player) return;
       const bpm = passageTempo(player.passage.a, player.passage.b, input("[data-beats]").valueAsNumber);

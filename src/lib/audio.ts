@@ -1,4 +1,7 @@
 import type { Cue, Jump } from "./section-clock";
+import type { Punch } from "./take-comp";
+import { leadStart } from "./punch-playback";
+import type { ReferenceSync } from "./reference-sync";
 import type { TakeMix } from "./take";
 import type { LayerChange, LayerPoint } from "./overdub";
 import type { LiveFrame, SourceRange } from "./live";
@@ -12,13 +15,7 @@ export type Hap = {
   ranges: SourceRange[];
   value: Record<string, unknown>;
 };
-type Link = {
-  bpm: number;
-  cps: number;
-  beats: number;
-  start(anchorMs: number): void;
-  stop(): void;
-};
+type Link = ReferenceSync;
 type Callbacks = {
   muted: (source: string, submitting?: boolean) => string[];
   ready: (names: RuntimeEntry[]) => void;
@@ -42,7 +39,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     playing = false,
     evaluating = false,
     request = 0;
-  let queued: { code: string; bpm: number; play: boolean; preview: boolean; start?: Cue } | undefined;
+  let queued: { code: string; bpm: number; play: boolean; preview: boolean; start?: Cue; region?: Punch } | undefined;
   let revision: { code: string; bpm: number } | undefined;
   let pendingPlay = false;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -50,10 +47,13 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   let audition = false;
   let link: Link | undefined;
   let linked = false;
+  let phase = 0, punching = false;
   function unlink() {
     const current = link;
     link = undefined;
     linked = false;
+    phase = 0;
+    punching = false;
     current?.stop();
   }
   const clearLive = () => callbacks.live(null, submitted);
@@ -107,7 +107,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     clearLive();
     update();
   }
-  function evaluate(code: string, bpm: number, play: boolean, preview = false, start?: Cue) {
+  function evaluate(code: string, bpm: number, play: boolean, preview = false, start?: Cue, region?: Punch) {
     if (code.length > PLAY_LIMIT) {
       callbacks.status("Playback and inspection support up to 60,000 characters.", true);
       return false;
@@ -117,24 +117,29 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     if (play) callbacks.beforePlay();
     if (evaluating || failed) {
       boot();
-      queued = { code, bpm, play, preview, start };
+      queued = { code, bpm, play, preview, start, region };
       update();
       callbacks.status("Restarting the engine…");
       return true;
     }
     if (!ready) {
-      queued = { code, bpm, play, preview, start };
+      queued = { code, bpm, play, preview, start, region };
       update();
       callbacks.status("Waiting for the engine…");
       return true;
     }
-    submit(code, bpm, play, false, preview, start);
+    submit(code, bpm, play, false, preview, start, region);
     return true;
   }
-  function submit(code: string, bpm: number, play: boolean, keepClock: boolean, preview = false, start?: Cue) {
+  function submit(code: string, bpm: number, play: boolean, keepClock: boolean, preview = false, start?: Cue, region?: Punch) {
+    if (punching) keepClock = false;
     callbacks.beforeSubmit?.();
     if (!keepClock || !play) unlink();
     if (play && !keepClock) link = callbacks.link?.(code, preview);
+    if (region) {
+      punching = !preview;
+      phase = preview ? region.from : leadStart(region);
+    }
     request++;
     submitted = code;
     audition = preview;
@@ -146,8 +151,13 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     if (!keepClock) callbacks.status(
       play ? "Evaluating and starting sound…" : "Querying cycles 0–4…",
     );
+    // A linked preview is a single pass of a slice starting at zero.
+    // Bound the query itself so lookahead cannot schedule a second lap.
+    const punch = preview && link && region ? { from: 0, to: region.to - region.from } :
+      punching ? region : undefined;
     frame.contentWindow?.postMessage(
-      { channel, type: "evaluate", code, bpm, play, request, keepClock, start, syncCps: link?.cps, muted: preview ? [] : callbacks.muted(code, true) },
+      { channel, type: "evaluate", code, bpm, play, request, keepClock, start, punch, preview,
+        syncCps: link?.cps, muted: preview || punching ? [] : callbacks.muted(code, true) },
       "*",
     );
     watchdog = setTimeout(() => {
@@ -167,6 +177,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       return;
     const data = event.data;
     if (data.type === "live" && data.request === request && playing) callbacks.live(data.frame, submitted);
+    if (data.type === "calibrate" && data.request === request && playing && linked) link?.sample(data.anchorMs);
     if (data.type === "written" && data.request === request && playing) callbacks.written?.(data.point);
     if (data.type === "committed" && data.request === request)
       callbacks.status("Switch already scheduled. Choose again after the change.");
@@ -180,7 +191,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       if (queued) {
         const next = queued;
         queued = undefined;
-        submit(next.code, next.bpm, next.play, false, next.preview, next.start);
+        submit(next.code, next.bpm, next.play, false, next.preview, next.start, next.region);
       }
     }
     if (data.type === "result" && data.request === request) {
@@ -200,7 +211,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
           return;
         }
         linked = true;
-        link.start(data.anchorMs);
+        link.start(data.anchorMs, phase);
       }
       callbacks.result(data.events, data.total, submitted);
       callbacks.status(

@@ -1,5 +1,7 @@
 import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini, strudelScope, Pattern, isControlName, getControlName } from "@strudel/web";
 import { SectionClock } from "./lib/section-clock";
+import { checkPunch, type Punch } from "./lib/take-comp";
+import { leadStart, punchQuery } from "./lib/punch-playback";
 import { readTake, takeLanesMatch, type Take } from "./lib/take";
 import { LiveDesk } from "./lib/take-live";
 import { overdubPlayer } from "./lib/overdub-player";
@@ -35,10 +37,16 @@ let desk: LiveDesk | undefined;
 let sourcePattern: any;
 let layer: ReturnType<typeof overdubPlayer> | undefined;
 let syncCps: number | undefined;
+let punch: Punch | undefined;
+let startCycle = 0;
+let calibratedAt = -Infinity;
 
 function stopMonitor() {
   desk = layer = sourcePattern = undefined;
   syncCps = undefined;
+  punch = undefined;
+  startCycle = 0;
+  calibratedAt = -Infinity;
   monitoring = false;
   hits = [];
   last = null;
@@ -59,16 +67,26 @@ function draw() {
     last = null;
     return;
   }
-  const cycle = segment.cycle + (now - segment.at) * segment.cps;
-  const song = sections.display(cycle, scheduler.lastEnd);
+  const elapsed = segment.cycle + (now - segment.at) * segment.cps;
+  // Share timing only. A fresh estimate corrects clock drift without
+  // coupling either audio context to the renderer's message cadence.
+  if (syncCps && now - calibratedAt >= .09) {
+    calibratedAt = now;
+    send("calibrate", { request: activeRequest, anchorMs: performance.timeOrigin + performance.now() - elapsed * 1000 / syncCps });
+  }
+  const cycle = elapsed + startCycle;
+  const song = sections.display(cycle, scheduler.lastEnd + startCycle);
   // Keep the display on the old bar until the boundary reaches the audio device.
   const barStart = Math.floor(song.cycle) - song.offset;
   hits = hits.filter(h => h.cycle >= song.since && (h.until > now || h.cycle + h.length > barStart));
   const visible = song.offset ? hits.map(h => ({ ...h, cycle: h.cycle + song.offset })) : hits;
-  const frame = playbackFrame(visible, now, song.cycle, segment.cps);
+  const frame = playbackFrame(visible, now, Math.max(0, song.cycle), segment.cps);
   if (frame) frame.clock = { cycle, since: song.since, offset: song.offset };
   if (frame && (song.state.shifted || song.state.pending)) frame.jump = song.state;
-  if (!frame || (frame.bar === last?.bar && frame.step === last.step && frame.bpm === last.bpm &&
+  const previous = last?.clock?.cycle ?? -1;
+  const boundary = punch && ((previous < 0 && Math.floor(previous * 4) !== Math.floor(cycle * 4)) ||
+    (previous < punch.from && cycle >= punch.from) || (previous < punch.to && cycle >= punch.to));
+  if (!frame || (!boundary && frame.bar === last?.bar && frame.step === last.step && frame.bpm === last.bpm &&
       frame.history.length === last.history.length && frame.active.length === last.active.length &&
       frame.active.every((hit, i) => hit.at === last!.active[i].at && hit.ranges === last!.active[i].ranges) &&
       JSON.stringify(frame.jump) === JSON.stringify(last.jump))) return;
@@ -109,7 +127,8 @@ async function boot() {
       const score = take ? takePattern(pattern, take) : pattern;
       const routed = new Pattern((state: Parameters<SectionClock["query"]>[1]) => {
         const live = state.controls.cyclist === "cyclist";
-        const events = layer && live ? layer.query(state) : sections.query(score, state);
+        const query = (arc: typeof state) => layer && live ? layer.query(arc) : sections.query(score, arc);
+        const events = punch && live ? punchQuery(state, punch, query, startCycle) : query(state);
         const output = desk && live ? desk.apply(events as any[]) : events;
         // A linked A–B pass has a fixed duration, even if the draft changes
         // tempo at an onset. Leave inspection, offline rendering and Code alone.
@@ -120,6 +139,7 @@ async function boot() {
       return routed.onTrigger((hap: any, _time: number, cps: number, at: number) => {
         if (revision !== activeRequest || !monitoring) return;
         const hit = scheduledHit(hap, at, cps, prefix.length, sourceSize, mix.position);
+        if (hit) hit.cycle += startCycle;
         if (hit) {
           hits.push(hit);
           if (hits.length > 2048) hits.shift();
@@ -148,14 +168,14 @@ window.addEventListener("message", async (event) => {
   if (type === "record" && request === activeRequest && monitoring && !desk && !layer) {
     // Capture starts on the existing scheduler. Session gates are now handled in
     // output time so one voice can be controlled across any number of jumps.
-    if (take) layer = overdubPlayer(sourcePattern, take, sections, event.data.origin);
+    if (take) layer = overdubPlayer(sourcePattern, take, sections, event.data.origin, punch);
     else desk = new LiveDesk(event.data.mix);
     mix.tagVoices();
     mix.set([]);
     return;
   }
   if (type === "write" && request === activeRequest && (desk || layer)) {
-    const point = (desk ?? layer)!.write(event.data.change, repl.scheduler.lastEnd);
+    const point = (desk ?? layer)!.write(event.data.change, repl.scheduler.lastEnd + startCycle);
     if (point) send("written", { request, point });
     return;
   }
@@ -164,7 +184,7 @@ window.addEventListener("message", async (event) => {
     return;
   }
   if (type === "jump" && request === activeRequest && monitoring && event.data.command) {
-    if (!sections.schedule(event.data.command, repl.scheduler.lastEnd)) send("committed", { request });
+    if (!sections.schedule(event.data.command, Math.max(punch?.from ?? 0, repl.scheduler.lastEnd + startCycle))) send("committed", { request });
     return;
   }
   if (type === "stop") {
@@ -186,7 +206,7 @@ window.addEventListener("message", async (event) => {
   compilingRequest = request;
   compilationLog = "";
   sourceSize = code.length;
-  const keepClock = event.data.keepClock === true && event.data.play && repl.scheduler.started && monitoring;
+  const keepClock = !punch && event.data.keepClock === true && event.data.play && repl.scheduler.started && monitoring;
   if (keepClock) {
     sections.apply(repl.scheduler.lastEnd);
     // Already queued hits belong to the previous source offsets.
@@ -205,6 +225,10 @@ window.addEventListener("message", async (event) => {
     repl.setCps(syncCps ?? programCps);
     const attached = readTake(code);
     take = attached?.take;
+    if (take && event.data.play && event.data.punch) {
+      punch = checkPunch(event.data.punch, take.length);
+      startCycle = event.data.preview ? 0 : leadStart(punch);
+    }
     mix = prepareProgram(code, event.data.muted);
     if (take) {
       if (!takeLanesMatch(take, mix.lanes)) throw Error("A recorded part has changed. Check the mix and controls in Edit take.");

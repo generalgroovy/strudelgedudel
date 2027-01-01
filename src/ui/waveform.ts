@@ -1,4 +1,5 @@
 import { buildWavePeaks, clamp, waveRange, waveTime, waveWindow, zoomAt, type WaveWindow } from "../lib/waveform";
+import type { BeatFit } from "../lib/reference-fit";
 import "../waveform.css";
 
 type Actions = {
@@ -8,7 +9,7 @@ type Actions = {
 type Peaks = Awaited<ReturnType<typeof buildWavePeaks>>;
 const cache = new WeakMap<AudioBuffer, NonNullable<Peaks>>();
 
-function draw(canvas: HTMLCanvasElement, peaks: Peaks, view: WaveWindow, rate: number, ruler: boolean) {
+function draw(canvas: HTMLCanvasElement, peaks: Peaks, view: WaveWindow, rate: number, ruler: boolean, fit?: BeatFit, start = 0) {
   const width = canvas.clientWidth, height = canvas.clientHeight;
   const ctx = canvas.getContext("2d");
   if (!width || !height || !ctx) return;
@@ -36,6 +37,23 @@ function draw(canvas: HTMLCanvasElement, peaks: Peaks, view: WaveWindow, rate: n
   }
   ctx.fillStyle = css.getPropertyValue("--line");
   ctx.fillRect(0, mid, width, 1);
+  // Number the attacks at their original sample positions. Keep the
+  // waveform unchanged and thin the labels when zoomed out.
+  if (fit) {
+    const beats = fit.anchors.length - 1;
+    const spacing = width * fit.frames / (beats * rate * view.span);
+    const stride = 2 ** Math.max(0, Math.ceil(Math.log2(24 / spacing)));
+    ctx.fillStyle = css.getPropertyValue("--warm");
+    for (let i = 0; i < beats; i += stride) {
+      const sample = (fit.anchors[i] + fit.frames) % fit.frames;
+      const x = Math.round((start + sample / rate - view.start) * width / view.span);
+      if (x < 0 || x >= width) continue;
+      ctx.globalAlpha = .3;
+      ctx.fillRect(x, top, 1, height - top);
+      ctx.globalAlpha = 1;
+      ctx.fillText(String(i + 1), x + 3, height - 5);
+    }
+  }
   if (!peaks) return;
   const data = peaks(view.start * rate, view.span * rate, canvas.width);
   const step = width / canvas.width, scale = (height - top - 2) / 2;
@@ -92,6 +110,7 @@ export function createWaveform(parent: HTMLElement, buffer: AudioBuffer, actions
   const button = (zoom: string) => get<HTMLButtonElement>(`[data-wave-zoom="${zoom}"]`);
   const whole = { start: 0, span: duration };
   let view = whole, start = 0, end = duration, looping = false, position = 0;
+  let fit: BeatFit | undefined;
   let redraw = 0, mapDirty = true, peaks: Peaks = cache.get(buffer);
   const cancel = new AbortController();
   const fraction = (time: number) => (time - view.start) / view.span;
@@ -129,7 +148,7 @@ export function createWaveform(parent: HTMLElement, buffer: AudioBuffer, actions
     if (redraw) return;
     redraw = requestAnimationFrame(() => {
       redraw = 0;
-      draw(canvas, peaks, view, sampleRate, true);
+      draw(canvas, peaks, view, sampleRate, true, fit, start);
       if (mapDirty && !map.hidden) {
         draw(overview, peaks, whole, sampleRate, false);
         mapDirty = false;
@@ -290,6 +309,13 @@ export function createWaveform(parent: HTMLElement, buffer: AudioBuffer, actions
   }
   return {
     setRange, setPosition,
+    showFit(next?: BeatFit) {
+      if (fit === next) return;
+      fit = next;
+      if (fit) canvas.dataset.fitted = String(fit.anchors.length - 1);
+      else delete canvas.dataset.fitted;
+      schedule(false);
+    },
     revealRange() {
       if (start < view.start || end > view.start + view.span)
         pan((start + end - view.span) / 2);

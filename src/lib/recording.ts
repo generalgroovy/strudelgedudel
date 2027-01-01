@@ -1,6 +1,8 @@
 import { loopDelay } from "./reference";
 import { audibleTime } from "./live";
 import { syncStart } from "./reference-sync";
+import { PlaybackCalibration } from "./clock-follow";
+import { fitBeats, renderFit, sourcePhase, type BeatFit } from "./reference-fit";
 import { stretchPassage } from "./stretch";
 
 const MiB = 1024 * 1024;
@@ -64,22 +66,56 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
   const duration = buffer?.duration ?? media.duration;
   let passage: Passage = { a: 0, b: duration, loop: false, rate: 1, pitch: true };
   let source: AudioBufferSourceNode | undefined;
-  let cache: { a: number; b: number; rate: number; audio: AudioBuffer } | undefined;
+  let cache: { a: number; b: number; rate: number; fit?: BeatFit; audio: AudioBuffer } | undefined;
+  let analysis: { beats: number; result: ReturnType<typeof fitBeats> } | undefined;
+  let playingFit: BeatFit | undefined;
+  let tracker: PlaybackCalibration | undefined;
   let offset = 0, when = 0, speed = 1, token = 0;
   let active = false, preparing = false, streaming = false;
   let timer: number | undefined;
 
   const modeFor = () => playbackMode(!!buffer, passage, buffer && buffer.sampleRate * buffer.numberOfChannels * 4);
 
+  function fitIssue(beats: number) {
+    if (!buffer || !passage.loop || modeFor() === "stream") return "Select a decoded loop.";
+    if (!Number.isInteger(beats) || beats < 3) return "Count at least 3 beats.";
+    const seconds = passage.b - passage.a;
+    if (seconds > 60 + 1e-9) return "Select up to 60 seconds.";
+    const longest = passage.pitch ? Math.max(seconds, seconds / passage.rate) : seconds;
+    if (longest * buffer.sampleRate * buffer.numberOfChannels * 4 > 64 * MiB) return "Shorten A–B to fit beats.";
+    return "";
+  }
+
+  function fit(beats?: number) {
+    if (!buffer || !beats || fitIssue(beats)) {
+      analysis = undefined;
+      if (cache?.fit) cache = undefined;
+      return;
+    }
+    if (analysis?.beats !== beats) {
+      const { a, b } = passage, sr = buffer.sampleRate;
+      const input = channels(buffer).map(channel => channel.subarray(Math.round(a * sr), Math.round(b * sr)));
+      analysis = { beats, result: fitBeats(input, sr, beats) };
+      if (cache?.fit) cache = undefined;
+    }
+    return analysis.result;
+  }
+
   function position() {
     if (streaming) return Math.min(duration, media.currentTime);
     if (!source || !context) return offset;
     // Match Set A/B and the playhead to device presentation time when the browser supplies it.
-    return recordingPosition(passage, offset, (audibleTime(context) - when) * speed, duration);
+    const now = audibleTime(context);
+    const time = recordingPosition(passage, offset, (tracker?.elapsed(now) ?? now - when) * speed, duration);
+    if (!playingFit || !source.buffer) return time;
+    const span = passage.b - passage.a;
+    return passage.a + span * sourcePhase(playingFit, (time - passage.a) / span, source.buffer.length);
   }
 
   function stop() {
     offset = position();
+    tracker = undefined;
+    playingFit = undefined;
     token++;
     active = preparing = streaming = false;
     clearTimeout(timer);
@@ -107,20 +143,27 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
     else { stop(); offset = duration; redraw(); }
   };
 
-  async function stretch(ctx: AudioContext, input: AudioBuffer, { a, b, rate }: Passage, stale: () => boolean) {
-    if (cache && a === cache.a && b === cache.b && rate === cache.rate) return cache.audio;
+  async function stretch(ctx: AudioContext, input: AudioBuffer, { a, b, rate, pitch }: Passage, stale: () => boolean, plan?: BeatFit) {
+    // When Keep pitch is off, fit at the original rate and let the audio node
+    // change pitch with speed. Never retain a separate buffer for each option.
+    const factor = pitch ? rate : 1;
+    if (cache && a === cache.a && b === cache.b && factor === cache.rate && plan === cache.fit) return cache.audio;
     cache = undefined;
     const sr = input.sampleRate, first = Math.round(a * sr), last = Math.round(b * sr);
-    const audio = ctx.createBuffer(input.numberOfChannels, Math.round((last - first) / rate), sr);
+    const audio = ctx.createBuffer(input.numberOfChannels, Math.round((last - first) / factor), sr);
     const selected = channels(input).map(data => data.subarray(first, last));
-    if (!await stretchPassage(selected, channels(audio), sr, stale)) return;
-    cache = { a, b, rate, audio };
+    const ready = plan ? await renderFit(selected, channels(audio), sr, plan, stale) :
+      await stretchPassage(selected, channels(audio), sr, stale);
+    if (!ready || stale()) return;
+    cache = { a, b, rate: factor, fit: plan, audio };
     return audio;
   }
 
-  async function start(id: number, anchorMs?: number) {
+  async function start(id: number, anchorMs?: number, phaseSeconds = 0) {
     const stale = () => token !== id;
     const mode = modeFor();
+    const plan = anchorMs !== undefined && analysis?.result.state === "fitted" ? analysis.result.fit : undefined;
+    const prepared = mode === "stretch" || !!plan;
     try {
       if (!context || !buffer || !gain || mode === "stream") {
         if (anchorMs !== undefined) throw Error("Sync requires decoded audio.");
@@ -130,17 +173,17 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
         if (!stale()) schedule();
         return;
       }
-      preparing = anchorMs !== undefined || (mode === "stretch" && !cache);
+      preparing = anchorMs !== undefined || (prepared && (!cache || cache.fit !== plan));
       if (context.state !== "running") await context.resume();
       if (stale()) return;
-      const audio = mode === "stretch" ? await stretch(context, buffer, passage, stale) : buffer;
+      const audio = prepared ? await stretch(context, buffer, passage, stale, plan) : buffer;
       if (!audio || stale()) return;
       const { a, b, rate, loop } = passage;
       const next = context.createBufferSource();
       next.buffer = audio;
       next.loop = loop;
-      next.loopStart = mode === "stretch" ? 0 : a;
-      next.loopEnd = mode === "stretch" ? audio.duration : b;
+      next.loopStart = prepared ? 0 : a;
+      next.loopEnd = prepared ? audio.duration : b;
       next.onended = () => {
         if (stale()) return;
         stop();
@@ -151,15 +194,17 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
       // Take the clock sample after resume and stretching. Either can outlast the first beat.
       const sync = anchorMs === undefined ? undefined : syncStart(passage, anchorMs,
         performance.timeOrigin + performance.now(), audibleTime(context), context.currentTime, context.sampleRate,
-        mode === "stretch" ? audio.duration : undefined);
-      next.playbackRate.value = sync?.rate ?? (mode === "stretch" ? 1 : rate);
-      speed = mode === "stretch" ? (b - a) * next.playbackRate.value / audio.duration : next.playbackRate.value;
+        prepared ? audio.duration : undefined, phaseSeconds);
+      next.playbackRate.value = sync?.rate ?? (prepared ? 1 : rate);
+      speed = prepared ? (b - a) * next.playbackRate.value / audio.duration : next.playbackRate.value;
       when = sync?.when ?? context.currentTime;
       offset = sync?.offset ?? offset;
       next.connect(gain);
-      try { next.start(when, sync?.start ?? (mode === "stretch" ? (offset - a) / speed : offset)); }
+      try { next.start(when, sync?.start ?? (prepared ? (offset - a) / speed : offset)); }
       catch (error) { next.disconnect(); throw error; }
       source = next;
+      tracker = sync ? new PlaybackCalibration(next, sync.when, sync.target) : undefined;
+      playingFit = plan;
       preparing = false;
       redraw();
     } catch {
@@ -169,7 +214,9 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
 
   function update(next: Passage, at = position(), play = active) {
     stop();
-    if (next.a !== passage.a || next.b !== passage.b || next.rate !== passage.rate) cache = undefined;
+    if (next.a !== passage.a || next.b !== passage.b || !next.loop) analysis = undefined;
+    if (next.a !== passage.a || next.b !== passage.b || next.rate !== passage.rate || next.pitch !== passage.pitch || !next.loop)
+      cache = undefined;
     passage = next;
     media.playbackRate = next.rate;
     media.preservesPitch = next.pitch;
@@ -182,17 +229,18 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
   }
 
   return {
-    duration, buffer, media, position, update,
+    duration, buffer, media, position, update, fit, fitIssue,
     get mode() { return modeFor(); },
     get active() { return active; },
     get preparing() { return preparing; },
     get passage() { return passage; },
-    startSynced(anchorMs: number) {
+    correctSync(anchorMs: number) { tracker?.sample(anchorMs); },
+    startSynced(anchorMs: number, phaseSeconds = 0) {
       stop();
       if (!passage.loop || !Number.isFinite(anchorMs)) { failed(); redraw(); return; }
       offset = passage.a;
       active = true;
-      void start(token, anchorMs);
+      void start(token, anchorMs, phaseSeconds);
       redraw();
     },
     volume(value: number) {
@@ -203,6 +251,7 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
     dispose() {
       stop();
       cache = undefined;
+      analysis = undefined;
       gain?.disconnect();
       void context?.close();
       media.onended = media.onplaying = media.onseeked = media.onratechange = null;

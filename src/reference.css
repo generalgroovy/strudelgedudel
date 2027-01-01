@@ -90,10 +90,11 @@
   min-width: 0; font-size: 12px; color: var(--muted);
 }
 .transcribe .reference-row .reference-sync label { margin: 0; }
-.transcribe .reference-row .reference-sync [data-sync-code] { width: 15px; padding: 0; }
+.transcribe .reference-row .reference-sync [type="checkbox"] { width: 15px; padding: 0; }
 .transcribe .reference-row .reference-sync [data-sync-offset] { width: 78px; }
-.transcribe .reference-sync [data-state="disabled"] { color: var(--warm); }
-.transcribe .reference-sync :is([data-state="playing"], [data-state="starting"]) { color: var(--mint); }
+.transcribe .reference-sync :is([data-state="disabled"], [data-state="weak"]) { color: var(--warm); }
+.transcribe .reference-sync :is([data-state="playing"], [data-state="starting"], [data-state="fitted"]) { color: var(--mint); }
+.transcribe .reference-sync [data-fit-status]:empty { display: none; }
 .reference-copy { min-width: 0; overflow-wrap: anywhere; }
 .reference-copy :is(h2,h3,h4) { margin: 0; }
 .reference-copy .example { white-space: pre-wrap; overflow-wrap: anywhere; }
