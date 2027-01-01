@@ -196,6 +196,13 @@ export function createEditor(parent: HTMLElement, stage: HTMLElement, source: st
     if (range.from === 0) view.scrollDOM.scrollTop = 0;
   }
   return {
+    cursor: () => view.state.selection.main.head,
+    applySongEdit(source: string, plan: { changes: { from: number; to: number; insert: string }[]; position: number }) {
+      if (view.state.doc.toString() !== source) throw Error("The draft changed. Try again.");
+      view.dispatch({ changes: plan.changes, selection: { anchor: plan.position },
+        annotations: isolateHistory.of("full"), userEvent: "input.parts", scrollIntoView: true });
+      view.focus();
+    },
     addParts(ids: Part[], rhythm: SongSetup["rhythm"]) {
       try {
         const { changes, position } = addParts(view.state.doc.toString(), ids, rhythm);

@@ -22,21 +22,22 @@ export function transportMeter() {
 
 // A preview can decorate its own example. Never apply those offsets to the draft.
 export function previewTarget(button: HTMLElement, source: string) {
-  const row = button.closest(".reference-row")!;
+  const row = button.closest(".reference-row") ?? button;
   const pane = row.closest(".pane")!;
   const { action, subject, effect } = button.dataset;
   let highlight: Element | null;
-  let previous = "";
+  let previous = "", label = "";
   function bind(next: HTMLElement) {
     button = next;
-    const example = button.closest(".reference-row")!.querySelector("pre code");
+    label = button.textContent ?? "Preview";
+    const example = button.closest(".reference-row")?.querySelector("pre code");
     highlight = example?.textContent === source ? example : null;
     previous = "";
     button.setAttribute("aria-pressed", "true");
     button.textContent = "End";
   }
   bind(button);
-  const title = row.querySelector("h3, h4, .function-signature")?.textContent?.trim() || "Example";
+  const title = button.dataset.previewTitle || row.querySelector("h3, h4, .function-signature")?.textContent?.trim() || "Example";
   return {
     source, get button() { return button; }, title,
     rebind(container: HTMLElement) {
@@ -65,7 +66,7 @@ export function previewTarget(button: HTMLElement, source: string) {
     },
     clear() {
       button.setAttribute("aria-pressed", "false");
-      button.textContent = "Preview";
+      button.textContent = label;
       if (highlight && previous) highlight.textContent = source;
     },
   };

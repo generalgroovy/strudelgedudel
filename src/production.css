@@ -1,0 +1,57 @@
+/* A single optional rail in each Code pane. The document always gets its own scroll area. */
+.editor-heading :is([data-action="parts"],[data-action="sections"])[aria-expanded="true"] { color: var(--mint); background: var(--active); border-color: var(--focus); }
+[data-action="parts"].mix-active::after { content: ""; display: inline-block; margin-left: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--warm); vertical-align: middle; }
+.part-mixer { order: 1; flex: 0 0 clamp(224px, 28cqw, 288px); min-height: 0; min-width: 0; background: var(--surface); border-left: 1px solid var(--line); font-size: 12px; }
+.part-listing { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.mix-head, .form-head, .part-edit-tools, .section-tools, .section-routing { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.mix-head, .form-head { justify-content: space-between; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.mix-row { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) repeat(4, 25px); gap: 3px; padding: 3px 6px; }
+.part-mixer :is(button,input,select) { font-size: 12px; padding: 4px; min-height: 26px; min-width: 0; line-height: 1.15; }
+.part-mixer [data-action="edit-part"] { font-size: 16px; padding: 0; }
+.mix-head button, .form-head button, .part-edit-tools button, .section-routing button { padding-inline: 8px; }
+.mix-head [data-action="add-parts"], .form-head button { color: var(--mint); }
+.mix-head [data-action="reset-mix"] { background: transparent; border-color: transparent; color: var(--muted); }
+.mix-rows { overflow: auto; overscroll-behavior: contain; padding-block: 4px; }
+.mix-pages { display: flex; align-items: center; justify-content: space-evenly; gap: 4px; padding: 3px; font-size: 12px; color: var(--muted); }
+.mix-pages button { padding: 1px 8px; }
+.mix-rows p { margin: 6px 10px; font-size: 12px; color: var(--muted); }
+.mix-row [data-action="go-part"] { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--mono); border-color: transparent; background: transparent; }
+.mix-row.off [data-action="go-part"] { color: var(--muted); opacity: .7; }
+.mix-row:hover { background: var(--hover); }
+.mix-row button[data-action="mute"][aria-pressed="true"] { background: var(--warm); color: #281e14; }
+.mix-row button[data-action="solo"][aria-pressed="true"] { background: var(--mint); color: #0c211a; }
+.mix-row.commented [data-action="go-part"] { color: var(--muted); text-decoration: line-through; }
+.mix-row [data-action="restore-part"] { grid-column: span 3; }
+.mix-row:has(.mix-edit) { background: var(--active); }
+.mix-edit { grid-column: 1 / -1; display: grid; gap: 7px; padding: 2px 3px 6px; }
+.part-edit-tools button { flex: 1; }
+.part-control { display: grid; grid-template-columns: 1fr auto; gap: 2px 4px; align-items: center; }
+.part-control label { display: flex; flex-direction: row; align-items: center; justify-content: space-between; font-size: 12px; margin: 0; gap: 4px; }
+.part-mixer .part-control input[type="number"] { width: 76px; }
+.part-control [type="range"] { grid-column: 1 / -1; width: 100%; min-height: 14px; padding: 0; margin: 0; accent-color: var(--mint); }
+.part-control button { width: 25px; }
+.code-form { overflow: auto; height: 100%; overscroll-behavior: contain; }
+.code-form > :is(button,p) { margin: 8px; }
+.code-form p, .form-head, .form-row small { font-size: 12px; color: var(--muted); }
+.form-rows { max-height: max(115px, 50%); overflow: auto; padding: 4px; }
+.form-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px; padding: 2px 0 2px 4px; border-left: 2px solid transparent; }
+.form-row.now { border-color: var(--mint); }
+.form-row [data-action="form-select"] { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: transparent; border-color: transparent; }
+.form-row [data-action="form-select"]:hover { background: var(--hover); }
+.form-row span, .section-routing button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.form-row [aria-pressed=true], .section-routing button[aria-pressed=true] { border-color: var(--focus); background: var(--active); color: var(--mint); }
+.form-row [data-action="preview-code-section"] { min-width: 28px; }
+.section-settings { border-top: 1px solid var(--line); padding: 8px; display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; }
+.section-fields { display: grid; grid-template-columns: minmax(0, 1fr) 60px; gap: 6px; }
+.section-fields label { min-width: 0; font-size: 12px; }
+.section-fields input { display: block; width: 100%; margin-top: 4px; }
+.section-settings .section-tools { gap: 3px; }
+.section-tools button { flex: auto; padding-inline: 3px; }
+.section-routing button { max-width: 100%; font-family: var(--mono); color: var(--muted); }
+.section-routing .commented { text-decoration: line-through; }
+@container (max-width: 550px) {
+  .editor-mount:has(.part-mixer:not([hidden])) { flex-direction: column; min-height: 232px; }
+  .part-mixer { order: 0; flex: 0 0 clamp(110px, 46%, 190px); border: 0; border-bottom: 1px solid var(--line); }
+  .mix-head, .form-head { padding-block: 4px; }
+  .editor-mount .cm-editor { min-height: 0; }
+}

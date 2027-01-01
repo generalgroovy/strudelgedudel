@@ -1,3 +1,5 @@
+import { exportWav } from "./ui/export-wav";
+import { songForm } from "./lib/song-form";
 import { createReference } from "./ui/reference";
 import { createPractice } from "./ui/practice";
 import "./style.css";
@@ -34,13 +36,8 @@ import { normalizeCodeFormat, type CodeFormat } from "./lib/format-code";
 import type { CompileProblem } from "./lib/diagnostics";
 import { paintPlayer, playerView, uniqueRanges } from "./ui/player";
 import type { LiveFrame } from "./lib/live";
-import {
-  defaultSong,
-  normalizeSong,
-  compileSong,
-  presets,
-  type Song,
-} from "./lib/song";
+import { defaultSong, type Song } from "./lib/song";
+import { createArrangement, songView } from "./ui/arrangement";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { bundledSongs } from "./data/registry";
 import { openSongPicker } from "./ui/new-song";
@@ -77,7 +74,6 @@ import {
   detailView,
   editorView,
   lessonState,
-  songView,
   researchView,
   replView,
 } from "./ui/views";
@@ -231,7 +227,17 @@ const narrowViewport = matchMedia("(max-width:760px)");
 $("#app").innerHTML = studioToolbar(viewOptions("lessons"), displayMode);
 $<HTMLInputElement>('.global-tempo input').value = String(bpm);
 const workspace = $("#workspace");
-const mixer = createMixer(workspace, () => code);
+const mixer = createMixer(workspace, {
+  draft: () => code, notify: toast, preview: previewExample,
+  editor: el => editors.get(getPanel(el)?.id ?? ""),
+  mutate(el, source, plan, reason) {
+    const editor = editors.get(getPanel(el)?.id ?? "");
+    if (!editor || source !== code) throw Error("The draft changed. Try again.");
+    if (preview?.button.dataset.action === "preview-code-section") stopPlayback();
+    projectFiles.checkpoint(reason);
+    editor.applySongEdit(source, plan);
+  },
+});
 workspace.addEventListener("toggle", event => {
   const el = event.target;
   // CodeMirror renders suggestions under document.body. Cancel even pending queries
@@ -242,6 +248,13 @@ workspace.addEventListener("toggle", event => {
 }, true);
 const projectFiles = createProjectFiles({ store, current: currentProject, apply: applyDraft, notify: toast, status, download });
 const { save, rememberDraft } = projectFiles;
+const arrangement = createArrangement({
+  get: () => song,
+  set(next) { song = next; syncReferenceFields(); },
+  save, checkpoint: projectFiles.checkpoint, remember: projectFiles.rememberProject,
+  refresh: refreshSong, preview: previewExample, load: loadCode, notify: toast,
+  stopPreview() { if (preview?.button.closest(".arrangement")) stopPlayback(); },
+});
 $("#recover-registry").hidden = registry.backup === null;
 if (firstBuild && !store.protectedData) save();
 const optionsPanel = $("#workspace-options");
@@ -352,6 +365,7 @@ function updateTransport() {
   if (apply.textContent !== labelApply) {
     apply.textContent = labelApply;
     apply.setAttribute("aria-label", preview ? "Play draft" : "Apply edits");
+    apply.title = preview ? "Start Code from the beginning" : "Apply on the running clock (Ctrl+Shift+Enter)";
   }
 }
 function paintProblems(scroll = false) {
@@ -372,6 +386,7 @@ function paintProblems(scroll = false) {
 }
 function paintPlayback() {
   const dirty = playing && code !== liveSource;
+  mixer.showBar(!preview && !dirty && playing ? liveFrame?.bar : undefined, code);
   const ranges = !preview && !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
   if (preview && liveFrame && preview.source === liveSource) {
     const active = uniqueRanges(liveFrame.active, liveSource.length);
@@ -421,6 +436,14 @@ function stopPlayback() {
   reference.pause();
   status("Stopped.");
 }
+function openWavExport() {
+  const form = songForm(code);
+  const title = savedSongs.find(entry => entry.code === code)?.title ??
+    (isLoopDraft() ? loop.title : fullEditions.has(code) ? starter.title : "strudelgedudel");
+  const bars = isLoopDraft() ? loop.beats / 4 : !form.playingOther && form.sections.length
+    ? form.sections.reduce((sum, section) => sum + section.cycles, 0) : 4;
+  exportWav({ code, bpm, name: title, bars, muted: mixer.blocked(code) }, toast);
+}
 function togglePlayback() {
   if (playing || evaluating) stopPlayback();
   else audio.evaluate(code, bpm, true);
@@ -461,7 +484,7 @@ const controllers = createControllers(readStorage(controllerStorage), bindings =
   if (document.querySelector("dialog[open]")) return;
   if (action === "play") togglePlayback();
   if (action === "stop") stopPlayback();
-  if (action === "apply") audio.evaluate(code, bpm, true);
+  if (action === "apply") audio.apply(code, bpm);
   if (action === "slower" || action === "faster") {
     const next = bpm + (action === "slower" ? -1 : 1);
     if (next >= 30 && next <= 240) changeTempo(next);
@@ -596,6 +619,7 @@ function changeLoop(edit: () => void, tempoOnly = false) {
 }
 function editSource(value: string, id: string, changes: ChangeSet) {
   if (value === code) return;
+  if (preview?.button.dataset.action === "preview-code-section") stopPlayback();
   code = value;
   syncCode(id, changes);
   if (inspected && !eventsStale) {
@@ -919,12 +943,23 @@ function navigate(item: Destination) {
     }
     return;
   }
+  if (target === "export-wav") return openWavExport();
   if (target === "history") return projectFiles.command("history");
   if (target === "new") return startNewSong();
   if (target === "save") return $('[data-action="save-version"]').click();
   if (target === "workspace") return optionsPanel.showPopover();
   if (target === "reference") return $('[data-action="transcribe"]').click();
   if (target === "editor") return targetEditor()?.focus();
+  if (target === "sections") {
+    if (!targetEditor()) return;
+    const button = paneElements.get(activeId)!.querySelector<HTMLButtonElement>('[data-action="sections"]')!;
+    if (button.getAttribute("aria-expanded") !== "true") button.click();
+    return button.focus();
+  }
+  if (target === "edit-part" || target === "comment-part") {
+    if (targetEditor()) mixer.atCursor(paneElements.get(activeId)!, target === "comment-part");
+    return;
+  }
   if (target === "inspect") return inspectDraft();
   if (target === "parts" || target === "add-parts" || target === "reset-mix") {
     if (!targetEditor()) return;
@@ -1069,40 +1104,6 @@ function refreshSong(exceptId?: string) {
       (p) => ["song", "track", "section"].includes(p.view) && p.id !== exceptId,
     )
     .forEach(renderBody);
-  // Refresh derived labels in the actively edited pane without replacing its input or caret.
-  $$(".song-card").forEach((card) => {
-    const trackId =
-      card.querySelector<HTMLElement>("[data-track]")?.dataset.track;
-    const sectionId =
-      card.querySelector<HTMLElement>("[data-section]")?.dataset.section;
-    const entry = trackId
-      ? song.tracks.find((t) => t.id === trackId)
-      : song.sections.find((s) => s.id === sectionId);
-    if (entry) card.querySelector("h3")!.textContent = entry.name;
-    card
-      .querySelectorAll<HTMLInputElement>("[data-route-track]")
-      .forEach((input) => {
-        const name = song.tracks.find(
-          (t) => t.id === input.dataset.routeTrack,
-        )?.name;
-        if (name && input.nextSibling) input.nextSibling.textContent = name;
-      });
-  });
-  $$<HTMLSelectElement>(
-    '[data-field="voice-choice"], [data-field="section-choice"]',
-  ).forEach((select) => {
-    const entries =
-      select.dataset.field === "voice-choice" ? song.tracks : song.sections;
-    [...select.options].forEach((option) => {
-      const entry = entries.find((e) => e.id === option.value);
-      if (entry) option.textContent = entry.name;
-    });
-  });
-  const cycles = song.sections.reduce((n, s) => n + s.cycles, 0);
-  $$(".arrangement-duration").forEach(
-    (el) =>
-      (el.textContent = `${cycles} cycles · ${Math.round((cycles * 240) / song.bpm)} seconds per arrangement`),
-  );
 }
 function syncReferenceFields() {
   $$<HTMLInputElement>("[data-reference]").forEach((el) => {
@@ -1181,6 +1182,7 @@ workspace.addEventListener("focusin", (event) => {
 document.addEventListener("keydown", (event) => {
   const el = event.target as HTMLElement,
     id = el.dataset.dividerId;
+  if (el.matches('.arr-grid [data-route-track]') && arrangement.keydown(event)) return;
   if (el.matches(".drum-pad") && !event.ctrlKey && !event.altKey && !event.metaKey && focusDrumPad(el, event.key, (drum, index) => {
     const p = getPanel(el);
     if (!p) return;
@@ -1228,6 +1230,15 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (target.closest("dialog[open]")) return;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && target.closest(".editor-mount .cm-content") &&
+      ((!event.shiftKey && event.code === "Period") || (event.shiftKey && event.code === "Slash"))) {
+    const pane = getPanel(target as HTMLElement);
+    if (!pane) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) mixer.atCursor(paneElements.get(pane.id)!, event.code === "Slash");
+    return;
+  }
   if (event.key === "Escape") {
     if (document.querySelector(":popover-open")) return;
     const menu = document.querySelector<HTMLDetailsElement>(".pane-menu[open]");
@@ -1252,7 +1263,9 @@ window.addEventListener("keydown", event => {
     if (target.closest(".practice-editor")) return;
     event.preventDefault();
     event.stopPropagation();
-    audio.evaluate(code, bpm, true);
+    if (event.repeat) return;
+    if (event.shiftKey) audio.apply(code, bpm);
+    else audio.evaluate(code, bpm, true);
   } else if (event.key === "Escape" && !optionsPanel.matches(":popover-open")) {
     stopPlayback();
   } else if (event.code === "Space" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
@@ -1352,35 +1365,7 @@ document.addEventListener("input", (event) => {
       if (duration && timeline.length) duration.textContent = `${clockTime(timeline.at(-1)!.endSeconds)} at ${normalized.bpm} BPM`;
     }
   }
-  if (field === "song-title") {
-    song.title = el.value;
-    save();
-    refreshSong(p?.id);
-  }
-  if (field === "song-bpm") {
-    song.bpm = tempo(el.value);
-    save();
-    refreshSong(p?.id);
-  }
-  if (el.dataset.track && field) {
-    const t = song.tracks.find((t) => t.id === el.dataset.track);
-    if (!t) return;
-    if (field === "name" || field === "pattern" || field === "sound")
-      t[field] = el.value;
-    if (field === "gain")
-      t.gain = Math.max(0, Math.min(1, Number(el.value) || 0));
-    save();
-    refreshSong(p?.id);
-  }
-  if (el.dataset.section && field) {
-    const s = song.sections.find((s) => s.id === el.dataset.section);
-    if (!s) return;
-    if (field === "name") s.name = el.value;
-    if (field === "cycles")
-      s.cycles = Math.max(1, Math.min(64, Math.round(Number(el.value) || 1)));
-    save();
-    refreshSong(p?.id);
-  }
+  if (p && arrangement.input(el, p)) return;
   if (el.dataset.reference) {
     const field = el.dataset.reference as keyof Song["reference"];
     song.reference[field] = el.value;
@@ -1476,27 +1461,7 @@ document.addEventListener("change", (event) => {
   if ((field === "registry-origin" || field === "study-part") && p) changePanel(p, { category: el.value });
   if ((field === "voice-choice" || field === "section-choice") && p)
     changePanel(p, { subject: el.value });
-  if (field === "song-preset") {
-    const preset = presets.find((v) => v.id === el.value);
-    if (preset) {
-      projectFiles.checkpoint("Before arrangement change");
-      song = normalizeSong(preset.song);
-      save();
-      refreshSong();
-      syncReferenceFields();
-    }
-  }
-  if (el.dataset.routeSection) {
-    const section = song.sections.find((s) => s.id === el.dataset.routeSection),
-      track = el.dataset.routeTrack!;
-    if (section) {
-      section.tracks = el.checked
-        ? [...new Set([...section.tracks, track])]
-        : section.tracks.filter((t) => t !== track);
-      save();
-      refreshSong(p?.id);
-    }
-  }
+  if (p && arrangement.change(el, p)) return;
 });
 
 function locateToken(el: HTMLElement) {
@@ -1529,6 +1494,9 @@ document.addEventListener("click", (event) => {
   if (optionsPanel.contains(el)) optionsPanel.hidePopover();
   if ($("#more-tools").contains(el)) $("#more-tools").hidePopover();
   if (name && projectFiles.command(name)) return;
+  if (p && arrangement.command(el, p)) return;
+  if (mixer.command(el)) return;
+  if (name === "export-wav") return openWavExport();
   if (name === "back-functions") openTool("functions");
   if (name === "open-tool") {
     const view = el.dataset.tool as PanelView;
@@ -1538,12 +1506,15 @@ document.addEventListener("click", (event) => {
   if (name === "navigate") goTo();
   if (name === "mix-prev" || name === "mix-next") mixer.page(el, name === "mix-next" ? 1 : -1);
   if (name === "outline") goTo("Draft");
-  if (name === "parts") {
+  if (name === "parts" || name === "sections") {
     if (p) editors.get(p.id)?.closeSuggestions();
     mixer.togglePanel(el);
   }
   if (name === "add-parts" && p) {
-    openSongPicker({ insert: (ids, rhythm) => editors.get(p.id)?.addParts(ids, rhythm) });
+    openSongPicker({ insert: (ids, rhythm) => {
+      projectFiles.checkpoint("Before adding parts");
+      return editors.get(p.id)?.addParts(ids, rhythm);
+    } });
   }
   if (name === "go-part" && subject && p) {
     const lane = mixer.find(subject);
@@ -1714,7 +1685,7 @@ document.addEventListener("click", (event) => {
   if (name === "locate-token" && event.detail === 0) locateToken(el);
   if (name === "toggle-play") togglePlayback();
   if (name === "apply-edits") {
-    audio.evaluate(code, bpm, true);
+    audio.apply(code, bpm);
     (editors.get(activeId) || editors.values().next().value)?.focus();
   }
   if (name === "inspect") inspectDraft();
@@ -1761,76 +1732,6 @@ document.addEventListener("click", (event) => {
     paneElements.get(p.id)?.querySelector<HTMLElement>(`[data-action="lesson-complete"][data-subject="${CSS.escape(subject)}"]`)?.focus({ preventScroll: true });
   }
   if (name === "all-docs" && p) changePanel(p, { subject: undefined });
-  if (name === "add-track") {
-    if (song.tracks.length >= 12) {
-      toast("An arrangement can contain up to 12 voices.");
-      return;
-    }
-    song.tracks.push({
-      id: "track-" + crypto.randomUUID(),
-      name: "New voice",
-      role: "Melody",
-      pattern: "c4 ~ g4 ~",
-      sound: "triangle",
-      gain: 0.3,
-      muted: false,
-    });
-    save();
-    refreshSong();
-  }
-  if (name === "add-section") {
-    if (song.sections.length >= 32) {
-      toast("An arrangement can contain up to 32 sections.");
-      return;
-    }
-    song.sections.push({
-      id: "section-" + crypto.randomUUID(),
-      name: "New section",
-      cycles: 4,
-      tracks: song.tracks.map((t) => t.id),
-    });
-    save();
-    refreshSong();
-  }
-  if (name === "mute-track") {
-    const track = song.tracks.find((t) => t.id === subject);
-    if (track) {
-      track.muted = !track.muted;
-      save();
-      refreshSong();
-    }
-  }
-  if (name === "remove-track") {
-    projectFiles.checkpoint("Before removing a voice");
-    song.tracks = song.tracks.filter((t) => t.id !== subject);
-    song.sections.forEach(
-      (s) => (s.tracks = s.tracks.filter((t) => t !== subject)),
-    );
-    save();
-    refreshSong();
-  }
-  if (name === "remove-section") {
-    projectFiles.checkpoint("Before removing a section");
-    song.sections = song.sections.filter((s) => s.id !== subject);
-    save();
-    refreshSong();
-  }
-  if (name === "move-section") {
-    const i = song.sections.findIndex((s) => s.id === subject);
-    if (i > 0) {
-      [song.sections[i - 1], song.sections[i]] = [
-        song.sections[i],
-        song.sections[i - 1],
-      ];
-      save();
-      refreshSong();
-    }
-  }
-  if (name === "compile-song") {
-    song = normalizeSong(song);
-    loadCode(compileSong(song), song.bpm);
-    refreshSong();
-  }
   if (name === "load-repl" && p) {
     audio.stop();
     reference.pause();

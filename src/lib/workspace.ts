@@ -13,7 +13,7 @@ export const PANEL_VIEWS = {
   lessons: "Learning",
   registry: "Song registry",
   recording: "Saved song",
-  song: "Song builder",
+  song: "Arrangement",
   track: "Song voice",
   section: "Song section",
   reference: "Reference audio",

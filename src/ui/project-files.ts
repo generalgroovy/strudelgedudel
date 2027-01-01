@@ -90,7 +90,7 @@ export function createProjectFiles({ store, current, apply, notify, status, down
     return true;
   }
   return {
-    command, save, checkpoint: history.checkpoint,
+    command, save, checkpoint: history.checkpoint, rememberProject: () => remember(),
     rememberDraft(loading = false) {
       if (loading) history.checkpoint("Before load");
       const { code, bpm, loop, rework } = current();

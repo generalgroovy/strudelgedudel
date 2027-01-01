@@ -1,13 +1,6 @@
 import { functions } from "../data/catalog";
 import { lessons } from "../data/lessons";
 import { extensionCards } from "../lib/extensions";
-import {
-  presets,
-  SOUND_OPTIONS,
-  type Song,
-  type Track,
-  type Section,
-} from "../lib/song";
 import type { EditorMode, Panel } from "../lib/workspace";
 import type { SuggestionOrder } from "../lib/code-assist";
 import { chainCategories, type CodeFormat } from "../lib/format-code";
@@ -126,7 +119,8 @@ export function editorView(mode: EditorMode | undefined, order: SuggestionOrder,
       ${action("editor-mode", "Development", `data-mode="development" aria-pressed="${mode !== "performance"}"`)}
       ${action("editor-mode", "Performance", `data-mode="performance" aria-pressed="${mode === "performance"}"`)}
     </div>
-    ${action("parts", "Parts", 'title="Add, mute or solo parts" aria-expanded="false"')}
+    ${action("parts", "Parts", 'title="Add, edit and mix parts (Ctrl+.)" aria-expanded="false"')}
+    ${action("sections", "Sections", 'title="Arrange the Code draft" aria-expanded="false"')}
     ${action("outline", "Outline", 'title="Jump to a definition (Ctrl+Shift+K)"')}
     <label class="check"><input type="checkbox" data-field="follow"> Follow playback</label></div>
     <div class="song-choices" role="group" aria-label="Song variations" hidden></div>
@@ -134,10 +128,13 @@ export function editorView(mode: EditorMode | undefined, order: SuggestionOrder,
       <canvas aria-hidden="true"></canvas><figcaption data-stage-caption>Play to animate the pattern</figcaption>
     </figure>
     <div class="editor-mount">
-      <aside class="part-mixer" aria-label="Song parts" hidden>
-        <div class="mix-head">${action("add-parts", "+ Add", 'aria-label="Add parts" title="Insert parts into this song"')}
-          ${action("reset-mix", "Reset", 'aria-label="Reset mix" title="Clear mute and solo" disabled')}</div>
-        <div class="mix-rows"></div>
+      <aside class="part-mixer" aria-label="Song tools" hidden>
+        <div class="part-listing">
+          <div class="mix-head">${action("add-parts", "+ Add", 'aria-label="Add parts" title="Insert parts into this song"')}
+            ${action("reset-mix", "Reset", 'aria-label="Reset mix" title="Clear mute and solo" disabled')}</div>
+          <div class="mix-rows"></div>
+        </div>
+        <div class="code-form" hidden></div>
       </aside>
     </div>
     <aside class="compile-problem" aria-label="Compilation error" hidden><div><strong data-error-location></strong> <span data-error-message></span></div>
@@ -157,7 +154,7 @@ export function editorView(mode: EditorMode | undefined, order: SuggestionOrder,
     </div>
     <details class="editor-tools"><summary>Draft tools &amp; snapshots</summary>
     <p class="code-key"><span class="code-track">Tracks</span><span class="code-signal">Modulation</span><span class="code-time">Timing</span><span class="code-pitch">Pitch</span><span class="code-sound">Sound &amp; mix</span></p>
-    <p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("history", "History")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div>
+    <p>Ctrl+Space shows suggestions. Tab moves through snippet fields. Double-click quoted text to select it. Type a bracket to wrap a selection. Ctrl+D selects the next match. Ctrl+/ toggles comments. Ctrl+. edits a part. Ctrl+Shift+/ toggles the whole part.</p><div class="actions">${action("line-code", "Go to line…")}${action("definition-code", "Go to definition", 'title="Jump to a declaration in this draft (F12)"')}${action("back-code", "Jump back", 'title="Return from Go to definition (Alt+Left)"')}${action("history", "History")}${action("snapshot", "Save snapshot")}${action("export-code", "Export .strudel")}${action("export-wav", "Export WAV…")}${beside("events", "", "Open events beside")}${beside("repl", "", "Open official Strudel")}</div><div class="snapshots actions"></div>
     <details class="format-options"><summary>Formatting</summary><div class="actions">
       ${selector("chains", "Chains", [["grouped", "By function type"], ["one-per-line", "One call per line"], ["keep", "Keep line breaks"]])}
       ${selector("indent", "Indent spaces", [[2, "2"], [4, "4"], [8, "8"]])}
@@ -180,29 +177,6 @@ export function lessonState(p: Panel) {
     Math.min(lesson.steps.length - 1, Number(index) || 0),
   );
   return { lesson, stepIndex, step: lesson.steps[stepIndex] };
-}
-function voiceCard(t: Track, song: Song) {
-  return `<article class="song-card"><div class="row-heading"><h3>${esc(t.name)}</h3>${beside("track", t.id)}</div><label>Voice name<input data-track="${t.id}" data-field="name" value="${esc(t.name)}" maxlength="120"></label><label>Note pattern<input class="mono" data-track="${t.id}" data-field="pattern" value="${esc(t.pattern)}" maxlength="2048"></label><div class="field-row"><label>Sound<select data-track="${t.id}" data-field="sound">${SOUND_OPTIONS.map((s) => `<option ${s === t.sound ? "selected" : ""}>${s}</option>`).join("")}</select></label><label>Gain<input data-track="${t.id}" data-field="gain" type="number" min="0" max="1" step=".05" value="${t.gain}"></label></div><div class="actions">${action("mute-track", t.muted ? "Unmute" : "Mute", `data-subject="${t.id}" aria-pressed="${t.muted}"`)}${action("remove-track", "Remove voice", `data-subject="${t.id}"`)}</div><p class="help">${
-    song.sections
-      .filter((s) => s.tracks.includes(t.id))
-      .map((s) => esc(s.name))
-      .join(", ") || "Not assigned to a section"
-  }</p></article>`;
-}
-function sectionCard(s: Section, song: Song) {
-  return `<article class="song-card"><div class="row-heading"><h3>${esc(s.name)}</h3>${beside("section", s.id)}</div><div class="field-row"><label>Section name<input data-section="${s.id}" data-field="name" value="${esc(s.name)}" maxlength="120"></label><label>Cycles<input data-section="${s.id}" data-field="cycles" type="number" min="1" max="64" value="${s.cycles}"></label></div><fieldset><legend>Include voices</legend>${song.tracks.map((t) => `<label class="check"><input type="checkbox" data-route-section="${s.id}" data-route-track="${t.id}" ${s.tracks.includes(t.id) ? "checked" : ""}>${esc(t.name)}</label>`).join("")}</fieldset><div class="actions">${action("move-section", "Move earlier", `data-subject="${s.id}" ${song.sections[0]?.id === s.id ? "disabled" : ""}`)}${action("remove-section", "Remove section", `data-subject="${s.id}"`)}</div></article>`;
-}
-export function songView(p: Panel, song: Song) {
-  if (p.view === "track") {
-    const t = song.tracks.find((t) => t.id === p.subject) || song.tracks[0];
-    return `<label>Voice<select data-field="voice-choice">${song.tracks.map((v) => `<option value="${v.id}" ${v.id === t?.id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>${t ? voiceCard(t, song) : "<p>No voices. Add one in Song builder.</p>"}<div class="actions">${action("compile-song", "Build song into code")}${beside("song", "", "Open song builder")}</div>`;
-  }
-  if (p.view === "section") {
-    const s = song.sections.find((s) => s.id === p.subject) || song.sections[0];
-    return `<label>Section<select data-field="section-choice">${song.sections.map((v) => `<option value="${v.id}" ${v.id === s?.id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>${s ? sectionCard(s, song) : "<p>No sections. Add one in Song builder.</p>"}<div class="actions">${action("compile-song", "Build song into code")}${beside("song", "", "Open song builder")}</div>`;
-  }
-  const cycles = song.sections.reduce((n, s) => n + s.cycles, 0);
-  return `<details><summary>Load a starter arrangement</summary><label>Starter<select data-field="song-preset"><option value="">Choose…</option>${presets.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label><p class="help">Replaces the song builder. The code draft stays as it is until you build.</p></details><div class="field-row"><label>Song title<input data-field="song-title" value="${esc(song.title)}" maxlength="120"></label><label>Tempo (BPM)<input data-field="song-bpm" type="number" min="30" max="240" value="${song.bpm}"></label></div><div class="actions">${action("compile-song", "Build song into code", 'class="primary"')}</div><p class="help">Build replaces the code draft; Undo load restores it. Write pitches directly in each voice. One cycle is 4 beats.</p><div class="row-heading"><h2>Voices</h2>${action("add-track", "Add voice")}</div>${song.tracks.map((t) => voiceCard(t, song)).join("")}<div class="row-heading"><h2>Sections</h2>${action("add-section", "Add section")}</div><p>Sections play in order, then repeat.</p>${song.sections.map((s) => sectionCard(s, song)).join("")}<p class="arrangement-duration">${cycles} cycles · ${Math.round((cycles * 240) / song.bpm)} seconds per arrangement</p>`;
 }
 const docs = [
   [

@@ -20,7 +20,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       'id="go-button" aria-label="Go to" title="Search the studio (Ctrl+K)" aria-keyshortcuts="Control+k"')}
     <div class="transport-controls" role="group" aria-label="Playback and draft">
       <button class="primary" id="main-transport" data-action="toggle-play" title="Play the current code" aria-keyshortcuts="Space"><span aria-hidden="true" class="transport-symbol">▶</span><span data-transport-label>Play</span></button>
-      ${action("apply-edits", "Apply", 'class="apply-edits" aria-label="Apply edits" title="Play the edited code from the beginning (Ctrl+Enter)" hidden')}
+      ${action("apply-edits", "Apply", 'class="apply-edits" aria-label="Apply edits" title="Apply on the running clock (Ctrl+Shift+Enter)" hidden')}
       <label class="global-tempo">BPM<input type="number" min="30" max="240" data-field="bpm" aria-label="Tempo (BPM)"></label>
       <button id="transport-position" data-tool="player" data-action="open-tool" aria-label="Show beat clock" title="Bar and beat · Open player"><span>1.1</span><i></i><i></i><i></i><i></i></button>
       ${action("undo-code", "Undo", 'id="undo-load" title="Undo the last control change or load" disabled')}
@@ -38,6 +38,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       ${action("open-tool", "Arrangement", 'data-tool="song"')}
       ${action("open-tool", "Controllers", 'data-tool="controllers"')}
       ${action("history", "History")}
+      ${action("export-wav", "Export WAV…")}
       <button id="workspace-button" popovertarget="workspace-options" aria-controls="workspace-options">Workspace <span aria-hidden="true">▾</span></button>
     </nav>
     <div id="engine-mount"></div>
@@ -49,7 +50,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
     <label>Arrange panes<select id="layout-preset">
       <option value="">Choose a layout…</option><option value="jam">Make</option><option value="build">Make + code</option><option value="studio">Player + code</option>
       <option value="default">Functions + code</option><option value="lessons">Learning + code</option>
-      <option value="registry">Songs + song details + code</option><option value="song">Song builder + code</option>
+      <option value="registry">Songs + song details + code</option><option value="song">Arrangement + code</option>
       <option value="reference">Reference audio + code</option><option value="all">Six tools</option>
     </select></label>
     <div class="workspace-style">

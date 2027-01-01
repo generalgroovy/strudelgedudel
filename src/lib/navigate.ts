@@ -21,8 +21,12 @@ export type Destination = {
 
 const tools = [
   ["editor", "Code", "Write and edit patterns"],
-  ["parts", "Parts", "Mute, solo or jump to a voice"],
+  ["parts", "Parts", "Mix, comment out, duplicate or remove · Ctrl+."],
   ["add-parts", "Add parts", "Insert instruments into the draft"],
+  ["sections", "Sections", "Arrange the Code draft, change lengths and preview bars"],
+  ["edit-part", "Edit part at cursor", "Controls for this voice · Ctrl+."],
+  ["comment-part", "Comment or restore part", "Toggle the voice at the cursor · Ctrl+Shift+/"],
+  ["export-wav", "Export WAV", "Render bars from Code as stereo audio"],
   ["reset-mix", "Reset mix", "Clear mute and solo"],
   ["inspect", "Inspect events", "Evaluate the draft without playback"],
   ["builder", "Experiment", "Drums, melody and loops"],

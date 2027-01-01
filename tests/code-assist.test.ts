@@ -13,8 +13,10 @@ import { studioLanguage } from "../src/ui/code-assist.ts";
 function at(source: string) {
   const pos = source.indexOf("|");
   assert.notEqual(pos, -1);
-  const state = EditorState.create({ doc: source.replace("|", ""), extensions: [studioLanguage] });
-  assert.ok(ensureSyntaxTree(state, state.doc.length, 1000));
+  const initial = EditorState.create({ doc: source.replace("|", ""), extensions: [studioLanguage] });
+  assert.ok(ensureSyntaxTree(initial, initial.doc.length, 1000));
+  // Publish background parse work to the state, as an editor view does on the next update.
+  const state = initial.update({}).state;
   const result = proposeCode(new CompletionContext(state, pos, true));
   return { state, pos, options: result?.options ?? [], labels: result?.options.map(o => o.label) ?? [], prefix: result && state.sliceDoc(result.from, pos) };
 }
