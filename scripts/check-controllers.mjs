@@ -62,6 +62,28 @@ export async function exerciseControllers(page) {
   await page.waitForFunction(value => Number(document.querySelector(".global-tempo input").value) === value, before + 1);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(Number(await bpm.inputValue()), before + 1);
+  // The packaged sequence leaves the bundled full arrangement open.
+  await page.evaluate(() => {
+    window.testControllers.track = event => {
+      if (event.source === document.querySelector("#engine-mount iframe")?.contentWindow && event.data.type === "live")
+        window.testControllers.frame = event.data.frame;
+    };
+    window.addEventListener("message", window.testControllers.track);
+  });
+  const pad = async index => page.evaluate(async i => {
+    window.testControllers.pad(i, true);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.testControllers.pad(i, false);
+  }, index);
+  await pad(0);
+  await page.waitForFunction(() => window.testControllers.frame?.bar);
+  await pad(15);
+  await page.waitForFunction(() => window.testControllers.frame?.jump?.shifted);
+  await pad(3);
+  await page.waitForFunction(() => window.testControllers.frame && !window.testControllers.frame.jump);
+  await pad(1);
+  await page.waitForFunction(() => document.querySelector("[data-transport-label]").textContent === "Play");
+  await page.evaluate(() => window.removeEventListener("message", window.testControllers.track));
   await gamepad.click();
   await midi.click();
   await tool.getByText("Test MIDI", { exact: true }).waitFor();

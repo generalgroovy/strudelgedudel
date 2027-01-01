@@ -1,0 +1,20 @@
+.jump-settings, .jump-settings label, .jump-status, .jump-pads { display: flex; align-items: center; gap: 5px; }
+.jump-settings, .jump-status { justify-content: space-between; flex-wrap: wrap; font-size: 12px; }
+.jump-settings label { flex-direction: row; margin: 0; color: var(--muted); font-size: inherit; }
+.jump-settings select { width: auto; font-size: inherit; padding: 3px; }
+.jump-settings input[type="checkbox"] { margin: 0; min-height: 0; }
+.form-launch { margin: 6px 8px 0; }
+.jump-status { color: var(--mint); margin-top: 5px; min-height: 26px; }
+.jump-status span { flex: 1 1 90px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jump-status:has([data-action="cancel-jump"]:not([hidden])) { color: var(--warm); }
+.jump-status button, .jump-pads button { font-size: 12px; padding: 4px 7px; }
+.form-row:has([data-jump]) { grid-template-columns: minmax(0, 1fr) 26px 26px; gap: 3px; }
+.form-row:has([data-jump]) [data-action="preview-code-section"] { min-width: 0; font-size: 15px; padding: 0; }
+.form-row [data-jump] { color: var(--mint); }
+.player-launch { margin: 6px 0 10px; }
+.player-launch .jump-settings { justify-content: start; gap: 12px; }
+.jump-pads { flex-wrap: wrap; padding: 5px 0; max-height: 110px; overflow-y: auto; }
+.jump-pads button { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-launch [data-jump][aria-current=true], .form-row [data-jump][aria-current=true] { color: var(--well); border-color: var(--mint); background: var(--mint); }
+.form-row.queued { border-color: var(--warm); }
+.player-launch .jump-pads button.queued, .form-row button[data-jump].queued { color: var(--well); border-color: var(--warm); background: var(--warm); }

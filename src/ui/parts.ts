@@ -1,6 +1,7 @@
 import { songLanes, type Lane } from "../lib/parts";
 import { editableParts, editPart } from "../lib/part-edits";
 import { atCursor } from "../lib/part-controls";
+import { reviewEdit } from "./edit-preview";
 import { action, esc } from "./views";
 import { markSection, paintSections, sectionAction } from "./code-form";
 import { controlEdit, detail, previewKnob } from "./part-controls";
@@ -9,9 +10,11 @@ import "../production.css";
 
 export type SongActions = {
   draft(): string;
+  refreshLaunch(): void;
   editor(el: HTMLElement): ReturnType<typeof createEditor> | undefined;
   notify(message: string): void;
-  preview(button: HTMLElement, source: string): void;
+  preview(button: HTMLElement, source: string, tick?: (frame: import("../lib/live").LiveFrame | null) => void): void;
+  endPreview(button: HTMLElement): void;
   mutate(el: HTMLElement, source: string,
     plan: { changes: { from: number; to: number; insert: string }[]; position: number }, reason: string): void;
 };
@@ -64,6 +67,7 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
         const root = panel.querySelector<HTMLElement>(".code-form")!;
         paintSections(root, last!, undefined, actions.editor(panel)?.cursor());
         markSection(root, currentBar, currentSource);
+        actions.refreshLaunch();
         continue;
       }
       panel.querySelector<HTMLButtonElement>('[data-action="reset-mix"]')!.disabled = !active;
@@ -111,9 +115,15 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
     const op = name === "comment-part" ? "comment" : name === "restore-part" ? "restore" :
       name === "remove-part" ? "remove" : "duplicate";
     const result = editPart(source, id, op);
-    actions.mutate(el, source, result, "Before part edit");
-    if (op === "remove") notify("Part removed. Ctrl+Z to undo.");
-    paint();
+    reviewEdit(el, source, result, actions.draft, () => {
+      actions.mutate(el, source, result, "Before part edit");
+      if (op === "remove") {
+        const panel = el.closest<HTMLElement>(".part-mixer");
+        if (panel) panel.dataset.expanded = "";
+        notify("Part removed. Ctrl+Z to undo.");
+      }
+      paint();
+    });
   }
 
   function handle(el: HTMLElement) {
@@ -142,7 +152,6 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
       row?.focus({ preventScroll: true });
       row?.closest(".mix-row")?.scrollIntoView({ block: "nearest" });
     } else if (name && ["comment-part", "restore-part", "duplicate-part", "remove-part"].includes(name)) {
-      if (name === "remove-part") panel.dataset.expanded = "";
       manage(el, lane.id, source, name);
     } else if (controlEdit(el, lane, source, actions)) {
       paint();

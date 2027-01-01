@@ -4,6 +4,9 @@ export const controllerActions = {
   apply: "Apply edits",
   slower: "BPM −1",
   faster: "BPM +1",
+  previousSection: "Previous section",
+  nextSection: "Next section",
+  resumeSong: "Cancel jump / return",
 } as const;
 export type ControllerAction = keyof typeof controllerActions;
 export type ControllerInput = { key: string; label: string };
@@ -16,6 +19,12 @@ export const defaultControllerBindings: ControllerBinding[] = [
   { action: "apply", key: "pad:standard:2", label: "Gamepad X" },
   { action: "slower", key: "pad:standard:4", label: "Gamepad LB" },
   { action: "faster", key: "pad:standard:5", label: "Gamepad RB" },
+  { action: "previousSection", key: "pad:standard:14", label: "Gamepad D-pad left" },
+  { action: "nextSection", key: "pad:standard:15", label: "Gamepad D-pad right" },
+  { action: "resumeSong", key: "pad:standard:3", label: "Gamepad Y" },
+  { action: "previousSection", key: "x1:Left Browse −", label: "X1 Left Browse −" },
+  { action: "nextSection", key: "x1:Left Browse +", label: "X1 Left Browse +" },
+  { action: "resumeSong", key: "x1:Left Browse", label: "X1 Left Browse" },
   { action: "play", key: "x1:Right Play", label: "X1 Right Play" },
   { action: "stop", key: "x1:Right Cue", label: "X1 Right Cue" },
   { action: "apply", key: "x1:Right Sync", label: "X1 Right Sync" },

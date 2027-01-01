@@ -41,6 +41,7 @@ import { createArrangement, songView } from "./ui/arrangement";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { bundledSongs } from "./data/registry";
 import { openSongPicker } from "./ui/new-song";
+import { createSectionLaunch } from "./ui/section-launch";
 import { createMixer } from "./ui/parts";
 import {
   REGISTRY_STORAGE, REGISTRY_LIMITS, normalizeRecord, parseRegistry, mergeRegistry,
@@ -227,8 +228,18 @@ const narrowViewport = matchMedia("(max-width:760px)");
 $("#app").innerHTML = studioToolbar(viewOptions("lessons"), displayMode);
 $<HTMLInputElement>('.global-tempo input').value = String(bpm);
 const workspace = $("#workspace");
+const launches = createSectionLaunch(workspace, {
+  draft: () => code,
+  bundled: source => fullEditions.has(source) ? starterSections.map(s => ({
+    name: s.name, start: s.startCycle, bars: s.cycles,
+  })) : undefined,
+  send: command => audio.jump(code, bpm, command),
+  notify: toast,
+});
 const mixer = createMixer(workspace, {
+  refreshLaunch: launches.paint,
   draft: () => code, notify: toast, preview: previewExample,
+  endPreview(button) { if (preview?.button === button) stopPlayback(); },
   editor: el => editors.get(getPanel(el)?.id ?? ""),
   mutate(el, source, plan, reason) {
     const editor = editors.get(getPanel(el)?.id ?? "");
@@ -269,11 +280,11 @@ function clearPreview() {
   preview?.clear();
   preview = undefined;
 }
-function previewExample(button: HTMLElement, source: string) {
+function previewExample(button: HTMLElement, source: string, tick?: (frame: LiveFrame | null) => void) {
   if (preview?.button === button) return stopPlayback();
   practice.diagnose(button, source, null);
   if (!audio.evaluate(source, bpm, true, true)) return;
-  preview = previewTarget(button, source);
+  preview = previewTarget(button, source, tick);
   paintPlayback();
 }
 $("#workspace-button").addEventListener("click", () => $("#more-tools").hidePopover());
@@ -386,11 +397,12 @@ function paintProblems(scroll = false) {
 }
 function paintPlayback() {
   const dirty = playing && code !== liveSource;
+  launches.update(!preview && playing ? liveFrame : null, !preview && dirty);
   mixer.showBar(!preview && !dirty && playing ? liveFrame?.bar : undefined, code);
   const ranges = !preview && !dirty && liveFrame ? uniqueRanges(liveFrame.active, code.length) : [];
   if (preview && liveFrame && preview.source === liveSource) {
     const active = uniqueRanges(liveFrame.active, liveSource.length);
-    preview.paint(active);
+    preview.paint(active, liveFrame);
     practice.paint(preview.button, active);
   }
   for (const [id, editor] of editors) {
@@ -485,6 +497,9 @@ const controllers = createControllers(readStorage(controllerStorage), bindings =
   if (action === "play") togglePlayback();
   if (action === "stop") stopPlayback();
   if (action === "apply") audio.apply(code, bpm);
+  if (action === "previousSection") launches.step(-1);
+  if (action === "nextSection") launches.step(1);
+  if (action === "resumeSong") launches.resetClock();
   if (action === "slower" || action === "faster") {
     const next = bpm + (action === "slower" ? -1 : 1);
     if (next >= 30 && next <= 240) changeTempo(next);
@@ -538,6 +553,7 @@ function startNewSong() {
 }
 function syncCode(exceptId?: string, changes?: ChangeSet) {
   mixer.schedule();
+  launches.edited();
   if (failedDraft && failedDraft.source !== code) {
     failedDraft = null;
     queueMicrotask(() => paintProblems());
@@ -756,6 +772,7 @@ function renderBody(p: Panel) {
     refreshSnapshots();
   }
   if (p.view === "editor" || p.view === "player" || p.view === "builder") paintPlayback();
+  if (p.view === "player") launches.paint();
 }
 function headerFor(p: Panel) {
   const editor = p.view === "editor";
@@ -950,6 +967,9 @@ function navigate(item: Destination) {
   if (target === "workspace") return optionsPanel.showPopover();
   if (target === "reference") return $('[data-action="transcribe"]').click();
   if (target === "editor") return targetEditor()?.focus();
+  if (target === "next-section") return launches.step(1);
+  if (target === "previous-section") return launches.step(-1);
+  if (target === "return-clock") return launches.resetClock();
   if (target === "sections") {
     if (!targetEditor()) return;
     const button = paneElements.get(activeId)!.querySelector<HTMLButtonElement>('[data-action="sections"]')!;
@@ -1230,6 +1250,15 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (target.closest("dialog[open]")) return;
+  if (event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey &&
+      ["BracketLeft", "BracketRight", "Backslash"].includes(event.code)) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    if (event.code === "Backslash") launches.resetClock();
+    else launches.step(event.code === "BracketLeft" ? -1 : 1);
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && !event.altKey && target.closest(".editor-mount .cm-content") &&
       ((!event.shiftKey && event.code === "Period") || (event.shiftKey && event.code === "Slash"))) {
     const pane = getPanel(target as HTMLElement);
@@ -1495,7 +1524,7 @@ document.addEventListener("click", (event) => {
   if ($("#more-tools").contains(el)) $("#more-tools").hidePopover();
   if (name && projectFiles.command(name)) return;
   if (p && arrangement.command(el, p)) return;
-  if (mixer.command(el)) return;
+  if (launches.command(el) || mixer.command(el)) return;
   if (name === "export-wav") return openWavExport();
   if (name === "back-functions") openTool("functions");
   if (name === "open-tool") {

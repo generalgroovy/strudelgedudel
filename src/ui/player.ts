@@ -5,6 +5,7 @@ export function playerView() {
   const beats = [1, 2, 3, 4].map(n => '<div class="beat-cell"><b>' + n + '</b><div>' + '<i></i>'.repeat(4) + '</div></div>').join("");
   return `<div class="player-title"><h2 data-player-title></h2><span class="play-state">Stopped</span></div>
     <div class="song-context"><span data-song-section></span>${action("practice", "Play drum loop", "hidden")}</div>
+    <div class="player-launch" hidden></div>
     <div class="clock-head"><h3>Beat clock</h3><span class="meter-label">4 beats / bar</span></div>
     <div class="clock-readout"><div><span>Bar</span><strong data-bar>—</strong></div><div><span>Beat</span><strong data-beat>—</strong></div><div><span>BPM</span><strong data-playing-bpm>—</strong></div></div>
     <div class="beat-grid" aria-label="Current beat and sixteenth">${beats}</div>

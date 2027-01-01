@@ -1,4 +1,6 @@
 import { editForm, previewSection, songForm, type FormEdit } from "../lib/song-form";
+import { reviewEdit } from "./edit-preview";
+import { jumpButton } from "./section-launch";
 import { action, esc } from "./views";
 import type { SongActions } from "./parts";
 
@@ -43,6 +45,7 @@ export function paintSections(root: HTMLElement, source: string, selected?: numb
       : '<p>Use a named stack or arrange() in Code.</p>' + action("new-song", "New song…") + action("open-tool", "Visual arrangement", 'data-tool="song"');
     return;
   }
+  const timed = form.timed !== false && !form.playingOther;
   const fractional = form.sections.some(row => !Number.isInteger(row.cycles));
   let bar = 1;
   const rows = form.sections.map((row, i) => {
@@ -54,12 +57,14 @@ export function paintSections(root: HTMLElement, source: string, selected?: numb
     return `<div class="form-row" data-start="${start}" data-end="${bar}">
       ${action("form-select", `<span>${label}</span><small>${range}</small>`,
         `data-index="${i}" aria-pressed="${i === index}" aria-label="Edit ${label}, ${fractional ? "" : "bars "}${range}" title="Go to ${label}"`)}
-      ${action("preview-code-section", "▶", `data-subject="${i}" data-preview-title="${label}" aria-label="Preview ${label}" title="Loop ${label}"`)}
+      ${timed ? jumpButton(row.name, i) : ""}
+      ${action("preview-code-section", timed ? "↻" : "▶", `data-subject="${i}" data-preview-title="${label}" aria-label="Preview ${label}" title="Preview ${label} alone"`)}
     </div>`;
   }).join("");
   const scroll = root.querySelector(".form-rows")?.scrollTop ?? 0;
   root.innerHTML = `<div class="form-head"><span>${bar - 1} bars</span>${action("form-add", "+ Section", 'title="Insert after the selected section"')}</div>
     ${form.playingOther ? '<p>Set Part to song to play this order.</p>' : ""}
+    ${timed ? '<div class="form-launch"></div>' : ""}
     <div class="form-rows">${rows}</div>${fields(form, index)}`;
   root.querySelector(".form-rows")!.scrollTop = scroll;
   if (selected !== undefined) root.querySelector('[data-index="' + index + '"]')?.scrollIntoView({ block: "nearest" });
@@ -108,8 +113,11 @@ export function sectionAction(el: HTMLElement, source: string, actions: SongActi
   try {
     const change = editForm(source, edit);
     const step = ["duplicate", "add", "down", "split"].includes(edit.type) ? 1 : edit.type === "up" ? -1 : 0;
-    actions.mutate(root, source, change, "Before section edit");
-    paintSections(root, actions.draft(), index + step);
+    reviewEdit(el, source, change, actions.draft, () => {
+      actions.mutate(root, source, change, "Before section edit");
+      paintSections(root, actions.draft(), index + step);
+      actions.refreshLaunch();
+    });
   } catch (e) {
     paintSections(root, source, index);
     throw e;

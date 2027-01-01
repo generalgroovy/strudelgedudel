@@ -1,0 +1,36 @@
+.part-mixer:not([hidden]) { display: flex; flex-direction: column; }
+.part-mixer > :is(.part-listing, .code-form) { flex: 1; min-height: 0; height: auto; }
+.part-mixer .review-edits {
+  order: 1; display: flex; flex-direction: row; align-items: center; gap: 6px;
+  margin: 0; padding: 5px 9px; font-size: 12px; cursor: pointer;
+  border-top: 1px solid var(--line); color: var(--muted);
+}
+.part-mixer .review-edits input { margin: 0; min-height: 0; width: auto; }
+.review-edits:has(:checked) { color: var(--mint); }
+
+#edit-preview {
+  width: min(94vw, 780px); max-height: min(86vh, 760px); padding: 0;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink);
+}
+#edit-preview[open] { display: flex; flex-direction: column; }
+#edit-preview::backdrop { background: rgb(0 0 0 / 55%); }
+#edit-preview :is(header, footer) {
+  display: flex; align-items: center; justify-content: flex-end; gap: 12px;
+  flex-wrap: wrap; padding: 12px 15px; font-size: 13px;
+}
+#edit-preview h2 { margin: 0 auto 0 0; font-size: 16px; }
+#edit-preview [role=alert]:not(:empty) { padding: 10px 15px 0; color: var(--warm); }
+#edit-preview .diff-before { --change: var(--warm); color: var(--change); }
+#edit-preview .diff-after { --change: var(--mint); color: var(--change); }
+.edit-diff {
+  overflow: auto; overscroll-behavior: contain; background: var(--well);
+  font: 13px/1.55 var(--mono); tab-size: 2; border-block: 1px solid var(--line);
+}
+.edit-diff > div + div { border-top: 1px solid var(--line); }
+.edit-diff > div > div {
+  display: grid; grid-template-columns: 7ch minmax(0, 1fr); align-items: baseline; gap: 12px;
+  padding: 5px 12px; background: color-mix(in srgb, var(--change) 5%, transparent);
+}
+.edit-diff span { text-align: right; user-select: none; }
+.edit-diff code { white-space: break-spaces; overflow-wrap: anywhere; color: var(--ink); font: inherit; }
+.edit-diff mark { color: var(--change); background: color-mix(in srgb, var(--change) 13%, transparent); }

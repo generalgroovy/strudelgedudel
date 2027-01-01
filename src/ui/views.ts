@@ -135,6 +135,7 @@ export function editorView(mode: EditorMode | undefined, order: SuggestionOrder,
           <div class="mix-rows"></div>
         </div>
         <div class="code-form" hidden></div>
+        <label class="review-edits"><input type="checkbox" data-review-edits>Review edits</label>
       </aside>
     </div>
     <aside class="compile-problem" aria-label="Compilation error" hidden><div><strong data-error-location></strong> <span data-error-message></span></div>

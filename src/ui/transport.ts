@@ -21,7 +21,7 @@ export function transportMeter() {
 }
 
 // A preview can decorate its own example. Never apply those offsets to the draft.
-export function previewTarget(button: HTMLElement, source: string) {
+export function previewTarget(button: HTMLElement, source: string, tick?: (frame: LiveFrame | null) => void) {
   const row = button.closest(".reference-row") ?? button;
   const pane = row.closest(".pane")!;
   const { action, subject, effect } = button.dataset;
@@ -48,7 +48,8 @@ export function previewTarget(button: HTMLElement, source: string) {
       bind(current);
       return true;
     },
-    paint(ranges: SourceRange[]) {
+    paint(ranges: SourceRange[], frame: LiveFrame) {
+      tick?.(frame);
       if (!highlight?.isConnected) return;
       const key = ranges.map(r => r.from + "-" + r.to).join(",");
       if (key === previous) return;
@@ -65,6 +66,7 @@ export function previewTarget(button: HTMLElement, source: string) {
       highlight.replaceChildren(...parts, source.slice(at));
     },
     clear() {
+      tick?.(null);
       button.setAttribute("aria-pressed", "false");
       button.textContent = label;
       if (highlight && previous) highlight.textContent = source;
