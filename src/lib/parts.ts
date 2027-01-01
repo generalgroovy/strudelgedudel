@@ -1,13 +1,14 @@
-import { parse, type Expression, type Node, type Property } from "acorn";
+import { parse, type Expression, type Node, type Property, type Token } from "acorn";
 import { partCode, type Part, type SongSetup } from "./new-song";
 
 export type Insertion = { from: number; insert: string };
-export type Lane = { id: string; label: string; from: number; to: number; spans: Pick<Node, "start" | "end">[] };
+export type Lane = { id: string; label: string; from: number; to: number; spans: Pick<Node, "start" | "end">[]; disabled?: boolean };
+type OffPart = { label: string; expression: string; end: number };
 const call = (node: Expression, name: string) => node.type === "CallExpression" &&
   node.callee.type === "Identifier" && node.callee.name === name;
 const setupCalls = new Set(["setcps", "setCps", "setcpm", "setCpm", "samples", "all", "each", "hush"]);
 
-function unused(name: string, names: Set<string>) {
+export function unused(name: string, names: Set<string>) {
   let candidate = name;
   for (let i = 2; names.has(candidate); i++) candidate = name + i;
   return candidate;
@@ -18,12 +19,22 @@ function unwrap(expression: Expression) {
   return expression;
 }
 
-function readSong(source: string) {
+export function readSong(source: string, tokens?: Token[]) {
   const names = new Set<string>();
+  const off = new Map<number, OffPart>();
   const { body } = parse(source, {
     ecmaVersion: 2022, allowAwaitOutsideFunction: true, preserveParens: true,
     // Acorn decodes Unicode escapes in identifiers. Comments and strings cannot bind a name.
-    onToken(token) { if (token.type.label === "name") names.add((token as typeof token & { value: string }).value); },
+    onToken(token) {
+      if (token.type.label === "name") names.add((token as typeof token & { value: string }).value);
+      tokens?.push(token);
+    },
+    // Only Acorn comments attached to a silence token count. A quoted example stays data.
+    onComment(block, text, start, end) {
+      if (!block || !text.startsWith(" @off ") || source.slice(start - 8, start) !== "silence ") return;
+      const match = /^ @off ([^:\r\n]+): ([\s\S]+) $/.exec(text);
+      if (match) off.set(start - 8, { label: match[1], expression: match[2].replace(/\*\\(\\*)\//g, "*$1/"), end });
+    },
   });
   const definitions = new Map<string, Expression>();
   const declarations = new Map<string, number>();
@@ -90,31 +101,54 @@ function readSong(source: string) {
   const solos = [...registered].filter(([key]) => key.length > 1 && key.startsWith("S"));
   const labels = solos.length ? solos.map(([, entry]) => entry) : [...registered.values()];
   const routes = definitions.get("parts");
-  const template = output?.type === "MemberExpression" && output.computed && output.object.type === "Identifier" &&
-    output.object.name === "parts" && output.property.type === "Identifier" && output.property.name === "PLAY" &&
+  const receiver = output && root(output);
+  const template = receiver?.type === "MemberExpression" && receiver.computed && receiver.object.type === "Identifier" &&
+    receiver.object.name === "parts" && receiver.property.type === "Identifier" && receiver.property.name === "PLAY" &&
     routes?.type === "ObjectExpression" && source.startsWith("// New song in D minor") ? routes : undefined;
   const practice = source.includes("// @atlas-section") && source.includes("// @atlas-part") &&
     definitions.has("voices") && definitions.has("duration");
-  return { names, definitions, declarations, labels, solo: solos.length > 0, numericGetter,
+  return { body, names, definitions, declarations, labels, off, solo: solos.length > 0, numericGetter,
     output: setup || (returned && muted.has(returned)) ? undefined : output, template, practice };
 }
 
-function addToStack(changes: Insertion[], expression: Expression, list: string) {
+function addToStack(changes: Insertion[], expression: Expression, list: string, off: Map<number, OffPart>) {
+  const endOf = (e: Node) => Math.max(e.end, off.get(e.start)?.end ?? 0);
   if (expression.type === "CallExpression" && call(expression, "stack") &&
       expression.arguments.every(arg => arg.type !== "SpreadElement")) {
-    const end = expression.arguments.at(-1)?.end;
-    changes.push({ from: end ?? expression.end - 1, insert: (end ? ", " : "") + list });
+    const last = expression.arguments.at(-1);
+    changes.push({ from: last ? endOf(last) : expression.end - 1, insert: (last ? ", " : "") + list });
   } else {
     // A comma expression returns only its last value. Keep it one argument.
     const group = expression.type === "SequenceExpression";
     changes.push({ from: expression.start, insert: group ? "stack((" : "stack(" },
-      { from: expression.end, insert: (group ? "), " : ", ") + list + ")" });
+      { from: endOf(expression), insert: (group ? "), " : ", ") + list + ")" });
   }
+}
+
+/** Leave simple, editable sections intact. A row using the loop already inherits its additions. */
+function arrangementRows(expression?: Expression) {
+  const arrangement = expression && root(expression);
+  if (arrangement?.type !== "CallExpression" || !call(arrangement, "arrange") || !arrangement.arguments.length) return;
+  const rows: Expression[] = [];
+  for (const arg of arrangement.arguments) {
+    if (arg.type !== "ArrayExpression" || arg.elements.length !== 2) return;
+    const row = arg.elements[1];
+    if (!row || row.type === "SpreadElement") return;
+    rows.push(row);
+  }
+  return rows;
+}
+
+function inheritsLoop(row: Expression): boolean {
+  const node = root(row);
+  return (node.type === "Identifier" && node.name === "loop") ||
+    (node.type === "CallExpression" && call(node, "stack") &&
+      node.arguments.some(arg => arg.type !== "SpreadElement" && inheritsLoop(arg)));
 }
 
 /** Every change has zero deletion length, including the routing edits. */
 export function addParts(source: string, ids: Part[], rhythm: SongSetup["rhythm"]) {
-  const { names, declarations: starts, labels, solo, numericGetter, output, template, practice } = readSong(source);
+  const { names, definitions, declarations: starts, labels, solo, numericGetter, output, template, practice, off } = readSong(source);
   if (numericGetter) throw new Error("Replace ." + numericGetter + " with .p('name') before adding parts.");
   const changes: Insertion[] = [];
   const added = ids.map(id => {
@@ -132,23 +166,36 @@ export function addParts(source: string, ids: Part[], rhythm: SongSetup["rhythm"
   } else if (template) {
     // Layer each new voice once at the output, even where an arrangement reuses its loop.
     const play = starts.get("PLAY");
-    const header = play === undefined ? null : /^const PLAY = '\w+' \/\/ \w+(?:, \w+)+(?=\r?\n|$)/.exec(source.slice(play));
+    const header = play === undefined ? null : /^const PLAY = '\w+' \/\/ \w+(?:, \w+)*(?=\r?\n|$)/.exec(source.slice(play));
     const routes = template.properties.filter((p): p is Property =>
       p.type === "Property" && p.key.type === "Identifier" && ["song", "loop"].includes(p.key.name));
     if (play === undefined || !header || !routes.length) throw new Error("Check the PLAY options and parts list first.");
     changes.push({ from: play + header[0].length, insert: ", " + list },
       { from: template.properties.at(-1)!.end, insert: ", " + list });
-    for (const p of routes) {
-      if (p.shorthand && p.key.type === "Identifier") {
-        changes.push({ from: p.end, insert: ": stack(" + p.key.name + ", " + list + ")" });
-      } else addToStack(changes, p.value as Expression, list);
+    const loop = definitions.get("loop"), rows = arrangementRows(definitions.get("song"));
+    if (loop && routes.some(p => p.key.type === "Identifier" && p.key.name === "loop") &&
+        routes.every(p => p.shorthand) && (routes.length === 1 || rows)) {
+      changes.push({ from: Math.min(starts.get("loop")!, starts.get("song") ?? Infinity), insert: declarations + "\n\n" });
+      addToStack(changes, loop, list, off);
+      for (const row of rows ?? []) if (!inheritsLoop(row)) addToStack(changes, row, list, off);
+    } else {
+      // Older drafts may already use explicit output layers. Keep those selectors intact.
+      for (const p of routes) {
+        if (p.shorthand && p.key.type === "Identifier") {
+          changes.push({ from: p.end, insert: ": stack(" + p.key.name + ", " + list + ")" });
+        } else addToStack(changes, p.value as Expression, list, off);
+      }
+      changes.push({ from: starts.get("parts")!, insert: declarations + "\n\n" });
     }
-    changes.push({ from: starts.get("parts")!, insert: declarations + "\n\n" });
   } else {
-    changes.push({ from: output.start, insert: declarations + "\n\n" });
+    const base = root(output);
+    const alias = base.type === "Identifier" ? base.name : undefined;
+    const rows = !practice && alias ? arrangementRows(definitions.get(alias)) : arrangementRows(output);
+    const position = rows && alias ? starts.get(alias)! : output.start;
+    changes.push({ from: position, insert: declarations + "\n\n" });
     // The bundled practice song has a finite full-length ending.
     const voices = practice ? added.map(name => name + ".filterWhen(t => SECTION >= 0 || t < duration)").join(", ") : list;
-    addToStack(changes, output, voices);
+    for (const row of rows ?? [output]) addToStack(changes, row, voices, off);
   }
   changes.sort((a, b) => a.from - b.from);
   const next = changes.reduceRight((s, edit) => s.slice(0, edit.from) + edit.insert + s.slice(edit.from), source);
@@ -177,8 +224,8 @@ function describe(node: Expression) {
 }
 
 /** Follow the output graph. Never execute the draft or guess that every variable is a voice. */
-export function analyzeMix(source: string) {
-  const { definitions, labels, output, template, practice, names } = readSong(source);
+export function analyzeMix(source: string, includeDisabled = false, parsed = readSong(source)) {
+  const { definitions, labels, output, template, practice, names, off } = parsed;
   const lanes = new Map<string, Lane>();
   const used = new Set<Node>();
   const counts = new Map<string, number>();
@@ -188,18 +235,24 @@ export function analyzeMix(source: string) {
     if (used.has(node)) return;
     used.add(node);
     // Keep only offsets in the editor and engine once this parse is complete.
-    const span = { start: node.start, end: node.end };
+    const span = { start: node.start, end: Math.max(node.end, off.get(node.start)?.end ?? 0) };
     const existing = named && lanes.get("name/" + label);
     if (existing) { existing.spans.push(span); return; }
     const count = (counts.get(label) ?? 0) + 1;
     counts.set(label, count);
     const id = (named ? "name/" : "line/" + count + "/") + label;
-    const target = named && node.type === "Identifier" ? definitions.get(label) ?? node : node;
-    lanes.set(id, { id, label: count === 1 ? label : label + " " + count, from: target.start, to: target.end, spans: [span] });
+    const target = named && node.type === "Identifier" && node.name === label ? definitions.get(label) ?? node : node;
+    const saved = target.type === "Identifier" && target.name === "silence" ? off.get(target.start) : undefined;
+    lanes.set(id, { id, label: count === 1 ? label : label + " " + count, from: target.start,
+      to: saved?.end ?? target.end, spans: [span], ...(saved && { disabled: true }) });
   }
   function visit(expression: Expression) {
     const node = root(expression);
-    if (node.type === "Identifier" && node.name === "silence") return;
+    if (node.type === "Identifier" && node.name === "silence") {
+      const saved = off.get(expression.start);
+      if (saved) lane(expression, saved.label);
+      return;
+    }
     if (node.type === "Identifier" && definitions.has(node.name)) {
       const init = definitions.get(node.name)!;
       const base = root(init);
@@ -224,7 +277,7 @@ export function analyzeMix(source: string) {
   if (labels.length) {
     for (const { name, expression } of labels) {
       if (name === "$" || name === "S$") visit(expression);
-      else lane(expression, name);
+      else if (expression.type !== "Identifier" || expression.name !== "silence" || off.has(expression.start)) lane(expression, name);
     }
   } else if (template) {
     for (const p of template.properties) {
@@ -239,6 +292,7 @@ export function analyzeMix(source: string) {
           if (style.type !== "Property" || style.value.type !== "CallExpression" || !call(style.value, "stack")) continue;
           for (const arg of style.value.arguments) {
             if (arg.type === "CallExpression" && arg.callee.type === "Identifier") lane(arg, arg.callee.name, true);
+            if (arg.type === "Identifier" && off.has(arg.start)) lane(arg, off.get(arg.start)!.label, true);
           }
         }
         continue;
@@ -247,7 +301,8 @@ export function analyzeMix(source: string) {
       if (init) lane(init, p.key.name, true);
     }
   } else if (output) visit(output);
-  return { lanes: [...lanes.values()], helper: unused("__sgPart", names) };
+  const all = [...lanes.values()];
+  return { lanes: includeDisabled ? all : all.filter(l => !l.disabled), helper: unused("__sgPart", names) };
 }
 
 export function songLanes(source: string): Lane[] {

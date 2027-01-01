@@ -40,6 +40,8 @@ export interface Track {
   sound: string;
   gain: number;
   muted: boolean;
+  solo: boolean;
+  pan: number;
 }
 
 export interface Section {
@@ -150,6 +152,8 @@ export function normalizeSong(value: unknown): Song {
         sound: member(track.sound, SOUND_OPTIONS, "sine"),
         gain: Math.round(number(track.gain, 0.25, 0, 1) * 1000) / 1000,
         muted: track.muted === true,
+        solo: track.solo === true && track.muted !== true,
+        pan: Math.round(number(track.pan, 0.5, 0, 1) * 1000) / 1000,
       };
     });
   const usedSections = new Set<string>();
@@ -180,7 +184,7 @@ export function normalizeSong(value: unknown): Song {
     title:
       text(input.title, "Untitled study", SONG_LIMITS.title).trim() ||
       "Untitled study",
-    bpm: Math.round(number(input.bpm, 110, 40, 240)),
+    bpm: Math.round(number(input.bpm, 110, 30, 240)),
     key: member(input.key, KEY_OPTIONS, "C"),
     scale: member(input.scale, SCALE_OPTIONS, "minor"),
     tracks,
@@ -284,7 +288,7 @@ function comment(value: string): string {
 
 function compileTrack(track: Track): string {
   // JSON quoting keeps imported mini-notation inside a string; never interpolate raw code.
-  const base = `note(${JSON.stringify(track.pattern)}).s(${JSON.stringify(track.sound)}).gain(${track.gain})`;
+  const base = `note(${JSON.stringify(track.pattern)}).s(${JSON.stringify(track.sound)}).gain(${track.gain}).pan(${track.pan})`;
   if (track.role === "Drums") {
     const noise = ["white", "pink", "brown"].includes(track.sound);
     return `${base}.attack(0.001).decay(${noise ? "0.04" : "0.12"}).sustain(0).release(0.03)${noise ? ".hpf(3500)" : ".lpf(500)"}`;
@@ -296,34 +300,142 @@ function compileTrack(track: Track): string {
   return `${base}.attack(0.01).decay(0.12).sustain(0.25).release(0.15)`;
 }
 
-/** Native Strudel source, with named-track routing, mutes, and scene durations preserved. */
-export function compileSong(value: Song): string {
+export type SongSelection = { kind: "track" | "section"; id: string };
+
+/** A recording-independent timeline in bars. With no sections the voices free-run. */
+export function arrangementTimeline(song: Song) {
+  let total = 0;
+  const rows = song.sections.map(section => {
+    const start = total;
+    total += section.cycles;
+    return { ...section, start, end: total };
+  });
+  return { rows, bars: total, seconds: total * 240 / song.bpm };
+}
+
+/** A track audition ignores the mix. A section audition keeps exactly the current mix. */
+export function arrangementVoices(song: Song, selection?: SongSelection) {
+  if (selection?.kind === "track") return song.tracks.filter(t => t.id === selection.id);
+  const section = selection && song.sections.find(s => s.id === selection.id);
+  const solo = song.tracks.some(t => t.solo && !t.muted);
+  return song.tracks.filter(t => !t.muted && (!solo || t.solo) && (!selection || section?.tracks.includes(t.id)));
+}
+
+/** Always prefix identifiers so names cannot shadow Strudel functions or become reserved words. */
+function voiceNames(tracks: Track[]) {
+  const used = new Set<string>();
+  const names = new Map<string, string>();
+  for (const track of tracks) {
+    const suffix = track.name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+      .match(/[a-z0-9]+/gi)?.map(word => word[0].toUpperCase() + word.slice(1)).join("").slice(0, 32);
+    const base = "voice" + (suffix || "Part");
+    let name = base;
+    for (let i = 2; used.has(name); i++) name = base + i;
+    used.add(name);
+    names.set(track.id, name);
+  }
+  return names;
+}
+
+/** Native Strudel source, with named-track routing, mutes, solos and scene durations preserved. */
+export function compileSong(value: Song, selection?: SongSelection): string {
   const song = normalizeSong(value);
-  const active = song.tracks.filter((track) => !track.muted);
-  const declarations = active.map(
-    (track, index) =>
-      `// ${comment(track.name)} · ${track.role}\nconst voice${index + 1} = ${compileTrack(track)};`,
-  );
-  const voiceNames = new Map(
-    active.map((track, index) => [track.id, `voice${index + 1}`]),
-  );
+  const active = arrangementVoices(song, selection);
+  const namesById = voiceNames(song.tracks);
+  // Keep the label inside the declaration so removing or copying it in Code never
+  // leaves an orphan label attached to a different voice.
+  const declarations = active.map(track =>
+    `const ${namesById.get(track.id)} = // ${comment(track.name)} · ${track.role}\n  ${compileTrack(track)};`);
   const stackFor = (ids: string[]) => {
-    const names = ids
-      .map((id) => voiceNames.get(id))
-      .filter((name): name is string => Boolean(name));
+    const names = active.filter(t => ids.includes(t.id)).map(t => namesById.get(t.id));
     return names.length ? `stack(${names.join(", ")})` : "silence";
   };
-  const body = song.sections.length
-    ? `arrange(\n${song.sections.map((section, index) => `  [${section.cycles}, ${stackFor(section.tracks)}]${index < song.sections.length - 1 ? "," : ""} // ${comment(section.name)}`).join("\n")}\n)`
-    : stackFor(active.map((track) => track.id));
+  const sections = selection ? song.sections.filter(s => selection.kind === "section" && s.id === selection.id) : song.sections;
+  const body = sections.length
+    ? `arrange(\n${sections.map((section, index) => `  [${section.cycles}, ${stackFor(section.tracks)}]${index < sections.length - 1 ? "," : ""} // ${comment(section.name)}`).join("\n")}\n)`
+    : stackFor(active.map(track => track.id));
   return [
     `// ${comment(song.title)} · strudelgedudel`,
-    `// ${song.bpm} BPM; 4 beats per cycle. Arrangement repeats after its final scene.`,
-    `// Pitch reference: ${song.key} ${song.scale}. Track notes are explicit pitches.`,
+    `// ${song.bpm} BPM · 4 beats per cycle`,
+    `// Pitch reference ${song.key} ${song.scale}. Track notes are explicit pitches.`,
     `setcps(${song.bpm} / 60 / 4);`,
     ...declarations,
     body,
   ].join("\n\n");
+}
+
+export const voiceStarters = {
+  kick: "Kick", snare: "Snare", hats: "Hats", bass: "Bass", chords: "Chords", melody: "Melody", blank: "Blank voice",
+};
+
+export type ArrangementEdit =
+  | { action: "add-track"; starter: keyof typeof voiceStarters; section?: string }
+  | { action: "add-section"; after?: string }
+  | { action: "duplicate" | "split" | "remove" | "earlier" | "later"; target: SongSelection };
+
+/** Plan structural edits on an independent copy. Callers checkpoint the original before replacing it. */
+export function editArrangement(value: Song, edit: ArrangementEdit) {
+  const song = structuredClone(value);
+  const { tracks, sections } = song;
+  const kind = edit.action === "add-track" ? "track" : edit.action === "add-section" ? "section" : edit.target.kind;
+  const list = kind === "track" ? tracks : sections;
+  const limit = kind === "track" ? SONG_LIMITS.tracks : SONG_LIMITS.sections;
+  if (["add-track", "add-section", "duplicate", "split"].includes(edit.action) && list.length >= limit)
+    throw Error(`The arrangement can contain up to ${limit} ${kind === "track" ? "voices" : "sections"}.`);
+  const id = () => kind + "-" + crypto.randomUUID();
+  let selected: SongSelection | undefined;
+  if (edit.action === "add-track") {
+    const example = defaultSong().tracks.find(t => t.id === edit.starter);
+    const snare = edit.starter === "snare";
+    const track: Track = {
+      role: snare ? "Drums" : "Melody", pattern: snare ? "~ c5 ~ c5" : "~",
+      sound: snare ? "white" : "triangle", gain: snare ? .16 : .25, pan: .5, muted: false, solo: false,
+      ...example, id: id(), name: voiceStarters[edit.starter],
+    };
+    tracks.push(track);
+    for (const section of sections) if (!edit.section || section.id === edit.section) section.tracks.push(track.id);
+    selected = { kind, id: track.id };
+  } else if (edit.action === "add-section") {
+    const section: Section = { id: id(), name: "Section " + (sections.length + 1), cycles: 4, tracks: tracks.map(t => t.id) };
+    const position = sections.findIndex(s => s.id === edit.after);
+    sections.splice(position < 0 ? sections.length : position + 1, 0, section);
+    selected = { kind, id: section.id };
+  } else {
+    const index = list.findIndex(item => item.id === edit.target.id);
+    if (index < 0) throw Error("Select an existing voice or section.");
+    selected = edit.target;
+    if (edit.action === "split") {
+      if (kind !== "section" || sections[index].cycles < 2) throw Error("Select at least two bars to split.");
+      const current = sections[index], cycles = Math.floor(current.cycles / 2);
+      const tail = { ...current, id: id(), name: current.name.slice(0, 78) + " B", tracks: [...current.tracks], cycles };
+      current.cycles -= cycles;
+      sections.splice(index + 1, 0, tail);
+      selected = { kind, id: tail.id };
+    } else if (edit.action === "duplicate") {
+      const copy = { id: id(), name: list[index].name.slice(0, 75) + " copy" };
+      if (kind === "track") {
+        tracks.splice(index + 1, 0, { ...tracks[index], ...copy });
+        for (const section of sections) {
+          const at = section.tracks.indexOf(edit.target.id);
+          if (at >= 0) section.tracks.splice(at + 1, 0, copy.id);
+        }
+      } else {
+        const original = sections[index];
+        sections.splice(index + 1, 0, { ...original, ...copy, tracks: [...original.tracks] });
+      }
+      selected = { kind, id: copy.id };
+    } else if (edit.action === "remove") {
+      list.splice(index, 1);
+      if (kind === "track") for (const section of sections)
+        section.tracks = section.tracks.filter(id => id !== edit.target.id);
+      const next = list[index] ?? list[index - 1];
+      selected = next && { kind, id: next.id };
+    } else {
+      const next = index + (edit.action === "earlier" ? -1 : 1);
+      if (list[next]) [list[index], list[next]] = [list[next], list[index]];
+    }
+  }
+  return { song, selected };
 }
 
 export interface SongPreset {
