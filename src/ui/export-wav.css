@@ -7,6 +7,18 @@
 #wav-export p { font-size: 13px; color: var(--muted); margin: 5px 0 12px; }
 #wav-export fieldset { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; border: 0; margin: 0; padding: 0; }
 #wav-export label { font-size: 13px; margin: 0; }
-#wav-export label.check { grid-column: 1 / -1; }
+#wav-export label.check { grid-column: 1 / -1; display: flex; flex-direction: row; align-items: center; gap: 7px; }
+#wav-export label.check input { flex: 0 0 auto; }
+#wav-export .wav-stems { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); padding-block: 6px; }
+#wav-export .wav-stems > div:first-child { display: flex; align-items: center; gap: 5px; }
+#wav-export .wav-stems output { margin-right: auto; font-size: 13px; }
+#wav-export .wav-stems button { font-size: 12px; padding: 3px 8px; }
+#wav-export .wav-stems [role="group"] {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 5px;
+  margin-block: 8px; max-height: 23vh; overflow-y: auto;
+}
+#wav-export .wav-stems [role="group"] label { grid-column: auto; min-width: 0; overflow-wrap: anywhere; }
+#wav-export .wav-stems label:has(input:disabled) { opacity: .5; }
+#wav-export .wav-stems small { color: var(--muted); }
 #wav-export [role=status] { font-size: 13px; overflow-wrap: anywhere; max-height: 28vh; overflow-y: auto; }
 #wav-export footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

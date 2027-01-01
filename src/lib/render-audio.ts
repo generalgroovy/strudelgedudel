@@ -1,5 +1,5 @@
 import { getAudioContext, initAudio, setAudioContext, setSuperdoughAudioController, superdough } from "@strudel/web";
-import { renderRange, stereoWav, WAV_EVENTS, WAV_RATE, type Bounce } from "./wav";
+import { collectOnsets, renderRange, silentWav, stereoWav, WAV_RATE, type Bounce } from "./wav";
 
 type Occurrence = {
   hasOnset(): boolean;
@@ -13,9 +13,9 @@ type Occurrence = {
 export async function renderAudio(pattern: { queryArc(a: number, b: number, options: { _cps: number }): Occurrence[] },
     cps: number, settings: Bounce, progress: (message: string) => void) {
   const { begin, end, frames } = renderRange(settings, cps);
-  const events = pattern.queryArc(begin, end, { _cps: cps }).filter(hap => hap.hasOnset());
+  const events = collectOnsets(begin, end, (a, b) => pattern.queryArc(a, b, { _cps: cps }));
+  if (!events.length && settings.stems) return silentWav(frames);
   if (!events.length) throw new Error("No notes start in these bars. Check the mix and range.");
-  if (events.length > WAV_EVENTS) throw new Error("Too many notes. Export a shorter range.");
   // SuperDough cut groups and voice stealing depend on scheduling order.
   events.sort((a, b) => Number(a.whole.begin) - Number(b.whole.begin));
   await getAudioContext().close();
@@ -35,6 +35,6 @@ export async function renderAudio(pattern: { queryArc(a: number, b: number, opti
   progress("Rendering audio…");
   const rendered = await context.startRendering();
   const wav = stereoWav(rendered.getChannelData(0), rendered.getChannelData(1));
-  if (wav.peak < 1 / 65536) throw new Error("Silent render. Check the range, sounds and mix.");
+  if (!settings.stems && wav.peak < 1 / 65536) throw new Error("Silent render. Check the range, sounds and mix.");
   return wav;
 }
