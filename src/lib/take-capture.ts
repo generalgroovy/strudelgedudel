@@ -69,9 +69,9 @@ export class TakeCapture {
     if (this.elapsed >= MAX_BARS) this.full = true;
   }
 
-  finish(): Take {
+  finish(limit = MAX_BARS): Take {
     // Close on a beat. Ignore changes in the lookahead that never became audible.
-    const length = Math.min(MAX_BARS, Math.max(.25, Math.ceil(this.elapsed * 4) / 4));
+    const length = Math.min(limit, MAX_BARS, Math.max(.25, Math.ceil(this.elapsed * 4) / 4));
     return normalizeTake({ length, events: [...this.points.values()].filter(e => e.at < length && e.at <= this.elapsed) });
   }
 }

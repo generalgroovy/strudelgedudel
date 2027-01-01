@@ -8,7 +8,7 @@ const data = (value: unknown) => JSON.stringify(value).replaceAll("/", "\\u002f"
 
 /** The desktop reads an editable table. A standalone .strudel file gets
  * executable pattern routing instead, including live registration via all(). */
-export function portableTake(code: string) {
+export function portableTake(code: string, bpm?: number) {
   const saved = readTake(code);
   if (!saved) return code;
   const { source, take } = saved;
@@ -20,7 +20,8 @@ export function portableTake(code: string) {
   const tag = "const " + mix.helper + " = (i, p) => p?._Pattern ? p.withHaps(xs => " +
     "xs.map(h => h.setContext({ ...h.context, sgVoice: " + ids + "[i] }))) : p;";
   // Install after user all() or hush(). Keep JS data outside mini-notation.
-  const transform = "all(p => (" + takePattern.toString() + ")(p, " + data(take) + "));";
+  const tempo = saved.projectTempo && bpm && Number.isFinite(bpm) ? "setcps(" + bpm + " / 240);\n" : "";
+  const transform = tempo + "all(p => (" + takePattern.toString() + ")(p, " + data(take) + "));";
   return "/* mini-off */\n" + tag + "\n/* mini-on */\n" + mix.code.slice(0, at) +
     "\n;/* mini-off */\n" + transform + "\n/* mini-on */\n" + mix.code.slice(at);
 }

@@ -7,6 +7,9 @@ import { attachTake, normalizeTake, takeKeys, type Take, type TakeControl, type 
 import { LiveDesk } from "../src/lib/take-live.ts";
 import { takePattern } from "../src/lib/take-pattern.ts";
 import { portableTake } from "../src/lib/take-portable.ts";
+import { overdubPlayer } from "../src/lib/overdub-player.ts";
+import { layerTake } from "../src/lib/overdub.ts";
+import { SectionClock } from "../src/lib/section-clock.ts";
 import { collectOnsets } from "../src/lib/wav.ts";
 
 const kabel = import.meta.resolve("@kabelsalat/web/dist/index.mjs");
@@ -24,6 +27,30 @@ const tagged = (pattern: any, id: string) => pattern.withHaps((hits: any[]) =>
 const onsets = (pattern: any, start: number, end: number, opts = {}) =>
   pattern.queryArc(start, end, opts).filter((h: any) => h.hasOnset());
 const row = (h: any) => [Number(h.whole.begin), Number(h.duration), h.value];
+
+test("overdub playback and flat replay match in a later lap, including unmute, live jump and release", () => {
+  const voice = (s: string) => core.pure({ s }).fast(8);
+  const pattern = tagged(core.arrange([1,voice("A")],[1,voice("B")]), "lead");
+  const base: Take = { length: 2, events: [
+    section(0,0), mix(0,["lead"],[]), control(.25,"pan",.2),
+    section(1,1), control(1,"pan",.75),
+  ] };
+  const clock = new SectionClock();
+  const live = overdubPlayer(pattern, base, clock, 4);
+  const writes = [
+    live.write({ type:"mix", mute:[], solo:[], touched:["lead"] }, 4.12)!,
+    live.write({ type:"control", key:"pan", id:"lead", value:.6 }, 4.5)!,
+    live.write({ type:"control", key:"pan", id:"lead", value:null }, 5.25)!,
+  ];
+  assert.equal(live.write({ type:"control", key:"pan", id:"lead", value:.8 },6),undefined);
+  assert.ok(clock.schedule({ grid:"beat",to:{ start:1,bars:1,loop:false } },4.5));
+  const replay = layerTake(base, writes.map(e => ({ ...e, at:e.at - 4 })), 2, [{ at:.5,offset:-3.5 }]);
+  const events = onsets(new core.Pattern((state: any) => live.query(state)),4,6,{cyclist:"cyclist"});
+  assert.deepEqual(events.map(row),onsets(takePattern(pattern,replay),4,6).map(row));
+  assert.equal(events.length,15);
+  assert.equal(events.find((e: any) => Number(e.whole.begin) === 4.5).value.s,"B");
+  assert.equal(events.find((e: any) => Number(e.whole.begin) === 5.25).value.pan,.75);
+});
 
 test("take jumps and repeats agree across negative windows, scheduler slices, inspect and WAV queries", () => {
   const song = core.arrange([4, core.pure("A").fast(4)], [2, core.pure("B").fast(4)], [2, core.pure("C").fast(4)]);

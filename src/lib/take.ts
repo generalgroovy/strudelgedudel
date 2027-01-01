@@ -59,7 +59,10 @@ export function normalizeTake(take: Take): Take {
 // Line terminators in user-supplied names must never break out of a source comment.
 export const TAKE_MARK = "// @take ";
 const END = "// @end-take";
-export function attachTake(source: string, value: Take) {
+// Sync leaves setcps() expressions in the original draft intact. Its attached
+// take follows project BPM, including in an offline render and after a reload.
+const PROJECT_TEMPO = "// @project-tempo\n";
+export function attachTake(source: string, value: Take, projectTempo = false) {
   const { length, events } = normalizeTake(value);
   const rows = events.map(e => {
     const beat = 1 + e.at * 4;
@@ -67,7 +70,7 @@ export function attachTake(source: string, value: Take) {
       e.type === "mix" ? [beat, "mix", e.mute, e.solo] : [beat, e.key, e.id, e.value];
     return "// " + JSON.stringify(row).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
   });
-  return source + "\n\n" + [TAKE_MARK + length * 4 + " beats", ...rows, END].join("\n");
+  return source + "\n\n" + (projectTempo ? PROJECT_TEMPO : "") + [TAKE_MARK + length * 4 + " beats", ...rows, END].join("\n");
 }
 
 function rowEvent(line: string): TakeEvent {
@@ -81,7 +84,7 @@ function rowEvent(line: string): TakeEvent {
 }
 
 /** A complete reserved table is required. Never run, interpolate or eval its contents. */
-export function readTake(code: string): { source: string; take: Take } | undefined {
+export function readTake(code: string): { source: string; take: Take; projectTempo?: boolean } | undefined {
   if (!code.includes(TAKE_MARK)) return;
   code = code.replace(/\r\n?/g, "\n");
   const match = /^\/\/ @take ([\d.]+) beats[ \t]*$/m.exec(code);
@@ -96,8 +99,10 @@ export function readTake(code: string): { source: string; take: Take } | undefin
       throw Error();
     const text = code.slice(rows + 1, end);
     const take = normalizeTake({ length: Number(match[1]) / 4, events: text ? text.split("\n").map(rowEvent) : [] });
-    const source = code.slice(0, start).replace(/\n\n$/, "");
-    return { source, take };
+    const head = code.slice(0, start);
+    if (head.endsWith("\n\n" + PROJECT_TEMPO))
+      return { source: head.slice(0, -PROJECT_TEMPO.length - 2), take, projectTempo: true };
+    return { source: head.replace(/\n\n$/, ""), take };
   } catch {
     throw Error("Check the @take rows and keep the take at the end of Code.");
   }

@@ -6,7 +6,7 @@ type Mix = { at: number; mute: Set<string>; solo: Set<string> };
 
 /** Also embedded verbatim into portable Strudel programs. Keep all runtime
  * helpers inside this function and use the incoming interpreter's Pattern. */
-export function takePattern(pattern: any, take: Take): any {
+export function takePattern(pattern: any, take: Take, lanesOnly = false): any {
   const { length } = take;
   const sections = [{ at: 0, start: 0 }];
   const mixes: Mix[] = [];
@@ -42,7 +42,10 @@ export function takePattern(pattern: any, take: Take): any {
       return lo;
     },
   };
-  for (const event of take.events) (timeline[event.type] as (e: TakeEvent) => void)(event);
+  for (const event of take.events) {
+    if (lanesOnly && event.type === "section") continue;
+    (timeline[event.type] as (e: TakeEvent) => void)(event);
+  }
 
   return new pattern.constructor((state: any) => {
     const span = state.span;
@@ -53,10 +56,12 @@ export function takePattern(pattern: any, take: Take): any {
     // Split only at source jumps and wraps. Keep the original fractional
     // endpoints for partial queries, including Strudel's zero-width samples.
     do {
-      const base = Math.floor(left / length) * length;
+      // During an overdub the inner section clock already maps the source.
+      // Keep that clock absolute, even when punching into a later lap.
+      const base = lanesOnly ? 0 : Math.floor(left / length) * length;
       const next = timeline.after(sections, left - base);
       const section = sections[next - 1];
-      const right = Math.min(end, base + (sections[next]?.at ?? length));
+      const right = lanesOnly ? end : Math.min(end, base + (sections[next]?.at ?? length));
       if (left < end && right <= left) break;
       const shift = section.start - (base + section.at);
       const window = left === begin && right === end ? span :
