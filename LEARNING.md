@@ -105,17 +105,33 @@ Native Strudel registrations decide which voices exist. Repeated names replace e
 Follow one operation from [the Parts rail](src/ui/parts.ts) or [Sections](src/ui/code-form.ts) to [applySongEdit](src/ui/editor.ts). The UI reads the draft, plans replacements, checks the editor still has the same source, checkpoints the project and dispatches one isolated transaction. Peers receive a change set. Only a transport action compiles the new text.
 
 1. In a new Loop, select a part and press **Ctrl+Shift+/**. [Part edits](src/lib/part-edits.ts) replace an expression with `silence` and an escaped block comment. Restore it and compare the entire source. Distinguish a changed declaration from a temporary gate in the evaluation copy.
-2. Open **⋯**. [Numeric controls](src/lib/part-controls.ts) walk the outer chain and retain exact argument positions. Compare `.gain(.2)` with `.gain(sine.range(.1,.2))`. The latter should take you to Code. A slider must never flatten the modulator.
+2. Open **⋯**. [Parameter controls](src/lib/part-controls.ts) walk the outer chain and retain exact argument positions. Compare `.gain(.2)` with `.gain(sine.range(.1,.2))`. The first gives a slider and the second opens a curve. An expression with a comment inside the range stays in Code.
 3. Create two sections. [Song form](src/lib/song-form.ts) recognizes the output, keeps the section pairs and label offsets and validates the result by parsing again. Split a five-bar section. Verify 3 + 2 bars, change routing in the second half, then undo twice. The original source should return byte for byte.
 4. In [visual Arrangement](src/ui/arrangement.ts), inspect [editArrangement and compileSong](src/lib/song.ts). A voice has a stable ID. A section stores the IDs it includes. Duplicating a section shares voices. Duplicating a voice makes a new ID. Send to Code and check that mute and solo have affected the compiled routes. The model stays available after later edits in Code.
 
 Study [part regressions](tests/part-edits.test.ts), [section semantics](tests/song-form.test.ts) and [round trips](tests/arrangement.test.ts). An exact text test proves preservation. A real Pattern query proves which events play. Both matter.
+
+Enable **Review edits** and duplicate a part in two sections. [The diff](src/lib/edit-preview.ts) calculates the affected lines from the original offsets. Cancel and check both the declaration and routing. Repeat with Apply. One Ctrl+Z should revert both.
+
+### Follow the playing bar
+
+1. Set 120 BPM. In **Sections**, select **Next beat**, enable **Loop** and launch a section during playback. Its first bar becomes the local downbeat. In [the controls](src/ui/section-launch.ts), trace what the host sends to the engine. A launch carries the start cycle, duration, repeat flag and grid.
+2. Read [SectionClock](src/lib/section-clock.ts). If the scheduler has queried through cycle 1.12, the first available beat is 1.25. For a destination at cycle 8, the offset becomes 6.75. Split a request for 1.20–1.30 into two pieces. The first reads the existing song through 1.25, the second reads 8–8.05. Subtract the offset from both event spans so the new onset is scheduled at 1.25.
+3. Try **Return**. The song rejoins the unshifted clock. Check [the tests](tests/section-clock.test.ts) for a request crossing a loop edge. A queued move becomes current when sound reaches the device. Changing the display earlier would make the highlighted words lead the audio.
+
+### Trace a curve from pointer to event
+
+Open **Automation** on a part with a regular pulse. Pick a triangle and switch to eight steps. [The plot](src/ui/automation-plot.ts) edits normalized levels. [The generator](src/lib/automation.ts) scales them to the selected range and period. The text below the graph is the complete method call.
+
+Try moving straight across several cells. Compare interpolated levels with the step values in Code. Preview the temporary draft, then cancel. Confirm no source changed. Repeat and Apply. Reopen, verify the bounds and step count, undo and compare the old source. [These tests](tests/automation.test.ts) also evaluate the curves with the pinned interpreter. Changes in a control only reach an instrument at the onsets where the pattern reads that value.
 
 ### Compare playback and rendering
 
 **Ctrl+Enter** starts a fresh performance. **Apply** sends the draft with `keepClock` when the live engine is playing Code. Follow [the client](src/lib/audio.ts) through [the engine](src/engine.ts). Old token offsets are invalid after the source changes, even when the clock is continuous. A preview has its own source and starts a new timeline.
 
 For a file, [the dialog](src/ui/export-wav.ts) creates a disposable frame. [The renderer](src/lib/render-audio.ts) queries the initial pattern at cycles per second, sorts onsets and schedules them on an offline clock. [The encoder](src/lib/wav.ts) converts two float channels to little-endian 16-bit samples. Try one bar at 120 BPM and a one-second tail. Expect 132,300 stereo frames and 529,244 bytes including the header. Check a silent range, cancel during a render and ensure the main engine remains usable. See [the desktop test](scripts/check-wav.mjs).
+
+For **Separate voices (ZIP)**, trace one render per selected part. The renderer gates other voices and writes identically sized files into [a ZIP](src/lib/stem-zip.ts). Check the first nonzero frame of a voice that enters in bar two. Its leading silence is what keeps the parts aligned.
 
 ### Practice, experiment and transcribe
 

@@ -111,6 +111,12 @@ The grid explains rhythm and control values. It is not an audio waveform, spectr
 
 Transport rendering is subordinate to Strudel's scheduler. Visual animation must never drive sound timing. Upstream supports replacing a running pattern, but strudelgedudel's initial evaluation path stops and restarts playback for a predictable lesson and inspection origin. UI state tracks the engine's acknowledged state rather than predicting success from a click.
 
+### Live section switching
+
+[The launcher](../src/ui/section-launch.ts) derives a shared list from the current source or the bundled section metadata. It accepts known whole-bar arrangements. The scheduler clock remains monotonic. Each [move](../src/lib/section-clock.ts) maps that clock to song time by an offset. Looping advances the offset at each wrap. A queued move can be changed until the scheduler has queried across its boundary. The last query end covers rests as well as notes.
+
+Only the live scheduler goes through the mapping. A request crossing a launch or wrap is split at that edge. Each piece runs against the original pattern, with its controls and fractional endpoints preserved. Mapping both whole and part back to the original clock preserves onset checks. The host sees the new bar when its audio is due. Inspection, render and the isolated preview retain their original coordinates. A new play clears the mapping. Apply releases the loop and clears any still-cancellable jump.
+
 ## Transcription and recovery
 
 [Reference audio](../src/ui/reference.ts) stages a selected local file before disposing of the previous one. [Waveform navigation](../src/ui/waveform.ts) maps between recording time, sample frames and canvas pixels. Peak summaries cover all channels. The playhead updates separately from the graph. [The player](../src/lib/recording.ts) uses a looping buffer source on the audio thread or a clearly labelled streaming fallback. A generation counter invalidates pending work when the user pauses, seeks or changes the playback configuration.
@@ -125,7 +131,9 @@ Transport rendering is subordinate to Strudel's scheduler. Visual animation must
 
 Code owns a string. The visual Arrangement owns structured data. It accepts explicit pitch patterns, a restricted synth list, gain, pan, routing, mute and solo. [The compiler](../src/lib/song.ts) produces a declaration per included voice and ordered section pairs for `arrange`. Names and patterns are encoded separately from executable syntax. Previews leave the document intact. Sending to Code is an explicit load with Undo. No reverse import of arbitrary JavaScript into the visual model is attempted.
 
-[Parts](../src/lib/part-edits.ts) and [Sections](../src/lib/song-form.ts) work directly on Code. Both use Acorn to identify safe source ranges. Commenting a voice retains its expression in a reversible marker with a silent placeholder. Shared dependencies and unknown routing can require hand edits. [Parameter controls](../src/lib/part-controls.ts) edit numeric literals on the outer method chain. The editor compares the current source, applies the change set as a unit and synchronizes splits. These operations never need to evaluate the draft. The session mixer changes future queries in the running engine independently.
+[Parts](../src/lib/part-edits.ts) and [Sections](../src/lib/song-form.ts) work directly on Code. Both use Acorn to identify safe source ranges. Commenting a voice retains its expression in a reversible marker with a silent placeholder. Shared dependencies and unknown routing can require hand edits. [Parameter controls](../src/lib/part-controls.ts) edit numeric literals and supported wave or step expressions on the outer method chain. The editor compares the current source, applies the change set as a unit and synchronizes splits. These operations never need to evaluate the draft. The session mixer changes future queries in the running engine independently.
+
+[Automation](../src/lib/automation.ts) uses a small grammar for signal names, numeric sequences, range and speed. It declines shadowed names, unsupported expressions and embedded comments. [The dialog](../src/ui/automation.ts) stages changes in memory. An explicit audition evaluates a temporary edited string. Only Apply or Remove commits text. The graph cursor follows transport sixteenths and hides for periods below a quarter cycle. The optional [source review](../src/ui/edit-preview.ts) renders text from validated edit plans and checks the draft again on confirmation.
 
 ### Outputs
 
@@ -136,7 +144,7 @@ Code owns a string. The visual Arrangement owns structured data. It accepts expl
 | Native `.strudel` | Portable text from the current draft with tempo and needed helpers |
 | WAV | A selected range of scheduled audio from the trusted draft |
 
-[Export WAV](../src/ui/export-wav.ts) starts another isolated frame with a separate channel. [Range rendering](../src/lib/render-audio.ts) evaluates Code there, selects note onsets, initializes SuperDough on an offline context and renders two channels. [The encoder](../src/lib/wav.ts) caps duration and uses a common scale for peaks above full scale. Only the result buffer crosses back to the host. Discarding the entire frame on completion, cancellation or error avoids changing the live engine's audio context. The three-minute and event limits constrain ordinary exports. They cannot bound the cost of arbitrary JavaScript or a large query before the events return.
+[Export WAV](../src/ui/export-wav.ts) starts another isolated frame with a separate channel. [Range rendering](../src/lib/render-audio.ts) evaluates Code there, selects note onsets, initializes SuperDough on an offline context and renders two channels. [The encoder](../src/lib/wav.ts) caps duration and uses a common scale for peaks above full scale. Only the result buffer crosses back to the host. Discarding the entire frame on completion, cancellation or error avoids changing the live engine's audio context. The six-minute and 12,000-onset limits constrain each pass. For stems the host evaluates the same source with a different temporary set of muted voices in each fresh frame. [The ZIP writer](../src/lib/stem-zip.ts) adds aligned PCM files and a central directory with checksums. The batch limit is 16 voices and 256 MiB of WAV data. These limits cannot bound the cost of arbitrary JavaScript or a large query before the events return.
 
 Source export can include the portable helper definitions. A custom program may depend on external samples or devices that stay separate.
 
@@ -196,7 +204,7 @@ The public repository distributes desktop releases. Check both platforms, the re
 1. Broaden lesson and runtime compatibility tests before increasing optional runtime surface.
 2. Add sample loading with asset provenance and explicit failures.
 3. Add richer code editing and source-location feedback if it improves learning enough to justify editor weight.
-4. Extend the bounded stereo renderer after testing longer sessions, effect behavior and resource use.
+4. Measure longer offline passes and shared effects before extending the stem or memory budgets.
 5. Add MIDI and OSC as separately testable adapters with actual device/bridge checks.
 6. Add Hydra, Xen and Csound as opt-in labs with their experimental boundaries visible.
 7. Consider transcription assistance only after defining its privacy, model, cost and quality contract.

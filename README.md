@@ -2,7 +2,7 @@
 
 A Windows and Linux desktop studio for learning [Strudel](https://strudel.cc/), transcribing by ear and writing songs. You can start with a grid, a lesson, a local recording or an empty editor. The instrument patterns and song structure are visible as editable code. The bundled lessons, synths and songs work offline.
 
-[Download the desktop app](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [First song](#make-a-first-song) · [Keyboard](#code-and-keyboard) · [Implementation](#how-it-works) · [Engineering review](docs/REVIEW-0.20.md)
+[Download the desktop app](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [First song](#make-a-first-song) · [Switch sections](#switch-sections-while-playing) · [Automation](#draw-automation) · [Keyboard](#code-and-keyboard) · [Implementation](#how-it-works) · [Engineering review](docs/REVIEW-0.21.md)
 
 ## Open the app
 
@@ -17,10 +17,10 @@ A fresh profile opens **Learn**. Returning users resume their local draft. **Ctr
 1. Press **Ctrl+N**. Choose **Starter**, **Loop** and a tempo. **Create song** writes the parts to Code. Press **Ctrl+Enter** to hear them.
 2. Open **Parts**. Solo the kick and bass with **S**. Use **Reset** to hear everything again. Click the bass name to find the code, or **⋯** to adjust gain and add a filter.
 3. Choose **Apply** to hear an edit on the running clock. **Ctrl+Enter** starts at bar one. **Esc** stops playback after any open editor popup closes.
-4. Open **Sections → Create sections**. Duplicate the four-bar section. Name the first one *Intro* and turn off a few parts there. Use **▶** to hear a section on repeat. Press **Ctrl+Enter** to play the full draft.
+4. Open **Sections → Create sections**. Duplicate the four-bar section. Name the first one *Intro* and turn off a few parts there. Press **Ctrl+Enter** to play. Click **▶** on the second row to go there on the next bar.
 5. Press **Save** for a named version in **Songs**. Use **Tools → Export WAV…** to render an audio file. [Export the project](#save-undo-and-recover) to move the editable work to another computer.
 
-![Code with a six-section song, bar ranges and the instrument choices for one section](docs/code-sections.png)
+![Code and the Sections rail showing the playing section, bar ranges and voice routing](docs/section-launch.png)
 
 One cycle is one bar of four beats at the studio tempo. At 120 BPM one bar takes two seconds. A Strudel program can set its own tempo.
 
@@ -56,12 +56,26 @@ Choose **Parts** or put the cursor on a voice and press **Ctrl+.**. Each Code sp
 | **Duplicate** | Make a separate copy of the voice and its supported routes. Edit its sound or rhythm without changing the original. |
 | **Remove** | Delete a part and its recognized routes. **Ctrl+Z** in the editing pane reverses the operation. |
 | **+ Control or effect** | Add gain, pan, filters, reverb, delay, envelope stages or speed changes. Use the slider or enter a value. **×** removes a simple call. |
+| **Automation** | Open a repeating wave or draw steps. Use the wave name beside a control to reopen it. |
+| **Review edits** | Show changed lines before committing a part or section operation. Cancel to leave the draft alone. |
 
-A control such as `.gain(.4)` edits the number in Code. A patterned value such as `.gain(sine.range(.1,.4))` opens at that expression for manual editing. This keeps modulation and comments intact. Each completed change is one editor undo step. Apply it when ready.
+Each completed edit is one **Ctrl+Z** step. The optional **Review edits** switch in a Code pane covers commenting, restoring, duplicating, removing and changing section structure. Numeric controls and automation have their own direct editors.
 
 **What persists** — Code edits, including disabled parts, travel with the source. Code **M** and **S** are shared session switches and clear on load. Solo still respects the currently playing section and the template’s **Part** selector. Previews use their own source and bypass the temporary Code mix.
 
 The editor recognizes common `stack()`, `arrange()`, labeled layers, named registrations such as `.p('keys')` and generated songs. Very large mixes show 64 parts per page. For stable identity, name repeated layers. With complex shared dependencies a voice can appear as one group, or the editor can ask you to edit the source directly. Mute is useful for trying a change there.
+
+## Draw automation
+
+1. Open **Code → Parts → ⋯ → Automation**, or put the cursor on a part and press **Ctrl+.** to open its controls. Choose **Pan** for an easy first experiment.
+2. Select **LFO → Triangle** and set **Low** to 0.1, **High** to 0.9 and **Cycles per repeat** to 2. A low-frequency oscillator (LFO) repeats the same curve. At 120 BPM this sweep takes four seconds. Strudel samples it when each note starts. Try a part with several hits per bar.
+3. **Preview draft** plays a temporary version of the whole song from the start. The line shows song time within one repeat. Editing the sound or closing the dialog ends that preview. The previous performance stops when you preview.
+4. Switch to **Steps** to turn the wave into 2–32 levels. Drag across the graph or choose a preset. With the graph focused, **← →** select a step, **↑ ↓** change it by 1%, **Shift** changes it by 10% and **Home / End** set the minimum or maximum. Use **÷2 / ×2** to change the period, from 1/64 to 64 cycles.
+5. Check the expression below the graph. **Apply** writes one change to Code. **Cancel** discards your gestures. **Remove effect** deletes the whole call. Use **Ctrl+Enter** to hear the edited draft or **Ctrl+Shift+Enter** to update a running draft.
+
+![Step automation for the bass part, with bounds, duration and the exact Strudel expression](docs/automation.png)
+
+The six shapes are sine, cosine, triangle, rise, fall and square. Targets include gain, pan, low-pass and high-pass cutoff, reverb, delay, delay time, attack, decay, sustain and release. A curve like `.pan(tri.range(0.1, 0.9).slow(2))` reopens visually. Custom functions, comments inside expressions and unsupported chains remain editable through **Code**.
 
 ## Arrange sections
 
@@ -69,12 +83,23 @@ The editor recognizes common `stack()`, `arrange()`, labeled layers, named regis
 
 **Code → Sections** reads the actual program. On a supported loop, **Create sections** wraps the existing material in an arrangement. It can name inline voices so they become individually selectable.
 
-- Select a row to jump to the section and see its parts. **▶** plays that section without loading it. **End** stops the preview.
+- Click a name to edit that section and see its parts. **▶** changes playback. **↻** previews that section alone from the beginning. **End** stops the preview.
 - Set **Name** and **Bars**. Change inclusion by clicking the part names. A crossed-out name is disabled in **Parts**. Excluding a part in one section leaves its declaration available elsewhere.
 - Use **↑ / ↓** to move a section. **Duplicate** copies its pattern references. **Split** divides its time in two. An odd extra bar stays in the first half. **+ Section** inserts a new section after the selection. **Remove** keeps at least one.
 - The bar marker follows an unchanged playing draft when timing is known. In a template set **Part** to **song** to hear the order. The editor supports up to 64 sections and new lengths of 1–512 whole bars. Existing fractional lengths remain readable.
 
 A duplicated section shares named voices. To vary a single instrument in a later section, duplicate the **part**, edit the copy, then use **Sections** to choose where each version plays. Some expressions can only be moved or timed here. Edit custom routing in Code.
+
+### Switch sections while playing
+
+Use **Code → Sections** or the pads in **Player**. With playback stopped, click **▶** to start at that section. During playback, choose **Next bar** (default) or **Next beat**, then click the destination. The current section is green. The queued one is amber with a beat countdown. A very late click moves to the first boundary the audio engine can still schedule.
+
+- **Loop** repeats the next section you launch. Clear it and launch a section to play through the rest of the arrangement.
+- Choose another row to redirect a pending jump. Click the queued pad again or **Cancel** before the engine schedules it. **Return** rejoins the position the original song would have reached at the next chosen boundary.
+- **Alt+[ / Alt+]** go back or forward one section. **Alt+Backslash** cancels a jump or returns. These commands also appear in **Ctrl+K**.
+- A jump leaves Code and the saved song untouched. A changed draft must be applied before launching into it. **Apply** keeps the running clock, clears replaceable jumps and releases the loop. **Stop** clears live jumps.
+
+Launches use one four-beat bar per cycle. They require a full arrangement with known whole-bar timing. For a transformed or fractional arrangement use the isolated preview or edit the timing in Code. Live jumps do not change the exported arrangement.
 
 ### Plan visually
 
@@ -88,10 +113,13 @@ Select a name to edit the voice or section below the grid. Set the pattern, soun
 
 ## Render a WAV
 
-Open **Tools → Export WAV…** or **Draft tools & snapshots → Export WAV…**. Choose the first bar, number of bars and optional effect tail. If Code has a temporary mix, choose whether to include it. For one instrument, solo it and render with the mix enabled. The renderer runs the current Code draft, including edits you have yet to play.
+Open **Tools → Export WAV…** or **Draft tools & snapshots → Export WAV…**. Choose the first bar, number of bars and optional effect tail. If Code has a temporary mix, choose whether to include it. The renderer runs the current Code draft, including edits you have yet to play.
+
+For one stereo file, leave **Separate voices (ZIP)** off. For stems, enable it, choose the voices and select **Render ZIP**. Import the files at the same start time in a DAW. Each gets the same range and tail, including silence before its first note. To include a muted voice, clear **Use mute and solo**.
 
 - Stereo PCM, 44.1 kHz, 16-bit. The exporter only reduces the level if a peak exceeds full scale. Both channels receive the same adjustment.
-- Up to 512 bars per request, three minutes including the tail, and 12,000 onsets. Choose a shorter passage for dense or long songs. **Cancel** discards the render.
+- Up to 512 bars per request, six minutes including the tail and 12,000 onsets per pass. **Cancel** discards the render.
+- Up to 16 selected voices and 256 MiB of WAV data per ZIP. Each pass evaluates the code independently. Randomness, shared effects and peak scaling can make the sum differ from a stereo render. A completely silent batch gives a warning.
 - Bars are one-based. The range includes notes starting inside it. Sounds from earlier bars do not carry in. Add 1, 2 or 4 seconds to hear releases, delays and reverb after the last bar.
 - The estimate uses the toolbar tempo. The render uses the initial evaluated tempo. Random patterns can vary on each run. External devices, the reference recording and the official editor are outside the render. Start with bundled sounds when checking a silent result.
 
@@ -101,6 +129,7 @@ Choose **Development** for editing or **Performance** for larger type and event-
 
 | Keys | Action |
 | --- | --- |
+| **Alt+[** / **Alt+]** / **Alt+Backslash** | Previous section / next section / cancel or return during playback. |
 | **Ctrl+Enter** / **Ctrl+Shift+Enter** | Play from the beginning / apply on the current draft clock. From stopped playback or a preview, either starts the draft. |
 | **Space** / **Esc** | Play or stop outside an input or button / dismiss the current popup or stop. On a focused waveform, Space controls that recording. |
 | **Ctrl+N** / **Ctrl+K** | New song / search the studio. Page Up and Page Down browse results. Hold Ctrl to change search category. |
@@ -136,7 +165,7 @@ Choose **Development** for editing or **Performance** for larger type and event-
 3. On the waveform, **← / →** seek 50 ms, or 1 ms with **Shift**. Press **A** or **B** to set a boundary. In a time field **↑ / ↓** adjust 1 ms and **Shift+↑ / ↓** adjust one decoded sample frame.
 4. Slow playback and enter the beat count. **Use … BPM** sets Code tempo from the original passage. You can also tap four beats. Write one layer at a time and switch between the recording and your draft.
 
-Decoded loops use the audio clock. **Keep pitch** precomputes passages from 80 ms to 60 seconds within a 64 MiB output budget. For precise speed changes outside that range, turn it off and expect pitch to change with speed. Large files or unsupported decoders use a labeled streaming fallback with approximate looping. Transcription is manual. The app does not identify songs or separate stems.
+Decoded loops use the audio clock. **Keep pitch** precomputes passages from 80 ms to 60 seconds within a 64 MiB output budget. For precise speed changes outside that range, turn it off and expect pitch to change with speed. Large files or unsupported decoders use a labeled streaming fallback with approximate looping. Transcription is manual. The app cannot identify songs or extract instruments from a recording. Stem export works with the voices in Code.
 
 ## Save, undo and recover
 
@@ -157,9 +186,11 @@ Drafts above 60,000 characters can be reopened and exported. Shorten them to pla
 
 Open **Tools → Controllers**, enable an input and watch **Last input**. Choose **Learn** beside an action and press the physical control. Mappings are saved on this device.
 
-- **Gamepad** uses the standard Xbox-style mapping. A toggles playback, B stops, X applies edits, and LB/RB change tempo by one BPM.
+- **Gamepad** uses the standard Xbox-style mapping. A toggles playback, B stops, X applies edits, and LB/RB change tempo by one BPM. D-pad left/right switch sections. Y cancels a jump or returns.
 - **MIDI** accepts notes and button CCs. For a Traktor F1 or X1, select [MIDI mode](https://support.native-instruments.com/support/solutions/articles/69000880031-native-instruments-switching-your-controller-to-midi-mode) and check the port.
-- **X1 USB** targets the Traktor Kontrol X1 Mk1 through WinUSB on Windows or an accessible USB interface on Linux. Close other software using the device first. Physical support depends on firmware, drivers and the input port.
+- **X1 USB** targets the Traktor Kontrol X1 Mk1 through WinUSB on Windows or an accessible USB interface on Linux. Close other software using the device first. Physical support depends on firmware, drivers and the input port. Turn Left Browse to change sections and press it to cancel or return.
+
+These are defaults. Earlier custom bindings stay in place. Use **Learn** for individual assignments or **Reset assignments** to restore all defaults.
 
 ## How it works
 
@@ -170,14 +201,16 @@ The editable draft, the program playing and the saved song are separate states. 
 | Desktop | [Electron main process](desktop/main.cjs) serves bundled files over the local `atlas` protocol. [Host](src/main.ts) routes commands and connects the [workspace tree](src/lib/workspace.ts) to views. |
 | Code | [CodeMirror editor](src/ui/editor.ts) broadcasts a change set to sibling editors. [Proposals](src/lib/code-assist.ts), [semantic roles](src/lib/editor-semantics.ts) and [formatter](src/lib/format-code.ts) work on source without playing it. |
 | Structural edits | [Parts](src/lib/parts.ts), [voice edits](src/lib/part-edits.ts), [controls](src/lib/part-controls.ts) and [section edits](src/lib/song-form.ts) use Acorn syntax ranges. Each plan targets the current source, declares replacements and sets a new cursor. One editor transaction applies it. |
+| Visual edits | [Automation parser and generator](src/lib/automation.ts) and [graph](src/ui/automation-plot.ts) share normalized values. [Edit review](src/lib/edit-preview.ts) shows the proposed replacements before one transaction. |
 | Visual tools | [New song](src/lib/new-song.ts), [Experiment](src/lib/loop.ts), [Arrangement model](src/lib/song.ts) and [grid](src/ui/arrangement.ts) compile bounded inputs to ordinary Strudel. The project saves the visual models alongside Code. |
 | Evaluation | [Audio client](src/lib/audio.ts) sends source, tempo and request identity to a persistent [engine](src/engine.ts). [Program preparation](src/lib/engine-program.ts) instruments loops and [mix gates](src/lib/mix.ts) in an evaluation copy. Source maps point back to the original text. |
 | Sound and feedback | The bundled interpreter queries pattern events and schedules Web Audio. [Live timing](src/lib/live.ts) maps the audio clock to beats and token ranges. Frame, channel and request checks discard stale results. |
-| Render | [Export dialog](src/ui/export-wav.ts) starts a separate engine frame. [Renderer](src/lib/render-audio.ts) queries the range, sorts onsets and schedules SuperDough on an offline audio context. [WAV encoder](src/lib/wav.ts) interleaves PCM. The frame is discarded after success, cancellation or failure. |
+| Section switching | [Launch controls](src/ui/section-launch.ts) send a numeric cue. [Section clock](src/lib/section-clock.ts) splits live queries at launch and repeat boundaries and maps note times back to the running scheduler. The display waits for the output clock. |
+| Render | [Export dialog](src/ui/export-wav.ts) starts a separate engine frame. [Renderer](src/lib/render-audio.ts) queries the range, sorts onsets and schedules SuperDough on an offline audio context. [WAV encoder](src/lib/wav.ts) interleaves PCM. [Stem ZIP](src/lib/stem-zip.ts) collects independent passes. The frame is discarded after success, cancellation or failure. |
 | Local audio | [Waveform](src/ui/waveform.ts) draws cached peaks. [Recording](src/lib/recording.ts) owns clock and loop boundaries. [Stretch](src/lib/stretch.ts) prepares bounded pitch-preserved loops. |
 | Persistence | [Project](src/lib/project.ts), [file operations](src/ui/project-files.ts), [revision history](src/lib/history.ts) and [song registry](src/lib/registry.ts) keep independent recovery and transfer paths. |
 
-See the [source reading guide and exercises](LEARNING.md), [architecture](docs/ARCHITECTURE.md), [technical overview](docs/TECHNICAL-OVERVIEW.md), [DAW and IDE comparison](docs/REVIEW-0.20.md) and [Strudel research](docs/RESEARCH.md).
+See the [source reading guide and exercises](LEARNING.md), [architecture](docs/ARCHITECTURE.md), [technical overview](docs/TECHNICAL-OVERVIEW.md), [DAW and IDE comparison](docs/REVIEW-0.21.md) and [Strudel research](docs/RESEARCH.md).
 
 ## Build and install from source
 

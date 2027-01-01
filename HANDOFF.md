@@ -2,17 +2,19 @@
 
 The public source repository is [generalgroovy/strudelgedudel](https://github.com/generalgroovy/strudelgedudel). The app runs in its own Electron window on Windows and Linux. It serves bundled assets over an internal application protocol. The installed executable launches directly from the shortcut.
 
-## Current source (0.20.0)
+## Current source (0.21.0)
 
-Start with [the first song workflow](README.md#make-a-first-song), [the engineering comparison](docs/REVIEW-0.20.md) and [the implementation exercises](LEARNING.md).
+Start with [the first song workflow](README.md#make-a-first-song), [the engineering comparison](docs/REVIEW-0.21.md) and [the implementation exercises](LEARNING.md).
 
-**Code → Parts** now supports reversible comments, restore, duplicate, removal and numeric controls. Ctrl+. opens the current voice. Ctrl+Shift+/ toggles its comment. Keep the silent placeholder and stored expression together. `src/lib/part-edits.ts` checks supported routing. `src/lib/part-controls.ts` restricts edits to simple values. Hand off modulation to Code.
+**Code → Parts** has reversible comment, restore, duplicate, removal, numeric controls and Automation. Ctrl+. opens the current voice. Ctrl+Shift+/ toggles its comment. Keep the silent placeholder and stored expression together. `src/lib/part-controls.ts` binds controls by source position. `src/lib/automation.ts` recognizes six signals and numeric steps. Custom expressions stay in Code. The modal auditions a temporary song and writes one undoable change when committed.
 
-**Code → Sections** reads `arrange` and recognized loops from the current source in `src/lib/song-form.ts`. Preserve comments, templates and nontrivial effects. One structural change means one editor undo step. Restore selection with the cursor after undo. Previews never replace the project. Apply and Ctrl+Shift+Enter can use the current draft clock. Ctrl+Enter starts over.
+**Code → Sections** reads `arrange` and recognized loops in `src/lib/song-form.ts`. Preserve comments, templates and nontrivial effects. Review edits is an opt-in diff for part and section operations. Apply only against the original draft. Test undo in a split.
+
+**Section launches** share settings between Code and Player. `src/ui/section-launch.ts` sends timing alone. `src/lib/section-clock.ts` maps scheduler arcs across jumps and wraps. Keep live queries distinct from inspection and export. The earliest change is limited by the last query end, including rests. Advance the display using device time. Ctrl+Shift+Enter retains the clock and releases looping. Ctrl+Enter starts over.
 
 **Tools → Arrangement** edits a separate model. `src/ui/arrangement.ts` displays a voice-by-section matrix, timeline and inspector. `src/lib/song.ts` owns normalization, edits and compilation. Keep old projects readable with centered pan and inactive solo. Its mix affects the emitted source. Send to Code is an explicit load.
 
-**Tools → Export WAV** creates a second engine frame with its own channel. `src/lib/render-audio.ts` only changes audio context there. `src/lib/wav.ts` handles bounds and encoding. The render runs trusted code and accepts onsets inside the requested range. Retain the duration, event and timeout guards. See the [limits and opportunities](docs/REVIEW-0.20.md#remaining-limitations-and-next-work).
+**Tools → Export WAV** creates a second engine frame with its own channel. `src/lib/render-audio.ts` only changes audio context there. `src/lib/wav.ts` handles bounds and encoding. The render runs trusted code and accepts onsets inside the requested range. ZIP export gates each voice in a separate pass and writes aligned files with `src/lib/stem-zip.ts`. Retain the duration, event and timeout guards. See the [limits and opportunities](docs/REVIEW-0.21.md#remaining-limitations-and-next-work).
 
 ### Preserved workflows
 
@@ -44,9 +46,9 @@ Local input transactions in `src/ui/editor.ts` scroll the active caret into view
 
 Code offers Split right and Split below in the pane header. Split editors start at the same source location and then scroll separately. Follow playback saves per pane, and new splits open with it off. Edits still synchronize through the single project draft. Functions and the cheat sheets use a Notes toggle before each title. Argument proposals cover sound names, declared sample names, pitches, scales, chords and common effect values. F12 opens a function reference beside Code when the cursor is on a documented Strudel call.
 
-Tools → Controllers has a monitor and learnable transport and tempo assignments. `src/lib/controllers.ts` decodes MIDI buttons and X1 Mk1 reports. `src/ui/controllers.ts` handles Gamepad, Web MIDI and WebUSB in the studio window. The desktop permission handlers limit controller access to that window. The packaged test uses simulated gamepad, MIDI and X1 events to exercise learning and dispatch. Physical device checks depend on connection, driver mode and a control event.
+Tools → Controllers has a monitor and learnable transport, section and tempo assignments. `src/lib/controllers.ts` decodes MIDI buttons and X1 Mk1 reports. `src/ui/controllers.ts` handles Gamepad, Web MIDI and WebUSB in the studio window. The desktop permission handlers limit controller access to that window. The packaged test uses simulated gamepad, MIDI and X1 events to exercise learning and dispatch. Physical device checks depend on connection, driver mode and a control event.
 
-Local Windows verification passed 376 Node tests, the production build, shortcut upgrade and reinstall, and the full packaged Electron suite. Run `npm ci`, `npm test`, `npm run desktop:package`, `node scripts/check-desktop.mjs`, then `node scripts/test-player.mjs` on Node 24. The final project test intentionally corrupts a disposable profile. Preserve its position at the end. Use normal audio scheduling for playback tests. See [the verification record for this version](docs/REVIEW-0.20.md#verification) for the scope of the checks.
+Local Windows verification passed 397 Node tests, the production build, shortcut upgrade and reinstall, and the full packaged Electron suite. Run `npm ci`, `npm test`, `npm run desktop:package`, `node scripts/check-desktop.mjs`, then `node scripts/test-player.mjs` on Node 24. The final project test intentionally corrupts a disposable profile. Preserve its position at the end. Use normal audio scheduling for playback tests. See [the verification record for this version](docs/REVIEW-0.21.md#verification) for the scope of the checks.
 
 The window uses one toolbar. In Code, By use preserves the grouped suggestions and A–Z alphabetizes the same contextual choices. Suggestion order saves locally for all Code panes. Development and Performance modes remain per pane. The existing editor stays mounted on a mode change, so source, history and playback survive. src/lib/editor-semantics.ts infers roles from the JavaScript tree. Completion groups and semantic colors use the existing function catalog. The stage in src/ui/performance.ts draws timed Strudel events and respects reduced motion.
 
