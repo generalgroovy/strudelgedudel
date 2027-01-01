@@ -33,6 +33,10 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/ui/controllers.ts and src/lib/controllers.ts | Device connections, input decoding, monitor and saved assignments |
 | src/ui/practice.ts and src/ui/learning.ts | Session-only exercise edits and the chapter reader |
 | src/lib/parts.ts, src/lib/mix.ts and src/ui/parts.ts | Static part discovery, source mapping and live mute/solo gates |
+| src/lib/part-edits.ts and src/lib/part-controls.ts | Reversible source operations and numeric control edits |
+| src/lib/song-form.ts and src/ui/code-form.ts | Code section routing, changes to order and duration, independent auditions |
+| src/lib/song.ts and src/ui/arrangement.ts | Visual voice-by-section grid, project data, preview and compilation |
+| src/ui/export-wav.ts, src/lib/render-audio.ts and src/lib/wav.ts | One-shot engine frame, chronological scheduling and stereo WAV encoding |
 | src/ui/reference.ts and src/lib/reference.ts | Local media lifecycle, A–B operations and tempo estimates |
 | src/ui/waveform.ts and src/lib/waveform.ts | Canvas, time scale, peak cache, selection and navigation |
 | src/lib/recording.ts and src/lib/stretch.ts | Audio-clock loops, pitch correction and streaming fallback |
@@ -41,4 +45,4 @@ The main entry points are **Learn**, **Transcribe** and **Experiment**. Learn op
 | src/lib/engine-program.ts | Loop budget and original source positions |
 | src/lib/registry.ts | Saved song validation and transfer |
 
-Built-in synthesized material works offline. External samples and the official Strudel REPL may need a network. Play and Inspect execute JavaScript inside the engine iframe. Use trusted patterns.
+Built-in synthesized material works offline. External samples and the official Strudel REPL may need a network. Play, Apply, Preview, Inspect and Export WAV execute JavaScript inside engine frames. Use trusted patterns. See the [production workflow and evidence](REVIEW-0.20.md).

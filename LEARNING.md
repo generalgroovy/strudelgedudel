@@ -100,6 +100,23 @@ Acorn parses complete JavaScript for source-preserving changes. CodeMirror's inc
 
 Native Strudel registrations decide which voices exist. Repeated names replace earlier registrations and native solo labels restrict the result. Dynamic control flow, computed labels and nested registration side effects can defeat static analysis. Prefer explicit names and a final `stack(...)` for independent switches. Already scheduled sound and effect tails may continue.
 
+### Trace a structural edit
+
+Follow one operation from [the Parts rail](src/ui/parts.ts) or [Sections](src/ui/code-form.ts) to [applySongEdit](src/ui/editor.ts). The UI reads the draft, plans replacements, checks the editor still has the same source, checkpoints the project and dispatches one isolated transaction. Peers receive a change set. Only a transport action compiles the new text.
+
+1. In a new Loop, select a part and press **Ctrl+Shift+/**. [Part edits](src/lib/part-edits.ts) replace an expression with `silence` and an escaped block comment. Restore it and compare the entire source. Distinguish a changed declaration from a temporary gate in the evaluation copy.
+2. Open **⋯**. [Numeric controls](src/lib/part-controls.ts) walk the outer chain and retain exact argument positions. Compare `.gain(.2)` with `.gain(sine.range(.1,.2))`. The latter should take you to Code. A slider must never flatten the modulator.
+3. Create two sections. [Song form](src/lib/song-form.ts) recognizes the output, keeps the section pairs and label offsets and validates the result by parsing again. Split a five-bar section. Verify 3 + 2 bars, change routing in the second half, then undo twice. The original source should return byte for byte.
+4. In [visual Arrangement](src/ui/arrangement.ts), inspect [editArrangement and compileSong](src/lib/song.ts). A voice has a stable ID. A section stores the IDs it includes. Duplicating a section shares voices. Duplicating a voice makes a new ID. Send to Code and check that mute and solo have affected the compiled routes. The model stays available after later edits in Code.
+
+Study [part regressions](tests/part-edits.test.ts), [section semantics](tests/song-form.test.ts) and [round trips](tests/arrangement.test.ts). An exact text test proves preservation. A real Pattern query proves which events play. Both matter.
+
+### Compare playback and rendering
+
+**Ctrl+Enter** starts a fresh performance. **Apply** sends the draft with `keepClock` when the live engine is playing Code. Follow [the client](src/lib/audio.ts) through [the engine](src/engine.ts). Old token offsets are invalid after the source changes, even when the clock is continuous. A preview has its own source and starts a new timeline.
+
+For a file, [the dialog](src/ui/export-wav.ts) creates a disposable frame. [The renderer](src/lib/render-audio.ts) queries the initial pattern at cycles per second, sorts onsets and schedules them on an offline clock. [The encoder](src/lib/wav.ts) converts two float channels to little-endian 16-bit samples. Try one bar at 120 BPM and a one-second tail. Expect 132,300 stereo frames and 529,244 bytes including the header. Check a silent range, cancel during a render and ensure the main engine remains usable. See [the desktop test](scripts/check-wav.mjs).
+
 ### Practice, experiment and transcribe
 
 - **Learn → Try.** The pane creates one lightweight CodeMirror instance on demand. Ctrl+Enter previews the local text. Preview errors and positions stay attached to that lesson. Redrawing a favorite rebinds the button and marks. Load transfers the example explicitly to the draft. Reset restores the lesson.

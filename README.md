@@ -1,237 +1,218 @@
 # strudelgedudel
 
-A standalone Windows and Linux music studio for learning Strudel, playing patterns and building songs. The desktop window contains the editor, interpreter, synthesizers, song registry and resizable workspace. Included songs play offline.
+A Windows and Linux desktop studio for learning [Strudel](https://strudel.cc/), transcribing by ear and writing songs. You can start with a grid, a lesson, a local recording or an empty editor. The instrument patterns and song structure are visible as editable code. The bundled lessons, synths and songs work offline.
 
-[Desktop downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [Learn the implementation](LEARNING.md) · [Engineering review](docs/REVIEW-0.19.md)
+[Download the desktop app](https://github.com/generalgroovy/strudelgedudel/releases/latest) · [First song](#make-a-first-song) · [Keyboard](#code-and-keyboard) · [Implementation](#how-it-works) · [Engineering review](docs/REVIEW-0.20.md)
 
-## Use the app
+## Open the app
 
-Open **strudelgedudel** from your desktop or Applications menu.
+- **Windows x64** — Extract the complete ZIP and run `strudelgedudel.exe`. Keep the files together.
+- **Linux x64** — Install the Debian package and open **strudelgedudel** from Applications. The tar archive is also available.
+- **From source** — [Install the desktop shortcut](#build-and-install-from-source) with Node 24. Upgrades keep the local desktop profile. Quit and reopen to use the new version.
 
-Press **Ctrl+K** to find a tool, lesson, function, language entry or song. Type **@** to jump to a draft name or **>** for commands. **Ctrl+Shift+K** opens the draft outline.
+A fresh profile opens **Learn**. Returning users resume their local draft. **Ctrl+K** searches tools, lessons, functions, runtime names and songs. Type `>` for commands or `@` for names in the draft.
 
-Use **Page Up** and **Page Down** to browse results. Hold **Ctrl** with either key to switch search categories and keep your search text.
+## Make a first song
 
-- **Learn** keeps chapters in view. **Try** opens an example for editing. **Ctrl+Enter** previews it here. **Load** puts it in Code. **Load ▶** also plays it. **Undo** brings back your draft.
+1. Press **Ctrl+N**. Choose **Starter**, **Loop** and a tempo. **Create song** writes the parts to Code. Press **Ctrl+Enter** to hear them.
+2. Open **Parts**. Solo the kick and bass with **S**. Use **Reset** to hear everything again. Click the bass name to find the code, or **⋯** to adjust gain and add a filter.
+3. Choose **Apply** to hear an edit on the running clock. **Ctrl+Enter** starts at bar one. **Esc** stops playback after any open editor popup closes.
+4. Open **Sections → Create sections**. Duplicate the four-bar section. Name the first one *Intro* and turn off a few parts there. Use **▶** to hear a section on repeat. Press **Ctrl+Enter** to play the full draft.
+5. Press **Save** for a named version in **Songs**. Use **Tools → Export WAV…** to render an audio file. [Export the project](#save-undo-and-recover) to move the editable work to another computer.
 
-  - **Start:** cycles, notes, subdivisions, and a first beat you can save.
-  - **Build:** drum grooves, synthesis, harmony, mixing, and track recipes.
-  - **Master:** section form, transcription, generative variation, polymeter, voicing, live debugging, and a finished track.
-  - **Reference:** track and effects cheat sheets and a searchable function catalog. The sample, MIDI and other output recipes link to the official REPL for external setups.
-- **Transcribe** opens local audio beside **Code**. Click the waveform to seek, drag to loop and press **Space** on the waveform to listen. **Fit A–B** magnifies the passage. Drag the A and B edges to trim it.
-- **History** in Tools or Draft tools lets you preview earlier code and recording notes. **Restore project** brings back that revision. **Undo** returns to the project you were just editing.
-- **Experiment** opens the drum and melody grid. Pick a groove, add notes, and press **Arrange track** to hear an intro, full section, breakdown and return. Edit the sections in Code, then **Save** a named version. The original loop stays in Experiment.
+![Code with a six-section song, bar ranges and the instrument choices for one section](docs/code-sections.png)
 
-In Code, choose **Development** for editing and inspection or **Performance** for larger code and live event visuals. Use **Split right** and **Split below** to work on several parts of the same draft. Each editor keeps its own cursor, scroll, coding mode and Follow playback setting. Drag a divider to resize.
+One cycle is one bar of four beats at the studio tempo. At 120 BPM one bar takes two seconds. A Strudel program can set its own tempo.
 
-Type a dot after a pattern for methods grouped by job. Inside `sound()` or `s()`, choose a built-in synth, percussion sound or sample named in a literal `samples({…})` call in the draft. Known JavaScript values and local object methods get their own proposals.
+### Choose a starting point
 
-**Play**, **BPM**, **Undo** and **Save** are shared. Click the bar and beat display for the live player. **Songs** opens saved versions. **Code** opens beside the current tool. **Tools → Workspace** sets the layout, theme, code size and spacing.
+| Start in | Use it for | How it reaches Code |
+| --- | --- | --- |
+| **Learn** | Edit a short example in **Try**. Preview it and follow the sounding words. | **Load** copies the edit. **Load ▶** also plays it. |
+| **Experiment** | Build a 4–512 beat loop on the drum and melody grid. Use the overview to move through a long pattern. | Use the linked loop or **Arrange track** for an intro, full section, breakdown and return. The project keeps the loop. |
+| **Code** | Type a pattern, work in splits or press **Ctrl+N** to choose components. | Edits update the shared draft immediately. Playback changes on an explicit play or apply. |
+| **Transcribe** | Loop a local file, find the pulse and write what you hear. | The waveform and Code open together. Enter the notes by ear. |
+| **Songs** | Browse versions, practice parts or open the bundled **Breakbeat 199** at 199 BPM. | Load a version explicitly. **Undo** restores the earlier draft and tempo. |
+| **Tools → Arrangement** | Plan song form in a voice-by-section grid. | **Preview** plays the plan. **Send to Code** replaces the draft and tempo with editable Strudel. |
+| **Tools → Rework** | Compare speed, pitch, filter, room and echo settings. | Keep an idea in Code, then save a version. |
 
-### Add and mix parts
+In **New song**, **Beat** selects kick, snare and closed hat. **Starter** adds bass, chords and melody. **Clear** lets you choose any combination or create a blank draft. The setup is remembered after creation.
 
-Open **Code → Parts → + Add**. Pick instruments and click **Add to song**. The editor keeps your selection’s text, gives each new part its own name and connects it to the song. **Ctrl+Z** undoes the entire addition. Press **Ctrl+Enter** to hear the edit.
+- **Loop** plays the selected parts together. **Song** lays out 28 bars. **Live layers** gives each instrument a separate `$:` line.
+- Choose **32nd-note grid** for eight slots per beat, **Numbered steps** for hit positions, **Compact** for short patterns or **Euclidean** for distributed hits.
+- **Open full example** loads the [commented tutorial song](songs/new-song.strudel) at 120 BPM. Use its selectors to compare rhythm, bass, chord and melody techniques.
+- Set a saved version as **Default song** to access it from **Songs → Open default**. The latest draft takes precedence at startup.
 
-Click a name to jump to its code. **M** mutes a part. **S** solos it. Solo several to hear them together. **Reset** clears the mix. These switches affect upcoming notes across all Code panes and leave the saved song unchanged. Loading a draft clears the switches.
+## Edit parts in Code
 
-The mixer follows live labels, stacks, arrangements and the song templates. A custom expression can appear as one part. To control its layers separately, give them their own `$:` lines or `stack()` arguments. Solo respects the current section and the template’s **Part** selector.
+Choose **Parts** or put the cursor on a voice and press **Ctrl+.**. Each Code split can show a different side panel.
 
-**Ctrl+K** also finds **Parts**, **Add parts**, **Reset mix** and **Inspect events**. Very large mixes have 64 parts per page. Native Strudel solo labels such as `S$:` limit the active parts. Additions join the active group. For named registrations use `.p('keys')`.
-
-### Start a song
-
-Press **Ctrl+N** or choose **Songs → New song**. Use **Clear** to start with nothing, then select the parts you want. **Beat** selects kick, snare and closed hat. **Starter** adds bassline, chords and melody. Set the tempo and choose a drum pattern. The 32nd-note grid uses four brackets per bar, one for each beat.
-
-![New song with the starter parts selected](docs/new-song.png)
-
-| Form | What you get |
+| Control | Result |
 | --- | --- |
-| Loop | Selected parts playing together. Use **Part** to solo an instrument. |
-| Song | A 28-bar arrangement built from the selected parts. |
-| Live layers | One `$:` line per instrument. **Parts** lets you mute or solo while playing. |
+| **+ Add** | Choose several instruments at once. The editor keeps selected text, chooses available names and connects the new parts to supported outputs. Check **Sections** to limit where they play. |
+| Part name | Jump to its source. Use **⋯** for controls, effects, duplication and removal. |
+| **M**, **S**, **Reset** | Mute, solo one or more voices, or clear the temporary mix. Only future events change. Already scheduled sounds and tails can finish. |
+| **//**, **Restore** | Save the original expression in a comment beside `silence`. Other voices and the disabled part’s connections stay intact. Restore brings the expression back. |
+| **Duplicate** | Make a separate copy of the voice and its supported routes. Edit its sound or rhythm without changing the original. |
+| **Remove** | Delete a part and its recognized routes. **Ctrl+Z** in the editing pane reverses the operation. |
+| **+ Control or effect** | Add gain, pan, filters, reverb, delay, envelope stages or speed changes. Use the slider or enter a value. **×** removes a simple call. |
 
-**Create song** remembers the setup on this device. With no parts selected, **Create blank** opens an empty editor. **Cancel** leaves playback and your draft alone. **Undo** restores the previous draft and tempo.
+A control such as `.gain(.4)` edits the number in Code. A patterned value such as `.gain(sine.range(.1,.4))` opens at that expression for manual editing. This keeps modulation and comments intact. Each completed change is one editor undo step. Apply it when ready.
 
-**Open full example** loads the [commented reference song](songs/new-song.strudel) at 120 BPM. Use its controls to compare ways of writing drums, bass, chords and melodies.
+**What persists** — Code edits, including disabled parts, travel with the source. Code **M** and **S** are shared session switches and clear on load. Solo still respects the currently playing section and the template’s **Part** selector. Previews use their own source and bypass the temporary Code mix.
 
-Open a saved song's details and choose **Default song** to make it available from **Songs → Open default**. The app resumes your last draft on startup and uses the default when there is no draft to resume.
+The editor recognizes common `stack()`, `arrange()`, labeled layers, named registrations such as `.p('keys')` and generated songs. Very large mixes show 64 parts per page. For stable identity, name repeated layers. With complex shared dependencies a voice can appear as one group, or the editor can ask you to edit the source directly. Mute is useful for trying a change there.
 
-[Technical breakdown](docs/TECHNICAL-OVERVIEW.md) · [Design prompt](docs/STUDIO-BRIEF.md) · [IDE, DAW and Strudel research](docs/WORKBENCH-RESEARCH.md)
+## Arrange sections
 
-[Windows and Linux downloads](https://github.com/generalgroovy/strudelgedudel/releases/latest)
+### Work on the current draft
 
-## Architecture and design
+**Code → Sections** reads the actual program. On a supported loop, **Create sections** wraps the existing material in an arrangement. It can name inline voices so they become individually selectable.
 
-The studio keeps the code being edited, the pattern playing and the saved song as separate states. You can try an edit in one pane, compare it in another and keep listening to the last working pattern until you apply the change.
+- Select a row to jump to the section and see its parts. **▶** plays that section without loading it. **End** stops the preview.
+- Set **Name** and **Bars**. Change inclusion by clicking the part names. A crossed-out name is disabled in **Parts**. Excluding a part in one section leaves its declaration available elsewhere.
+- Use **↑ / ↓** to move a section. **Duplicate** copies its pattern references. **Split** divides its time in two. An odd extra bar stays in the first half. **+ Section** inserts a new section after the selection. **Remove** keeps at least one.
+- The bar marker follows an unchanged playing draft when timing is known. In a template set **Part** to **song** to hear the order. The editor supports up to 64 sections and new lengths of 1–512 whole bars. Existing fractional lengths remain readable.
 
-| Boundary | How it works |
+A duplicated section shares named voices. To vary a single instrument in a later section, duplicate the **part**, edit the copy, then use **Sections** to choose where each version plays. Some expressions can only be moved or timed here. Edit custom routing in Code.
+
+### Plan visually
+
+![The visual Arrangement with section lengths, voice routing and an inspector](docs/arrangement.png)
+
+Open **Tools → Arrangement**. The ruler shows relative section lengths. Rows are voices, columns are sections. Click a cell to include a voice, or use **Arrow keys** and **Space**. **Home / End** move to the first or last section in the row.
+
+Select a name to edit the voice or section below the grid. Set the pattern, sound, gain and pan. Add, duplicate, move, split or remove material. Preview one voice, one section or the whole plan. The duration follows the section lengths and tempo. Visual arrangements support 12 voices, 32 sections and 1–64 bars per section.
+
+**Arrangement is a separate project model.** Its mute and solo choices are saved and influence the generated song. Use **Reset mix** before sending if you want every routed voice. **Send to Code** creates a program you can continue editing with **Parts** and **Sections**. Later hand edits stay in Code. Sending again replaces those edits. Use **Undo** to recover the previous draft.
+
+## Render a WAV
+
+Open **Tools → Export WAV…** or **Draft tools & snapshots → Export WAV…**. Choose the first bar, number of bars and optional effect tail. If Code has a temporary mix, choose whether to include it. For one instrument, solo it and render with the mix enabled. The renderer runs the current Code draft, including edits you have yet to play.
+
+- Stereo PCM, 44.1 kHz, 16-bit. The exporter only reduces the level if a peak exceeds full scale. Both channels receive the same adjustment.
+- Up to 512 bars per request, three minutes including the tail, and 12,000 onsets. Choose a shorter passage for dense or long songs. **Cancel** discards the render.
+- Bars are one-based. The range includes notes starting inside it. Sounds from earlier bars do not carry in. Add 1, 2 or 4 seconds to hear releases, delays and reverb after the last bar.
+- The estimate uses the toolbar tempo. The render uses the initial evaluated tempo. Random patterns can vary on each run. External devices, the reference recording and the official editor are outside the render. Start with bundled sounds when checking a silent result.
+
+## Code and keyboard
+
+Choose **Development** for editing or **Performance** for larger type and event-driven visuals. **Split right** and **Split below** show the same draft with independent cursors, scroll positions, modes and **Follow playback** settings. Typing reveals your cursor. Playback follows sounding words when the editor is unfocused.
+
+| Keys | Action |
 | --- | --- |
-| Desktop and workspace | [Electron](desktop/main.cjs) serves bundled assets over the internal `atlas` protocol. [Workspace operations](src/lib/workspace.ts) split and resize a tree of panes. [The host](src/main.ts) synchronises their [editors](src/ui/editor.ts) with one draft while preserving pane-specific views. |
-| Evaluation and playback | [The audio bridge](src/lib/audio.ts) sends code, tempo and a request ID to [the Strudel engine](src/engine.ts) in an iframe. The engine evaluates the pattern and queries events. A play request also starts or updates playback. |
-| Local audio | [Waveform](src/ui/waveform.ts) draws the recording. [Playback](src/lib/recording.ts) owns the audio clock, pitch and loop boundaries. |
-| Library and recovery | [Project files](src/ui/project-files.ts) handles import, export and Undo. [History](src/lib/history.ts) stores full local revisions. The [registry](src/lib/registry.ts) holds named songs independently. |
+| **Ctrl+Enter** / **Ctrl+Shift+Enter** | Play from the beginning / apply on the current draft clock. From stopped playback or a preview, either starts the draft. |
+| **Space** / **Esc** | Play or stop outside an input or button / dismiss the current popup or stop. On a focused waveform, Space controls that recording. |
+| **Ctrl+N** / **Ctrl+K** | New song / search the studio. Page Up and Page Down browse results. Hold Ctrl to change search category. |
+| **Ctrl+Shift+K** | Open the draft outline. |
+| **Ctrl+.** / **Ctrl+Shift+/** | Open part controls at the cursor / comment or restore the part. Alternatively, search **Ctrl+K** for **Edit part at cursor** or **Comment or restore part**. |
+| **Ctrl+/** / **Ctrl+D** | Toggle ordinary line comments / add the next matching selection. |
+| **Ctrl+Space** / **Tab**, **Shift+Tab** | Show proposals / move through snippet fields. Confirm with Enter. |
+| **F12** / **Alt+Left** | Jump to a local definition or open a function reference beside Code / return from a local jump. |
+| **Ctrl+F** / **Ctrl+Shift+F** | Find with an empty selection or format selected code / format the selection or entire draft. **F3** finds the next match. |
+| **Ctrl+Z** | Undo text, formatting or a part or section edit in the active editor. The toolbar **Undo** handles loads and project transitions. |
 
-**Why the request ID matters.** Pressing Stop during an evaluation invalidates the pending request and replaces the engine frame. Late messages must match the current frame and channel, and playback results must match the current request. The host can recover without closing the editor or losing the draft.
+**Writing faster** — Try `bassline`, `drumloop`, `layers` or `songform` on an empty line. Type a dot after a pattern for methods grouped **By use** or choose **A–Z**. Inside `sound()` and `s()`, proposals include built-ins and literal sample names declared in the draft. Other contexts offer pitches, chords, scales, cutoff values, local properties and methods. Hover for a signature. The strip below Code marks the active argument.
 
-Both Play and Inspect execute JavaScript. Only run code you trust. See [runtime and code trust](#runtime-privacy-and-code-trust) and the [editor checks](scripts/check-editor.mjs).
+**Editing patterns** — Double-click a word inside quotes to select the phrase. Type brackets, parentheses, braces, angle brackets, quotes or backticks to wrap a selection. Gutter arrows fold multiline calls. **Draft tools & snapshots → Formatting** controls spacing, grouping and indentation depth by function type.
 
-## Use the player
+**Playback and debugging** — Click the clock for **Player**. Watch the highlighted tokens, hold the live list and select a token to jump to Code. A changed draft hides the old highlights. **Inspect events** stops playback and queries the first four cycles, displaying up to 512 events with timings, parameters and source links. It executes the program. Compile errors with a location get a gutter mark, underline and **Go to error**.
 
-### Work in Code
+**Workspace** — Use the pane menu to split, focus, restore or close. Drag dividers or focus one and use arrows, with Shift for larger steps. **Tools → Workspace** controls theme, density, font size, presets and display. **Auto** stacks narrow layouts. **Split** retains resizable panes. **Stack** uses one scrollable column. Up to 12 panes share the workspace. Reference audio and Official Strudel each use one pane.
 
-Typing brings the cursor back into view in the editor you are using. The other splits keep their own scroll positions. **Follow playback** tracks sounding notes while the editor is unfocused.
+## Learn the language
 
-Type `bassl` on an empty line and accept **bassline** with **Enter**. The editor inserts a playable bass pattern with the notes selected. Type your own notes or keep the defaults. **Tab** moves through the sound and gain, **Shift+Tab** moves back, and **Ctrl+Enter** plays the draft.
-
-| While writing a track | What to do |
-| --- | --- |
-| Find a function or a snippet | Start typing, press **Ctrl+Space**, or click **Suggest code**. Use the arrow keys and **Enter** to insert. Try `drumloop`, `layers`, or `songform` on an empty line. |
-| Add an effect | Type `.lp` after a pattern and choose `lpf`. **Ctrl+Space** inside the empty call offers starting cutoff values. `filterSweep` and `echoSend` insert editable effect chains. |
-| Adjust a value | Click inside `.lpf(900)` and move the slider. It edits one number. **Ctrl+Z** restores the old value. **Ctrl+Enter** applies the edit to playback. |
-| Pick a musical value | Suggest instruments in `sound()`, pitches in `note()`, scales in `.scale()` and chord symbols in `chord()`. Empty calls insert quotes for these values. In a pattern string the editor completes the current token. |
-| Understand an unfamiliar call | Hover to read its signature or press **F12** on the Strudel function to open its reference beside Code. Inside a call, the strip below the code marks the current parameter. |
-| Find a part in a long track | Place the cursor on a local variable or a property of a named object literal. **F12** selects its declaration, and **Alt+Left** returns. Both actions also appear in **Draft tools & snapshots**. |
-| Edit repeated words | Select a word, then press **Ctrl+D** to add each next match. Type to replace the selections together. Click a gutter arrow to fold or unfold a multiline `stack(...)`, arrangement, or block. |
-
-Suggestions work offline using the function atlas, strudelgedudel helpers, built-in synths and names in your draft. Next to **Suggest code**, choose **By use** for grouped results or **A–Z** for a flat alphabetical list. The choice is saved on this device. **Esc** dismisses the suggestion list first during playback.
-
-- Double-click a note inside `"c4 e4 g4"` to select the phrase. Type `[` to turn it into `"[c4 e4 g4]"`. The inner text stays selected. Parentheses, square brackets, braces, angle brackets, both quotes and backticks work on selections, including multiple lines. **Ctrl+Z** unwraps the selection. With an empty selection, typing `note(` supplies the closing parenthesis. Typing the closer moves the cursor past it.
-- **Ctrl+F** formats selected code. With an empty selection it opens Find. **Format** or **Ctrl+Shift+F** formats the selection or the whole draft. Search for **Formatting settings** to choose a layout, spacing and chain depth. **Indent by function type** overrides the depth for individual groups such as Filters or Envelopes. **Ctrl+Z** undoes a format.
-- **Find / replace** opens search at any time. **F3** finds the next match. **Esc** closes search. **Draft tools & snapshots → Go to line** jumps within longer tracks.
-- Press **Ctrl+Enter** to compile and play, or choose **Inspect events** to compile silently. If the draft fails, the Code pane displays the reason. A gutter marker and underline identify the source when a position is available. **Go to error** selects the relevant text. Editing clears the old diagnostic.
-- Select a block in **Events** to see its timing and parameters. Choose a token under **In code** to locate the note. Inspect again after a source edit.
-
-### Learn beside the code
-
-Open **Learn** and use the chapter list or the Chapter and Section selectors to jump. Search filters explanations and code. The action column beside each example holds its star and load controls. **Undo** restores your draft after a load.
-
-Choose **Try** on a playable step. Edit the example with the same suggestions as Code. **Preview** plays that edit and marks active notes. **Reset** returns to the lesson text. **Done** collapses the editor. Edits stay in that Learn pane until you close it or quit. Use **Load** to keep an edit in your song.
-
-Click **☆** to save an item, then **Favorites** to find it again. Favorites work in Learning and Functions and travel with project JSON files. Split panes keep separate searches and scroll positions.
-
-**Functions** groups entries by category and shows the signature and example together. The arrow before a function or cheat sheet example opens its **Notes**. **Load**, **Beside**, the star and the docs link stay in the slim column to the right.
-
-**Tools → Language** searches mini-notation, global names, Pattern members, controls and internal helpers in this build. Expand an entry for its form, event field and available parameter notes. **Implementation** shows the local definition or the code that generates it. Search for `parse` to see the mini-notation grammar, `samples` for loading audio or `_fast` for a method that takes plain values. Some names share definitions or lack individual parameter notes.
-
-In **Effects**, press **Preview** to compare plain and processed bars. **Download guide** saves either cheat sheet as Markdown.
-
-[Track basics](docs/TRACK-CHEAT-SHEET.md) · [Effects](docs/EFFECTS-CHEAT-SHEET.md)
-
-![Learning beside the code editor](docs/learning.png)
-
-### Follow playback
-
-Open **Songs → Breakbeat 199 → Load full song**, then choose **Tools → Player** to explore the original 199 BPM arrangement.
-
-1. Press **Play** to hear the full song, or **Play drum loop** to hear the percussion immediately. The player shows which section is sounding. **Play full song** returns from practice to the arrangement.
-2. Watch the amber words in the code as the notes play. Choose **Hold list** under **Playing code** to keep the current words available. Select one to jump to its line. **Resume list** follows the music again.
-3. Edit a note in the code. **Apply edits** appears in the toolbar when the playing version differs from your draft. Click it or press **Ctrl+Enter** to play your change from the beginning. **Stop** and **Esc** stop playback. Outside the editor and other controls, **Space** toggles playback.
-4. Browse **Songs**, **Learning** or **Functions** beside the editor. Use **Open beside** for another pane. **Undo** restores the previous code and tempo after loading a pattern.
-
-**Inspect events** stops playback and opens the first four cycles below the editor. **Workspace** contains pane layouts, split/stack settings, and project import/export.
-
-![Breakbeat 199 during desktop playback](docs/desktop-player.png)
-
-### Use a controller
-
-Open **Tools → Controllers** and select the input you use. Press a button to check **Last input**.
-
-- **Gamepad** uses the standard mapping for an Xbox-style controller. A plays or stops, B stops, X applies edits, and LB/RB change the tempo by one BPM.
-- **MIDI** accepts notes and button CCs from an input port. For a Traktor F1 or X1, switch to MIDI mode and check that the port appears. [Native Instruments MIDI mode instructions](https://support.native-instruments.com/support/solutions/articles/69000880031-native-instruments-switching-your-controller-to-midi-mode)
-- **X1 USB** connects to a Traktor Kontrol X1 Mk1 exposed by WinUSB on Windows or an accessible USB interface on Linux. Right Play, Cue, Sync and Browse have starting assignments. Close any other app using the X1 interface before connecting.
-
-Select **Learn** beside an action, then press the desired control. The assignments save on this device. Enable the input when you want to use it.
+- **Learn** keeps the chapter list or the Chapter and Section selectors visible. Start with cycles and notes, then move through rhythm, harmony, synthesis, form, polymeter, generative variation and transcription. Star a lesson or function to find it in **Favorites**.
+- **Try** opens an editable example. **Ctrl+Enter** previews it here. **Reset** reverts it and **Done** collapses it. Practice edits live in that pane until you close it or quit. Load an edit into Code to keep it.
+- **Functions** groups signatures and playable examples by purpose. Expand the arrow next to an entry for notes. In **Effects**, compare plain and processed bars with **Preview**. Download the [track](docs/TRACK-CHEAT-SHEET.md) and [effects](docs/EFFECTS-CHEAT-SHEET.md) guides as Markdown.
+- **Tools → Language** searches mini-notation, globals, Pattern members, controls and helpers from the installed runtime. **Implementation** shows the local definition or generator. Try `parse`, `samples` and `_fast`. Aliases can share a definition and some functions lack parameter notes.
+- **Songs → Breakbeat 199 → Load full song** opens the eight-section study at 199 BPM. In **Player**, compare the drum loop with the full song. Choose **Play full song** to return from practice.
+- Five optional helpers extend the language. `atlasScene` and `atlasArrange` combine named voices and scenes. `.atlasEuclid`, `.atlasGhost` and `.atlasDust` transform patterns. Source export includes the helper definitions when needed.
 
 ## Transcribe a recording
 
-1. **Open local audio** and drag from one downbeat to the next. Press **Play from A** to hear the start again. Dragging a new region enables the loop. Seeking outside it turns looping off and keeps both markers.
-2. Zoom with **+**, **−** or **Ctrl+wheel**. Drag the overview to pan. **0** shows the whole file. Press **[** or **]** on the waveform to move by one complete passage. The arrows beside **Loop A–B** do the same.
-3. For precise edits, use **← / →** on the waveform for 50 ms or hold **Shift** for 1 ms. **A** and **B** mark the playhead. The fields use seconds. Use **↑ / ↓** there to adjust 1 ms or **Shift+↑ / ↓** to adjust one decoded sample frame.
-4. Choose a slower speed. Enter the number of beats in the passage and click **Use … BPM** to set Code tempo, or tap four beats while listening. Both use the original tempo. **Esc** stops playback.
+1. Open **Transcribe → Open local audio**. Click the waveform to seek. Drag between downbeats to loop a passage. Drag either edge to trim. **Play from A** restarts at the first marker. Seeking outside the loop keeps both markers and disables looping.
+2. **Fit A–B** magnifies the passage. Zoom with **+**, **−** or **Ctrl+wheel**. Pan in the overview. **0** shows the file. **[** and **]** step through adjacent passages.
+3. On the waveform, **← / →** seek 50 ms, or 1 ms with **Shift**. Press **A** or **B** to set a boundary. In a time field **↑ / ↓** adjust 1 ms and **Shift+↑ / ↓** adjust one decoded sample frame.
+4. Slow playback and enter the beat count. **Use … BPM** sets Code tempo from the original passage. You can also tap four beats. Write one layer at a time and switch between the recording and your draft.
 
-**Keep pitch** is on by default. Decoded loops use the audio clock. Pitch correction precomputes passages from 80 ms to 60 seconds within a 64 MiB output budget. Shorter loops follow the speed in pitch. For longer selections, turn off **Keep pitch** for precise slowed loops. Large files or unsupported decoders use the streaming slider with approximate looping. The player labels this fallback.
+Decoded loops use the audio clock. **Keep pitch** precomputes passages from 80 ms to 60 seconds within a 64 MiB output budget. For precise speed changes outside that range, turn it off and expect pitch to change with speed. Large files or unsupported decoders use a labeled streaming fallback with approximate looping. Transcription is manual. The app does not identify songs or separate stems.
 
-## Protect your work
+## Save, undo and recover
 
-- **Tools → History** or **Ctrl+K → History** opens automatic local revisions. Editing pauses of three seconds, continuous edits every 30 seconds and major replacements can create revisions. Identical consecutive states are skipped. The newest 40 fit within a 32 MiB budget. Turn off automatic history or clear it in that dialog.
-- Restoring a revision replaces the project, including Code, BPM, loop, arrangement, notes, snapshots, favorites and lesson progress. The saved song registry and workspace stay separate. Audio, filenames, A–B and playback controls stay in memory. Details you type are part of the project.
+| What you need | Use |
+| --- | --- |
+| Resume on this computer | Autosave stores the project locally. If **Unsaved** appears, use **Export a copy** before closing. A failed read protects the original document and offers a backup. |
+| Save a named version | **Save** records Code and tempo in **Songs**. Transfer these versions using **Songs → Import, export, and storage → Export saved songs**. Import appends versions and handles ID collisions. |
+| Save a quick checkpoint | **Draft tools & snapshots → Save snapshot** keeps up to eight code and tempo snapshots in the project. |
+| Recover an older project | **Tools → History** shows local revisions. Review code and notes, then **Restore project**. Toolbar **Undo** returns to the previous project. |
+| Move editable work | **Tools → Workspace → Export project** includes Code, BPM, loop, Arrangement, Rework, notes, snapshots, favorites and lesson progress. Import the registry separately. Reopen local audio on the other device. |
+| Share one pattern | **Draft tools & snapshots → Export .strudel** saves the source. External samples and devices remain separate dependencies. |
 
-- **Draft tools & snapshots → Save snapshot** keeps the exact editor text and tempo separately. Click a snapshot to restore it. The project keeps the last eight.
-- **Tools → Workspace → Export project** includes the draft, arrangement, loop, reference notes, snapshots and learning progress. **Undo** after project import restores the previous project. Use **Export saved songs** separately for the registry.
-- Drafts over 60,000 characters reopen and can be exported. Shorten them to play, inspect or save a named song. Each JSON import accepts up to 32 MiB. Available local storage may be smaller.
-- If **Unsaved** appears, use **Export a copy** before closing. If an existing document cannot be read, use the backup button to preserve the original too. Automatic saving to that document stays blocked to prevent accidental replacement.
+History checkpoints can occur before structural edits and loads, after a three-second pause or every 30 seconds during continuous edits. Consecutive identical states are skipped. History retains up to 40 projects within 32 MiB. Disable or clear it from its dialog. History, registry and workspace preferences stay separate. Audio buffers, filenames and loop markers stay in memory. Notes you type are part of the project.
 
-## Install a desktop shortcut from source
+Drafts above 60,000 characters can be reopened and exported. Shorten them to play, inspect, render or save a named song. JSON imports accept up to 32 MiB each. Available local storage can be smaller.
 
-Upgrading from Strudel Atlas uses the existing desktop profile, including drafts, saved songs and pane layouts. The installer replaces its previous desktop shortcut with **strudelgedudel**. Open the new shortcut after closing the older version.
+## Connect a controller
 
-Use Node 24 in a Windows or Linux checkout. To install or update the application for the current user, run the following command. Windows PowerShell also accepts `npm.cmd`.
+Open **Tools → Controllers**, enable an input and watch **Last input**. Choose **Learn** beside an action and press the physical control. Mappings are saved on this device.
+
+- **Gamepad** uses the standard Xbox-style mapping. A toggles playback, B stops, X applies edits, and LB/RB change tempo by one BPM.
+- **MIDI** accepts notes and button CCs. For a Traktor F1 or X1, select [MIDI mode](https://support.native-instruments.com/support/solutions/articles/69000880031-native-instruments-switching-your-controller-to-midi-mode) and check the port.
+- **X1 USB** targets the Traktor Kontrol X1 Mk1 through WinUSB on Windows or an accessible USB interface on Linux. Close other software using the device first. Physical support depends on firmware, drivers and the input port.
+
+## How it works
+
+The editable draft, the program playing and the saved song are separate states. Browsing or typing can leave the last submitted pattern playing. An explicit load changes the draft and tempo. A linked Experiment loop can also revise its own running pattern.
+
+| Layer | Responsibility and entry points |
+| --- | --- |
+| Desktop | [Electron main process](desktop/main.cjs) serves bundled files over the local `atlas` protocol. [Host](src/main.ts) routes commands and connects the [workspace tree](src/lib/workspace.ts) to views. |
+| Code | [CodeMirror editor](src/ui/editor.ts) broadcasts a change set to sibling editors. [Proposals](src/lib/code-assist.ts), [semantic roles](src/lib/editor-semantics.ts) and [formatter](src/lib/format-code.ts) work on source without playing it. |
+| Structural edits | [Parts](src/lib/parts.ts), [voice edits](src/lib/part-edits.ts), [controls](src/lib/part-controls.ts) and [section edits](src/lib/song-form.ts) use Acorn syntax ranges. Each plan targets the current source, declares replacements and sets a new cursor. One editor transaction applies it. |
+| Visual tools | [New song](src/lib/new-song.ts), [Experiment](src/lib/loop.ts), [Arrangement model](src/lib/song.ts) and [grid](src/ui/arrangement.ts) compile bounded inputs to ordinary Strudel. The project saves the visual models alongside Code. |
+| Evaluation | [Audio client](src/lib/audio.ts) sends source, tempo and request identity to a persistent [engine](src/engine.ts). [Program preparation](src/lib/engine-program.ts) instruments loops and [mix gates](src/lib/mix.ts) in an evaluation copy. Source maps point back to the original text. |
+| Sound and feedback | The bundled interpreter queries pattern events and schedules Web Audio. [Live timing](src/lib/live.ts) maps the audio clock to beats and token ranges. Frame, channel and request checks discard stale results. |
+| Render | [Export dialog](src/ui/export-wav.ts) starts a separate engine frame. [Renderer](src/lib/render-audio.ts) queries the range, sorts onsets and schedules SuperDough on an offline audio context. [WAV encoder](src/lib/wav.ts) interleaves PCM. The frame is discarded after success, cancellation or failure. |
+| Local audio | [Waveform](src/ui/waveform.ts) draws cached peaks. [Recording](src/lib/recording.ts) owns clock and loop boundaries. [Stretch](src/lib/stretch.ts) prepares bounded pitch-preserved loops. |
+| Persistence | [Project](src/lib/project.ts), [file operations](src/ui/project-files.ts), [revision history](src/lib/history.ts) and [song registry](src/lib/registry.ts) keep independent recovery and transfer paths. |
+
+See the [source reading guide and exercises](LEARNING.md), [architecture](docs/ARCHITECTURE.md), [technical overview](docs/TECHNICAL-OVERVIEW.md), [DAW and IDE comparison](docs/REVIEW-0.20.md) and [Strudel research](docs/RESEARCH.md).
+
+## Build and install from source
+
+Use Node 24 and the committed lockfile. On Windows PowerShell, `npm.cmd` works when script execution is restricted.
 
 ```sh
-npm run desktop:install
-```
-
-The installer builds and copies an independent executable and its runtime to a per-user application directory. It creates the desktop shortcut, adds a Linux Applications entry and upgrades the earlier Strudel Atlas shortcut. Each build has its own directory, so a running version can finish safely. Quit and reopen after upgrading. The installed app works with the checkout closed or moved.
-
-Clone this repository and follow [HANDOFF.md](HANDOFF.md) to continue on Linux.
-
-```sh
-gh repo clone generalgroovy/strudelgedudel
+git clone https://github.com/generalgroovy/strudelgedudel.git
 cd strudelgedudel
 npm run desktop:install
 ```
 
-To bring work over from the earlier browser version, use **Export project** and **Songs → Import, export, and storage → Export saved songs** there. Import those two JSON files separately in the desktop app. The native app keeps its own profile and remembers the layout independently. Select any local reference audio again.
-
-## What you can do
-
-- **Arrange your workspace.** Every pane has a content selector, **Split right**, **Split below**, **Focus / Restore**, and **Close**. Drag dividers or focus them and use the arrow keys (Shift for larger steps). Up to 12 panes can show different references or tools. Presets provide function, lesson, song, reference, and six-tool layouts; the pane layout is saved separately from your project.
-- **Compare individual cards.** Function and extension references, saved songs, documentation topics, song voices, and song sections can open in adjacent panes. Browsing does not overwrite the code draft. Individual song cards edit the same arrangement as the main Song builder. All Code panes intentionally share one draft; function and lesson panes keep their own selections.
-- **Find functions by name or purpose.** Search patterns, rhythm, pitch, signals, synthesis, envelopes, filters, space, and transformations. Each entry includes example code, an explanation, an experiment, related techniques, and an official documentation link.
-- **Follow guided lessons.** Learn through small edits, from the first loop to harmony, musical form, and manual reconstruction of a reference passage.
-- **Hear and inspect actual Strudel patterns.** The bundled interpreter drives Web Audio. A four-cycle event grid and raw event data show real queried haps; the display is capped at 512 events and is separate from the sound's envelope and effect tails.
-- **Arrange a song.** Edit note patterns, built-in synths, gains, and mutes; select voices for scenes and set their lengths. Four starter projects include three original studies and a short public-domain *Ode to Joy* melody study. One cycle means four quarter-note beats at the selected BPM. Key and scale are reference metadata; track notes specify the actual pitches.
-- **Extend patterns with five portable helpers.** `atlasScene` and `atlasArrange` reuse named voices and scenes. `.atlasEuclid`, `.atlasGhost`, and `.atlasDust` are registered Pattern methods. Source exports include the helper prelude when needed and can be edited in Strudel's official REPL.
-- **Study a reference by ear.** Open a local audio file, loop a passage, tap its pulse, and keep listening notes beside the code. This is a manual reconstruction workspace; it does not identify songs, separate stems, or transcribe recordings automatically.
-- **Keep your work.** Local drafts, lesson progress, snapshots, project JSON import/export, and `.strudel` source export support iteration. Local reference audio is played through an object URL, never uploaded by strudelgedudel, and is not included in project exports. Export JSON before changing devices or clearing storage.
-- **Compare with the official editor.** The optional Official Strudel pane loads strudel.cc with the current source in its URL fragment after you choose **Load current draft**. It has its own interpreter and transport. Resizing and focusing keep it loaded; closing the pane or choosing **Unload** removes it. The Reference audio and Official Strudel players each have one pane to avoid duplicate transports.
-
-The **Tools → Workspace → Display** selector offers **Auto**, **Split**, and **Stack**. Auto stacks panes on narrow screens; Split keeps the resizable layout at any width, including a narrow in-app browser; Stack puts every pane in one scrollable column. **Focus** gives one tool the available workspace; **Restore** returns to the layout. Desktop split ratios are retained when changing view modes. The UI uses system fonts and concise labels, without promotional banners or remote font requests.
-
-## Commands and verification
+This installs locked dependencies, builds for the current platform, copies a standalone version to a per-user folder and creates the shortcut. Linux also gets an Applications entry. The installer upgrades the previous Strudel Atlas shortcut. To develop instead, run `npm ci` in the checkout, then choose a command below.
 
 | Command | Purpose |
 | --- | --- |
-| `npm run desktop` | Build and launch the desktop application from source |
-| `npm run desktop:package` | Build the standalone executable for this platform |
-| `npm run dev` | Build the engine and start the local development server |
-| `npm run check` | Type-check the application and tests |
-| `npm test` | Test imported projects, arrangement timing, helpers, teaching examples, and pane layout operations |
-| `npm run build` | Type-check, bundle the engine, and produce the static app in `dist/` |
-| `npm run preview` | Serve the production build locally |
+| `npm run desktop` | Build and open the desktop window from the checkout |
+| `npm run dev` | Build the engine and run the local Vite server. Restart after engine changes |
+| `npm run check` / `npm test` | Check TypeScript / run domain, interpreter, learning and project tests |
+| `npm run build` / `npm run preview` | Bundle both engine and host / serve the production bundle locally |
+| `npm run desktop:package` | Build a standalone executable for this platform |
+| `node scripts/check-desktop.mjs` | Test shortcut installation and upgrades in a disposable location |
+| `node scripts/test-player.mjs` | Launch the packaged desktop with isolated data and test editing, audio, persistence and recovery |
 
-GitHub Actions builds both desktop packages on Node 24, tests the shortcuts and launches each executable in an isolated profile. The playback checks exercise simultaneous notes, rests, source selection, edits, split panes and restart persistence.
+[GitHub Actions](https://github.com/generalgroovy/strudelgedudel/actions) checks Windows and Linux. The [release workflow](.github/workflows/release.yml) prepares archives, a Debian package and manifests for a draft release. See [HANDOFF.md](HANDOFF.md) for continuation and verification.
 
-## Runtime, privacy, and code trust
+## Runtime, privacy and trust
 
-strudelgedudel evaluates JavaScript inside an iframe with `sandbox="allow-scripts"` and an opaque origin. Project storage stays in the parent document; messages are checked against the expected frame and a fresh channel identifier. Loading or importing a draft does not execute it.
+**Play, Apply, Preview, Inspect and Render execute JavaScript. Only run code you trust.** Loading and importing are separate from execution. The opaque-origin iframe limits access to the project, but arbitrary code can use available browser APIs, make network requests or consume CPU and memory. Loop checks and engine replacement cannot contain every blocking program.
 
-**Play and Inspect both execute JavaScript. Run code you trust.** The frame prevents ordinary direct access to the host document and its storage, but it is not a complete hostile-code sandbox. Evaluated code can use frame-accessible browser APIs, make network requests, and consume CPU or memory. Recovery timers cannot reliably contain synchronous infinite loops. See [the architecture and isolation limits](docs/ARCHITECTURE.md).
+Local drafts and recordings stay on this device. The app has no analytics or server-side project store. User programs can add network behavior. **Ctrl+K → Official Strudel → Load current draft** opens a third-party online editor with source in the URL fragment. It has its own runtime and playback. Unload or close the pane to remove it. To migrate from an older browser profile, export and import the project and saved songs separately.
 
-The shipped examples and starters use locally bundled synths and noise sources, so they need no remote sample library. The optional official REPL requires internet access and shares the selected code with that third-party page. The host UI uses system fonts, with no remote font requests. strudelgedudel includes no application analytics or server-side project storage. User-entered JavaScript may introduce its own network behavior.
-
-## Research and development
-
-- [Research notebook](docs/RESEARCH.md): language semantics, mini-notation, interpreter and scheduler internals, synthesis, extension hooks, integration options, and primary-source evidence.
-- [Architecture](docs/ARCHITECTURE.md): host/engine boundary, event inspection, project model, lifecycle, and limitations.
-- [Roadmap](docs/ROADMAP.md): proposed next versions and the evidence needed before claiming those features.
-- [Verification record](docs/VERIFICATION.md): automated results, browser workflows, and the limits of those checks.
-- [Third-party notices](THIRD_PARTY_NOTICES.md): runtime dependency inventory, attribution, and notices supplied with the locked packages.
-
-The browser runtime pins `@strudel/web` to **1.3.0** and the core/mini/tonal/transpiler family to **1.2.6**, matching the published package dependency relationships. Commit `package-lock.json` changes with dependency updates and rerun the full example suite. The Node tests explicitly select several dependencies' ESM builds to match Vite's browser resolution.
+The runtime pins `@strudel/web` 1.3.0 and the core, mini, tonal and transpiler packages at 1.2.6. Tests select the ESM builds used by Vite. External documentation can describe a different version.
 
 ## Attribution and license
 
-strudelgedudel builds on the work of the [Strudel contributors](https://codeberg.org/uzu/strudel), including Alex McLean and Felix Roos, and the wider TidalCycles community. strudelgedudel is not affiliated with or endorsed by the upstream project. Its original explanations, exercises, and helper code are provided under **AGPL-3.0-or-later**; see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Dependency licenses remain applicable to their respective components.
+strudelgedudel builds on the work of the [Strudel contributors](https://codeberg.org/uzu/strudel), including Alex McLean and Felix Roos, and the wider TidalCycles community. It is an independent project. Original explanations, exercises and helper code are provided under **AGPL-3.0-or-later**. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) for details and dependency licenses.
 
-The Beethoven starter contains newly entered note data from a public-domain composition excerpt and a simple teaching accompaniment; it includes no recording or modern score edition. A reference recording's rights remain separate from the app's source license. Local study does not by itself establish permission to distribute a recreation or source recording.
+The Beethoven study uses newly entered notes from a public-domain composition excerpt and a teaching accompaniment. It includes no recording or modern score edition. Rights to reference recordings and imported material remain separate.

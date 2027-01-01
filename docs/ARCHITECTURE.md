@@ -8,7 +8,7 @@ The engine sends compilation problems with their request ID. It subtracts the ex
 
 The desktop executable opens a sandboxed Electron window at `atlas://studio/index.html`. A protocol handler serves assets from the packaged renderer. The engine runs in an opaque-origin child frame with its own content security policy. The window uses its own per-user persistent profile. It needs no loopback port.
 
-The loop builder compiles eight-step drum rows and four pitched beats to ordinary Strudel. Project data holds the controls, draft and BPM. Song records can carry the same controls when their generated source matches the saved song. Loading one restores its editable grid. A hand edit disconnects the grid from the draft until the sources and tempo match again or the user explicitly loads the loop.
+The loop builder compiles drum and melody grids spanning 4–512 beats to ordinary Strudel. Project data holds the controls, draft and BPM. Song records can carry the same controls when their generated source matches the saved song. Loading one restores its editable grid. A hand edit disconnects the grid from the draft until the sources and tempo match again or the user explicitly loads the loop.
 
 Edits to the playing loop replace the pattern on the running scheduler. The host coalesces successive changes during evaluation and cancels them on Stop. The engine discards old source locations at each revision and retains the audio clock. The bar ruler, drum pads and code highlights use the same stream of scheduled events.
 
@@ -18,7 +18,7 @@ Each onset carries its scheduled Web Audio time and a duration in cycles. strude
 
 
 
-Design date: **2026-10-10**. The project is a browser learning and composition workspace built around a pinned Strudel runtime. It uses the real interpreter, adds guided exploration and arrangement tools, and exports ordinary Strudel source. Upstream findings are documented in [RESEARCH.md](./RESEARCH.md); this document describes strudelgedudel's architecture and its deliberate boundaries. Check the repository's verification report for executed tests rather than treating design requirements below as test receipts.
+The desktop studio bundles the pinned interpreter and a web-based renderer. See [Strudel research](RESEARCH.md) for upstream details and [the production review](REVIEW-0.20.md) for observed behavior and verification limits.
 
 ## Song registry (2026-10-13)
 
@@ -121,14 +121,24 @@ Transport rendering is subordinate to Strudel's scheduler. Visual animation must
 
 `src/lib/song.ts` owns the composition model, import normalization, source generation and the related helper functions. The persisted format has an explicit version and consists of data. Project import validates expected shapes and applies bounded defaults before the UI consumes it. It does not evaluate imported pattern strings.
 
-The arranger expresses musical form through sections and tracks. Each section chooses its duration and active musical material. Track text is note mini-notation, not arbitrary JavaScript; source generation quotes it as data and uses an allowed synth list. The separate Pattern lab accepts full programs. The app does not pretend that a grid can losslessly represent every possible Strudel program. Tempo and the four-beats-per-cycle convention belong to the project contract. Key and scale are reference metadata; explicit track pitches remain authoritative.
+### Source editing and visual Arrangement
 
-There are two distinct exports:
+Code owns a string. The visual Arrangement owns structured data. It accepts explicit pitch patterns, a restricted synth list, gain, pan, routing, mute and solo. [The compiler](../src/lib/song.ts) produces a declaration per included voice and ordered section pairs for `arrange`. Names and patterns are encoded separately from executable syntax. Previews leave the document intact. Sending to Code is an explicit load with Undo. No reverse import of arbitrary JavaScript into the visual model is attempted.
 
-- **Project JSON:** preserves the editable app model and project notes for re-import.
-- **Native `.strudel` source:** renders the arrangement using portable Strudel operations, so the music can be inspected and edited outside strudelgedudel.
+[Parts](../src/lib/part-edits.ts) and [Sections](../src/lib/song-form.ts) work directly on Code. Both use Acorn to identify safe source ranges. Commenting a voice retains its expression in a reversible marker with a silent placeholder. Shared dependencies and unknown routing can require hand edits. [Parameter controls](../src/lib/part-controls.ts) edit numeric literals on the outer method chain. The editor compares the current source, applies the change set as a unit and synchronizes splits. These operations never need to evaluate the draft. The session mixer changes future queries in the running engine independently.
 
-The native export should not require strudelgedudel helper names merely to play the arrangement. Imported custom user code may still depend on functions or samples the user chose; exporting does not magically bundle those assets. The UI should preserve that distinction.
+### Outputs
+
+| Output | Contents |
+| --- | --- |
+| Project JSON | Editable project state and typed notes |
+| Saved songs JSON | Named versions independent of the current project |
+| Native `.strudel` | Portable text from the current draft with tempo and needed helpers |
+| WAV | A selected range of scheduled audio from the trusted draft |
+
+[Export WAV](../src/ui/export-wav.ts) starts another isolated frame with a separate channel. [Range rendering](../src/lib/render-audio.ts) evaluates Code there, selects note onsets, initializes SuperDough on an offline context and renders two channels. [The encoder](../src/lib/wav.ts) caps duration and uses a common scale for peaks above full scale. Only the result buffer crosses back to the host. Discarding the entire frame on completion, cancellation or error avoids changing the live engine's audio context. The three-minute and event limits constrain ordinary exports. They cannot bound the cost of arbitrary JavaScript or a large query before the events return.
+
+Source export can include the portable helper definitions. A custom program may depend on external samples or devices that stay separate.
 
 Pattern export and official-editor handoff prepend the selected tempo before the source. User tempo calls can override that default. Snapshots save editor text and tempo as separate fields. Older snapshots retain their original tempo instructions. See [the project model](../src/lib/project.ts) and [the lifecycle guide](../LEARNING.md).
 
@@ -177,16 +187,16 @@ The timeline is a visual aid with equivalent textual event information. Color sh
 | Real Pattern queries | Interpreter/event semantics for tested examples | Audio rendering, physical device output |
 | Browser interaction | UI flow, frame messaging, errors, persistence, audio-context state | Listener perception or all browsers/devices |
 | Human listening | Audible behavior on the tested setup | Universal timing/performance guarantees |
-| Remote repository verification | Repository identity, source revision, private visibility | Deployment or public availability |
+| Remote repository verification | Repository identity, source revision and visibility | Passing builds and correct release contents |
 
-A release record should say which of these ran and what remains unverified. This initial task creates a private GitHub repository and a local application; it does not deploy a hosted service.
+The public repository distributes desktop releases. Check both platforms, the release target and the asset digests before marking the version latest. Package availability and human listening checks are separate evidence.
 
 ## Future integration order
 
 1. Broaden lesson and runtime compatibility tests before increasing optional runtime surface.
 2. Add sample loading with asset provenance and explicit failures.
 3. Add richer code editing and source-location feedback if it improves learning enough to justify editor weight.
-4. Add audio export after validating context restoration, tails, long renders and memory limits.
+4. Extend the bounded stereo renderer after testing longer sessions, effect behavior and resource use.
 5. Add MIDI and OSC as separately testable adapters with actual device/bridge checks.
 6. Add Hydra, Xen and Csound as opt-in labs with their experimental boundaries visible.
 7. Consider transcription assistance only after defining its privacy, model, cost and quality contract.
