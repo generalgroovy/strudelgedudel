@@ -70,7 +70,8 @@ export async function exerciseAutomation(page) {
     await click("Apply");
     const steps = code.replace(".gain(.2)", curve);
     await waitDraft(steps);
-    await button("Edit kick Gain automation").click();
+    // The accessible name stays constant, but the rail redraws after the editor transaction.
+    await button("Edit kick Gain automation").filter({ hasText: "4 steps" }).click();
     assert.equal(await modal.getByLabel("Step count").inputValue(), "4");
     await click("Remove effect");
     await waitDraft(code.replace(".gain(.2)", ""));
@@ -78,6 +79,7 @@ export async function exerciseAutomation(page) {
       await box.press("Control+z");
       await waitDraft(before);
     }
+    await pane.locator('.mix-edit [data-control="gain"] input[type="number"]').waitFor();
     await button("Edit kick Pan automation").click();
     await click("Steps");
     await page.keyboard.press("Escape");
