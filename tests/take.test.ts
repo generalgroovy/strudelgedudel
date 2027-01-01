@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { TakeCapture } from "../src/lib/take-capture.ts";
 import { LiveDesk } from "../src/lib/take-live.ts";
 import { attachTake, normalizeTake, readTake, takeLanesMatch, takeSections, type Take, type TakeEvent } from "../src/lib/take.ts";
-import { keepTake, readTakes, TAKE_SLOTS } from "../src/lib/take-store.ts";
+import { alternativesFor, keepTake, readTakes, TAKE_SLOTS } from "../src/lib/take-store.ts";
 import { songLanes } from "../src/lib/parts.ts";
 
 const sections = [{ name: "One", start: 0, bars: 2 }, { name: "Two", start: 2, bars: 1 }];
@@ -98,4 +98,29 @@ test("a full take remains recoverable and a corrupt take shelf cannot be overwri
   value = "{damaged";
   assert.throws(() => keepTake(store, item));
   assert.equal(value, "{damaged");
+});
+
+test("named passes and punch bounds survive reopening and never suggest a different song", () => {
+  const song = 's("sine")';
+  const base = { length: 4, events: [] };
+  const make = (when: number, position: number, source = song, length = 4) => ({
+    code: attachTake(source, { length, events: [
+      { type: "control", at: position, id: "lead", key: "gain", value: .4 },
+    ] }), when, bpm: 120,
+  });
+  const a = make(1, 1), b = make(2, 1.5);
+  const c = { ...make(3, 2), label: "Low pass", region: { from: 1, to: 3 } };
+  let text: string | null = null;
+  const store = { getItem: () => text, setItem: (_: string, value: string) => { text = value; } };
+  for (const row of [a, b, c, make(4, 1, song, 2), make(5, 1, 's("other")')]) keepTake(store, row);
+  const options = alternativesFor(a, b.code, readTakes(store));
+  assert.equal(options.length, 2);
+  assert.equal(options[0].label, "In Code");
+  assert.match(options[1].label, /^Low pass/);
+  assert.deepEqual(options[1].take, readTake(c.code)?.take);
+  assert.equal(alternativesFor(a, attachTake(song, base), []).length, 1);
+  assert.throws(() => keepTake(store, { ...c, label: "x".repeat(65) }));
+  text = JSON.stringify([{ ...c, region: { from: 2, to: 6 } }]);
+  assert.throws(() => keepTake(store, a));
+  assert.equal(JSON.parse(text)[0].region.to, 6);
 });

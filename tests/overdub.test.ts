@@ -101,3 +101,50 @@ test("empty, unheard and oversized passes never truncate a base take", () => {
   assert.deepEqual(full.finish(fits),dense);
   assert.ok(full.full);
 });
+
+test("punch protects both edges, including queued moves, early finish and crossing a section", () => {
+  const region = { from: 1.25, to: 2.5 };
+  const pass = new Overdub(base, undefined, region);
+  assert.equal(pass.elapsed, .25);
+  pass.write(pan(1, .9));
+  pass.write(pan(1.25, .75));
+  pass.write(pan(2.5, .99));
+  pass.write(pan(3.125, .33));
+  assert.equal(pass.count, 1);
+  assert.equal(pass.finish(fits), base);
+  pass.advance(clock(1.5));
+  const short = pass.finish(fits);
+  assert.deepEqual(controls(short), [pan(0,.1), pan(1,.2), pan(1.25,.75), pan(1.5 + 1/64,.2), pan(2,.5), pan(3,null)]);
+  pass.advance(clock(3, 1.75, -1.75));
+  assert.equal(pass.done, true);
+  const completed = pass.finish(fits);
+  assert.deepEqual(controls(completed), [pan(0,.1), pan(1,.2), pan(1.25,.75), pan(2.5,.5), pan(3,null)]);
+  assert.deepEqual(controls(completed, "pad"), controls(base, "pad"));
+  assert.deepEqual(completed.events.find(e => e.type === "section" && e.at === region.to),
+    { type: "section", name: "Two", at: 2.5, start: 15.5 });
+});
+
+test("a region can begin on the first beat and never writes an event at the take end", () => {
+  const pass = new Overdub(base, undefined, { from: 0, to: base.length });
+  pass.write(pan(0, .6));
+  pass.advance(clock(4));
+  const result = pass.finish(fits);
+  assert.equal(result.length, 4);
+  assert.deepEqual(controls(result), [pan(0,.6)]);
+  assert.throws(() => new Overdub(base, undefined, { from: .1, to: 3 }));
+});
+
+test("the first beat can be cued during a silent lead-in and returns at a fractional Out", () => {
+  const pass = new Overdub(base, undefined, { from: 0, to: 1/64 });
+  assert.equal(pass.elapsed, -1);
+  pass.write(pan(0, .34));
+  pass.advance(clock(-.25));
+  assert.equal(pass.finish(fits), base);
+  pass.advance(clock(1/64, 0, 2));
+  const result = pass.finish(fits);
+  assert.deepEqual(controls(result).slice(0,2), [pan(0,.34),pan(1/64,.1)]);
+  assert.deepEqual(result.events.filter(e => e.type === "section").slice(0,2), [
+    { type: "section", name: "Two", at: 0, start: 15 },
+    { type: "section", name: "One", at: 1/64, start: 8 + 1/64 },
+  ]);
+});

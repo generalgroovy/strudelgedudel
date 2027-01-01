@@ -12,7 +12,10 @@ export type JumpState = {
 };
 
 function valid(cue: Cue) {
-  return Number.isSafeInteger(cue.start) && cue.start >= 0 && Number.isSafeInteger(cue.bars) &&
+  // A passage copied between takes can start or end between whole bars.
+  // Keep the same exact tick lattice as the recorded event table.
+  return typeof cue.start === "number" && typeof cue.bars === "number" &&
+    Number.isSafeInteger(cue.start * 64) && cue.start >= 0 && Number.isSafeInteger(cue.bars * 64) &&
     cue.bars > 0 && cue.start + cue.bars <= MAX_CYCLES && typeof cue.loop === "boolean";
 }
 
@@ -62,7 +65,7 @@ export class SectionClock {
     this.schedule({ cancel: true }, lastEnd);
     const audible = this.next ?? this.current;
     const { offset } = position(audible, lastEnd);
-    // Keep an integral song position at the last launch even on a beat boundary.
+    // Keep the song position at the last launch, including a partial bar.
     if (audible.to?.loop) {
       const release = { at: audible.to.start - offset, to: { ...audible.to, loop: false } };
       // The scheduler may already be on the next loop while the device is still playing the old bar.

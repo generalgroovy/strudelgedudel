@@ -1,3 +1,5 @@
+import { checkPunch, type Punch } from "./take-comp";
+import { leadStart } from "./punch-playback";
 import type { LiveFrame } from "./live";
 import {
   MAX_POINTS, pointKey, tick, type Gesture, type Take, type TakeChange, type TakeControl,
@@ -100,6 +102,7 @@ export function layerTake(base: Take, points: LayerPoint[], end = base.length, r
 export class Overdub {
   readonly origin: number;
   private since = 0;
+  private offset = 0;
   private points = new Map<string, LayerPoint>();
   private routes: Route[] = [];
   private controls = new Map<string, Gesture>();
@@ -108,14 +111,19 @@ export class Overdub {
   private touched = new Set<string>();
   elapsed = 0;
   full = false;
+  revision = 0;
 
-  constructor(readonly base: Take, clock?: Clock) {
+  constructor(readonly base: Take, clock?: Clock, readonly punch?: Punch) {
+    if (punch) checkPunch(punch, base.length);
     this.origin = clock ? Math.floor(clock.cycle / base.length) * base.length : 0;
     this.since = clock?.since ?? 0;
-    this.advance(clock ?? { cycle: 0, offset: 0, since: 0 });
+    this.offset = clock?.offset ?? 0;
+    if (punch) this.elapsed = leadStart(punch);
+    this.advance(clock ?? { cycle: this.elapsed, offset: 0, since: 0 });
   }
   get count() { return this.points.size + this.routes.length; }
-  get done() { return this.elapsed >= this.base.length; }
+  get limit() { return this.punch?.to ?? this.base.length; }
+  get done() { return this.elapsed >= this.limit; }
   get overridingMix() { return !!this.touched.size; }
   value(id: string, key: TakeControl) { return this.controls.get(id + ":" + key)?.value; }
   mix(current: TakeMix) { return combineMix(this.original, { ...current, touched: [...this.touched] }); }
@@ -125,30 +133,31 @@ export class Overdub {
     return { type: "mix", ...current, touched: [...this.touched] };
   }
   advance(clock: Clock) {
-    this.elapsed = Math.min(this.base.length, Math.max(this.elapsed, clock.cycle - this.origin));
-    if (this.since !== clock.since) {
+    this.elapsed = Math.min(this.limit, Math.max(this.elapsed, clock.cycle - this.origin));
+    if (clock.cycle >= clock.since && (this.since !== clock.since || this.offset !== clock.offset)) {
       this.since = clock.since;
+      this.offset = clock.offset;
       const at = tick(this.since - this.origin);
-      if (at >= 0 && at < this.base.length) this.routes.push({ at, offset: tick(clock.offset) });
+      if (at >= (this.punch?.from ?? 0) && at < this.limit) this.routes.push({ at, offset: tick(clock.offset) });
     }
     const rows = this.base.events;
-    while (this.cursor < rows.length && rows[this.cursor].at <= this.elapsed) {
+    while (this.cursor < rows.length && rows[this.cursor].at <= Math.max(0, this.elapsed)) {
       const e = rows[this.cursor++];
       if (e.type === "mix") this.original = e;
-      else if (e.type === "control") this.controls.set(pointKey(e), e);
+      else if (e.type === "control") { this.controls.set(pointKey(e), e); this.revision++; }
     }
     this.full ||= this.count >= MAX_POINTS;
   }
   write(point: LayerPoint) {
     const at = tick(point.at - this.origin);
-    if (this.full || at < 0 || at >= this.base.length) return;
+    if (this.full || at < (this.punch?.from ?? 0) || at >= this.limit) return;
     this.points.set(at + "/" + pointKey(point), { ...point, at });
     this.full = this.count >= MAX_POINTS;
   }
 
   finish(fits: (take: Take) => boolean) {
     // Keep an audible final gesture even on a grid edge. Ignore queued writes.
-    const end = Math.min(this.base.length, (Math.floor(this.elapsed * 64) + 1) / 64);
+    const end = Math.min(this.limit, (Math.floor(this.elapsed * 64) + 1) / 64);
     const points = [...this.points.values()].filter(e => e.at < end);
     const rows = [...new Set([...points, ...this.routes].map(e => e.at))].sort((a, b) => a - b);
     if (!rows.length) return this.base;

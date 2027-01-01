@@ -83,7 +83,7 @@ test("applying during queued audio preserves presentation time, return aligns to
 
 test("invalid settings never install an empty loop, apply cancels pending switches", () => {
   const clock = new SectionClock();
-  for (const bars of [NaN, -4, 0, 2.5, Infinity]) assert.equal(clock.schedule({ grid: "bar", to: { ...verse, bars } }, .22), false);
+  for (const bars of [NaN, -4, 0, 2.51, 1 / 128, Infinity]) assert.equal(clock.schedule({ grid: "bar", to: { ...verse, bars } }, .22), false);
   clock.schedule({ grid: "bar", to: verse }, .4);
   clock.apply(.6);
   assert.deepEqual(play(clock, .8, 1.2), [[1, 1, "A"]]);
@@ -91,4 +91,15 @@ test("invalid settings never install an empty loop, apply cancels pending switch
   loop.apply(2.5);
   assert.equal(loop.display(2.5, 2.75).cycle, 4.5);
   assert.deepEqual(play(loop, 3.9, 4.3), [[4, 1, "C"]]);
+});
+
+test("beat-length and fractional take cues loop on exact recording ticks", () => {
+  const clock = new SectionClock();
+  assert.ok(clock.schedule({ grid: "beat", to: { start: 1.25, bars: .5, loop: true } }, .24));
+  assert.equal(clock.display(.25, .6).cycle, 1.25);
+  assert.equal(clock.display(.75, .9).cycle, 1.25);
+  assert.deepEqual(play(clock, .75, 1.75, pure("p").fast(4)), [
+    [.75,.25,"p"], [1,.25,"p"], [1.25,.25,"p"], [1.5,.25,"p"],
+  ]);
+  assert.equal(clock.schedule({ grid: "bar", to: { start: .1, bars: .5, loop: false } }, 1.8), false);
 });

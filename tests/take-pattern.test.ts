@@ -9,6 +9,7 @@ import { takePattern } from "../src/lib/take-pattern.ts";
 import { portableTake } from "../src/lib/take-portable.ts";
 import { overdubPlayer } from "../src/lib/overdub-player.ts";
 import { layerTake } from "../src/lib/overdub.ts";
+import { punchQuery } from "../src/lib/punch-playback.ts";
 import { SectionClock } from "../src/lib/section-clock.ts";
 import { collectOnsets } from "../src/lib/wav.ts";
 
@@ -189,4 +190,30 @@ test("standalone exports match desktop routing after native registrations, all()
     assert.ok(read(desktop).some((entry: any[]) => entry[2].gain === .6));
     assert.deepEqual(read(standalone), read(desktop));
   }
+});
+
+test("a punch queries only the lead and selected interval even across the scheduler lookahead", () => {
+  const base: Take = { length: 8, events: [section(0, 0), section(2, 3), control(0, "pan", .25)] };
+  const song = tagged(core.pure({ s: "sine" }).fast(8), "lead");
+  const punch = { from: 2.5, to: 3.25 };
+  const live = overdubPlayer(song, base, new SectionClock(), 0, punch);
+  const move = { type: "control", id: "lead", key: "pan", value: .75 } as const;
+  assert.equal(live.write(move, 1.8)?.at, punch.from);
+  assert.equal(live.write(move, punch.to - .001), undefined);
+  const wrapped = new core.Pattern((state: any) => punchQuery(state, punch, arc => live.query(arc)));
+  const hits = onsets(wrapped, 0, 4, { cyclist: "cyclist" });
+  assert.equal(hits.length, 14);
+  assert.deepEqual(hits.map((h: any) => Number(h.whole.begin)), Array.from({ length: 14 }, (_, i) => i/8));
+  assert.deepEqual(hits.map((h: any) => h.value.pan), [...Array(8).fill(.25), ...Array(6).fill(.75)]);
+  assert.deepEqual(onsets(wrapped, 1.75, 4, { cyclist: "cyclist" }), []);
+});
+
+test("a silent count-in shifts the first onset exactly and a one-shot preview never wraps", () => {
+  const source = tagged(core.pure({ s: "sine" }).fast(8), "lead");
+  const punch = { from: 0, to: 1/64 };
+  const play = (offset: number) => new core.Pattern((state: any) =>
+    punchQuery(state, punch, arc => source.query(arc), offset));
+  assert.deepEqual(onsets(play(-1), 0, .9), []);
+  assert.deepEqual(onsets(play(-1), .9, 2).map((h: any) => Number(h.whole.begin)), [1]);
+  assert.deepEqual(onsets(play(0), 0, 4).map((h: any) => Number(h.whole.begin)), [0]);
 });
