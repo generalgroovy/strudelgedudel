@@ -7,6 +7,7 @@ export function prepareMix(source: string, muted: string[] = []) {
   const spans = lanes.flatMap(({ spans }, index) => spans.map(({ start, end }) => ({ start, end, index })))
     .sort((a, b) => a.start - b.start);
   const blocked = new Set(muted);
+  let tag = false;
   let code = "", cursor = 0;
   const shifts: [number, number][] = [];
   if (spans.every((span, i) => !i || span.start >= spans[i - 1].end)) {
@@ -25,6 +26,8 @@ export function prepareMix(source: string, muted: string[] = []) {
   return {
     code,
     helper,
+    lanes,
+    tagVoices() { tag = true; },
     position: (at: number) => at - (offsets[at] ?? 0),
     set(ids: string[]) {
       blocked.clear();
@@ -33,7 +36,10 @@ export function prepareMix(source: string, muted: string[] = []) {
     gate(index: number, pattern: any) {
       if (!pattern?._Pattern || !lanes[index]) return pattern;
       const { id } = lanes[index];
-      return pattern.withHaps((events: unknown[]) => blocked.has(id) ? [] : events);
+      // Tag at the same source ranges as mute/solo. A sound name alone cannot
+      // distinguish two instruments that use the same synthesizer.
+      return pattern.withHaps((events: any[]) => blocked.has(id) ? [] : !tag ? events :
+        events.map(h => h.setContext({ ...h.context, sgVoice: id })));
     },
   };
 }

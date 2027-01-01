@@ -1,5 +1,8 @@
 import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini, strudelScope, Pattern, isControlName, getControlName } from "@strudel/web";
 import { SectionClock } from "./lib/section-clock";
+import { readTake, takeLanesMatch, type Take } from "./lib/take";
+import { LiveDesk } from "./lib/take-live";
+import { takePattern } from "./lib/take-pattern";
 import { renderAudio } from "./lib/render-audio";
 import { runtimeIndex } from "./lib/runtime-index";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
@@ -26,8 +29,11 @@ let clockSegments: { at: number; cycle: number; cps: number }[] = [];
 let monitor: ReturnType<typeof setInterval> | undefined;
 let last: LiveFrame | null = null;
 let sections = new SectionClock();
+let take: Take | undefined;
+let desk: LiveDesk | undefined;
 
 function stopMonitor() {
+  desk = undefined;
   clearInterval(monitor);
   monitor = undefined;
   hits = [];
@@ -56,6 +62,7 @@ function draw() {
   hits = hits.filter(h => h.cycle >= song.since && (h.until > now || h.cycle + h.length > barStart));
   const visible = song.offset ? hits.map(h => ({ ...h, cycle: h.cycle + song.offset })) : hits;
   const frame = playbackFrame(visible, now, song.cycle, segment.cps);
+  if (frame) frame.clock = { cycle, since: song.since, offset: song.offset };
   if (frame && (song.state.shifted || song.state.pending)) frame.jump = song.state;
   if (!frame || (frame.bar === last?.bar && frame.step === last.step && frame.bpm === last.bpm &&
       frame.history.length === last.history.length && frame.active.length === last.active.length &&
@@ -94,7 +101,11 @@ async function boot() {
   repl = await initStrudel({
     editPattern: (pattern: any) => {
       const revision = activeRequest;
-      const routed = new Pattern((state: Parameters<SectionClock["query"]>[1]) => sections.query(pattern, state), pattern._steps);
+      const score = take ? takePattern(pattern, take) : pattern;
+      const routed = new Pattern((state: Parameters<SectionClock["query"]>[1]) => {
+        const events = sections.query(score, state);
+        return desk && state.controls.cyclist === "cyclist" ? desk.apply(events as any[]) : events;
+      }, score._steps);
       return routed.onTrigger((hap: any, _time: number, cps: number, at: number) => {
         if (revision !== activeRequest || monitor === undefined) return;
         const hit = scheduledHit(hap, at, cps, prefix.length, sourceSize, mix.position);
@@ -119,6 +130,19 @@ window.addEventListener("message", async (event) => {
   if (event.source !== parent || event.data?.channel !== channel || !repl)
     return;
   const { type, code, bpm, request } = event.data;
+  if (type === "record" && request === activeRequest && monitor !== undefined && !take && !desk) {
+    // Capture starts on the existing scheduler. Session gates are now handled in
+    // output time so one voice can be controlled across any number of jumps.
+    desk = new LiveDesk(event.data.mix);
+    mix.tagVoices();
+    mix.set([]);
+    return;
+  }
+  if (type === "write" && request === activeRequest && desk) {
+    const eventAtClock = desk.write(event.data.change, repl.scheduler.lastEnd);
+    send("written", { request, point: eventAtClock });
+    return;
+  }
   if (type === "mix" && request === activeRequest && Array.isArray(event.data.muted)) {
     mix.set(event.data.muted);
     return;
@@ -158,7 +182,13 @@ window.addEventListener("message", async (event) => {
   try {
     if (!keepClock) hush();
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
+    desk = undefined;
+    take = readTake(code)?.take;
     mix = prepareProgram(code, event.data.muted);
+    if (take) {
+      if (!takeLanesMatch(take, mix.lanes)) throw Error("A recorded part has changed. Check the mix and controls in Edit take.");
+      mix.tagVoices();
+    }
     Object.assign(globalThis, { [mix.helper]: mix.gate });
     const pattern = await repl.evaluate(prefix + mix.code, false);
     if (request !== activeRequest) return;

@@ -1,4 +1,5 @@
 import type { Cue, Jump } from "./section-clock";
+import type { TakeChange, TakeEvent, TakeMix } from "./take";
 import type { LiveFrame, SourceRange } from "./live";
 import type { CompileProblem } from "./diagnostics";
 import type { RuntimeEntry } from "./runtime-index";
@@ -20,6 +21,8 @@ type Callbacks = {
   result: (events: Hap[], total: number, source: string) => void;
   live: (frame: LiveFrame | null, source: string) => void;
   beforePlay: () => void;
+  beforeSubmit?: () => void;
+  written?: (point: TakeEvent) => void;
 };
 /** One persistent, opaque-origin engine frame, independent of workspace pane lifetimes. */
 export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
@@ -98,6 +101,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     return true;
   }
   function submit(code: string, bpm: number, play: boolean, keepClock: boolean, preview = false, start?: Cue) {
+    callbacks.beforeSubmit?.();
     request++;
     submitted = code;
     audition = preview;
@@ -130,6 +134,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       return;
     const data = event.data;
     if (data.type === "live" && data.request === request && playing) callbacks.live(data.frame, submitted);
+    if (data.type === "written" && data.request === request && playing) callbacks.written?.(data.point);
     if (data.type === "committed" && data.request === request)
       callbacks.status("Switch already scheduled. Choose again after the change.");
     if (data.type === "ready" && !ready) {
@@ -209,6 +214,14 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       if (!playing || audition || submitted !== code && "to" in command && command.to) return false;
       frame.contentWindow?.postMessage({ channel, type: "jump", command, request }, "*");
       return true;
+    },
+    record(mix: TakeMix) {
+      if (!ready || !playing || evaluating || audition) return false;
+      frame.contentWindow?.postMessage({ channel, type: "record", request, mix }, "*");
+      return true;
+    },
+    write(change: TakeChange) {
+      frame.contentWindow?.postMessage({ channel, type: "write", request, change }, "*");
     },
     setMix() {
       if (audition || (!playing && !evaluating)) return;
