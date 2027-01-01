@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 // Quiet aperiodic PCM for sample-by-sample comparison. No network, microphone or user recording is needed.
-function testWav(seconds) {
+export function testWav(seconds) {
   const size = seconds * 8000 * 2;
   const bytes = Buffer.alloc(44 + size);
   bytes.write("RIFF", 0);

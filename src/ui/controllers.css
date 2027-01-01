@@ -1,0 +1,28 @@
+.controller-calibration {
+  grid-column: 1 / -1; margin: 0; min-width: 0; font-size: 12px;
+  color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.controller-calibration summary { color: var(--mint); font-weight: 500; padding-block: 3px; }
+.controller-calibration [data-controller-range] {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 5px;
+  margin-top: 5px; background: var(--well); border-radius: 5px; padding: 8px;
+}
+.controller-limits-name { display: flex; justify-content: space-between; gap: 5px; align-items: baseline; }
+.controller-limits-name [data-slider-range] { white-space: nowrap; font-family: var(--mono); }
+.controller-calibration [data-slider-name] { overflow-wrap: anywhere; color: var(--ink); font-weight: 500; }
+.controller-signal, .controller-limits { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.controller-signal b { font: 12px var(--mono); min-width: 5ch; color: var(--ink); text-align: right; }
+.controller-signal [data-slider-mapped] { color: var(--mint); min-width: 4ch; }
+.controller-signal meter { flex: 1; min-width: 40px; height: 12px; }
+.controller-signal meter::-webkit-meter-bar { background: var(--field); border: none; }
+.controller-signal meter::-webkit-meter-optimum-value { background: var(--mint); }
+.controller-limits button { font-size: 12px; min-height: 27px; padding: 4px 7px; }
+.controller-limits :is([data-calibrate="low"], [data-calibrate="high"]):disabled { opacity: .7; }
+.controller-sources [data-device-status] { min-width: 0; overflow-wrap: anywhere; }
+@container (max-width: 340px) {
+  .controller-limits { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .controller-limits button { padding: 3px; }
+  .controller-binding { gap: 4px; }
+  .controller-binding > button { padding-inline: 5px; }
+  .controller-binding strong { overflow-wrap: anywhere; }
+}

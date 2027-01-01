@@ -29,6 +29,7 @@
 }
 .take-grid { min-width: 320px; }
 .take-grid .take-row, .take-ruler { display: grid; grid-template-columns: var(--take-gutter) minmax(0,1fr); height: 44px; }
+.take-grid .take-row:has(.take-dot) { height: clamp(52px, 9.5dvh, 86px); }
 .take-grid .take-row + .take-row { border-top: 1px solid var(--line); }
 .take-ruler { height: 23px; position: sticky; top: 0; z-index: 4; color: var(--muted); font-size: 11px; background: var(--top); }
 .take-grid b {
@@ -46,6 +47,11 @@
 .take-grid.playing [data-take-track]::after {
   border-color: var(--warm); left: var(--playhead); z-index: 3;
 }
+.take-grid .take-span::before {
+  content: ""; position: absolute; inset-block: 0; left: var(--from); width: var(--span);
+  background: color-mix(in srgb, var(--mint) 13%, transparent); border-inline: 1px solid var(--focus);
+  pointer-events: none;
+}
 .take-ruler span { position: absolute; top: 3px; padding-left: 4px; pointer-events: none; }
 .take-ruler [data-take-track] { overflow: hidden; }
 #take-editor [data-take-event] {
@@ -59,6 +65,7 @@
   color: var(--mint); border-color: var(--mint); z-index: 2; background: var(--active);
 }
 .take-row i { position: absolute; border-top: 1px solid var(--mint); pointer-events: none; }
+.take-row .take-rise { width: 1px; background: var(--mint); opacity: .55; }
 #take-editor button.take-dot {
   width: 11px; height: 11px; padding: 0; border-radius: 50%; transform: translate(-50%, 50%);
   background: var(--mint); border: 2px solid var(--well); z-index: 1;
@@ -67,6 +74,11 @@
 #take-editor button.take-dot:is(:hover,[aria-pressed=true]) { background: var(--warm); box-shadow: 0 0 0 2px var(--warm); }
 #take-editor [data-take-index] { flex: 1 1 174px; max-width: none; }
 .take-fields { margin-top: 12px; min-height: 30px; color: var(--muted); }
+.take-curves { display: flex; flex: 1 0 100%; gap: 6px; flex-wrap: wrap; align-items: center; }
+#take-editor .take-curves label { white-space: nowrap; }
+#take-editor .take-curves select { min-width: 74px; width: auto; }
+#take-editor .take-curves button { padding-inline: 7px; }
+#take-editor [data-take-range] { margin-right: auto; }
 #take-editor .take-mix {
   width: 100%; max-height: 17dvh; overflow-y: auto;
   display: grid; grid-template-columns: repeat(auto-fit,minmax(158px,1fr)); gap: 4px 12px;
@@ -77,6 +89,12 @@
 #take-editor .take-mix [data-take-mute][aria-pressed=true] { background: var(--warm); color: #281e14; }
 #take-editor .take-mix [data-take-solo][aria-pressed=true] { background: var(--mint); color: #0c211a; }
 .take-note:not(:empty) { padding: 0 15px 10px; color: var(--warm); overflow-wrap: anywhere; }
+@media (max-width: 820px), (max-height: 620px) {
+  #take-editor [data-take-lane] { max-width: 116px; }
+  #take-editor [data-take-slider] { flex-basis: 84px; }
+  #take-editor :is(header, footer, .take-inspector) { padding-block: 9px; }
+  #take-editor .take-fields { margin-top: 7px; }
+}
 @media (max-width: 550px) {
   #take-editor :is(header, footer, .take-inspector, .take-tools) { padding-inline: 9px; gap: 5px; }
   #take-editor .take-tools label:first-of-type { margin-left: 0; }

@@ -14,8 +14,43 @@ export const controllerActions = {
 } as const;
 export type ControllerAction = keyof typeof controllerActions;
 export type ControllerInput = { key: string; label: string };
-export type ControllerBinding = ControllerInput & { action: ControllerAction };
+export type SliderCalibration = { low: number; high: number; reverse: boolean };
+export type ControllerBinding = ControllerInput & { action: ControllerAction; calibration?: SliderCalibration };
 export type ControllerSource = "pad" | "midi" | "x1";
+
+export const fullRange: Readonly<SliderCalibration> = { low: 0, high: 1, reverse: false };
+
+function readCalibration(value: unknown): SliderCalibration | undefined {
+  if (!value || typeof value !== "object") return;
+  const { low, high, reverse } = value as SliderCalibration;
+  if (!Number.isFinite(low) || !Number.isFinite(high) || low < 0 || high > 1 || low >= high ||
+      typeof reverse !== "boolean" || (low === 0 && high === 1 && !reverse)) return;
+  return { low, high, reverse };
+}
+
+/** CC bytes are divided by 127 at the input boundary. Triggers already use 0–1. */
+export function sliderPosition(raw: number, { low, high, reverse } = fullRange) {
+  const value = Math.max(0, Math.min(1, (raw - low) / (high - low)));
+  return reverse ? 1 - value : value;
+}
+
+export type CalibrationEdit = "low" | "high" | "reverse" | "reset";
+export function calibrateSlider(bindings: ControllerBinding[], key: string, edit: CalibrationEdit, raw?: number) {
+  const binding = bindings.find(b => b.key === key && b.action === "takeControl");
+  if (!binding) return bindings;
+  const next = { ...(binding.calibration ?? fullRange) };
+  if (edit === "reverse") next.reverse = !next.reverse;
+  else if (edit !== "reset") {
+    if (raw === undefined || !Number.isFinite(raw) || raw < 0 || raw > 1) return bindings;
+    next[edit] = raw;
+    if (next.low >= next.high) return bindings;
+  }
+  const updated = { ...binding };
+  const range = edit !== "reset" && readCalibration(next);
+  if (range) updated.calibration = range;
+  else delete updated.calibration;
+  return bindings.map(b => b === binding ? updated : b);
+}
 
 export const defaultControllerBindings: ControllerBinding[] = [
   { action: "play", key: "pad:standard:0", label: "Gamepad A" },
@@ -50,22 +85,28 @@ export function normalizeControllerBindings(value: unknown): ControllerBinding[]
         !/^(?:pad|midi|x1):.{1,219}$/.test(binding.key) || typeof binding.label !== "string" ||
         typeof binding.action !== "string" || !Object.hasOwn(controllerActions, binding.action)) continue;
     keys.add(binding.key);
-    bindings.push({ key: binding.key, label: binding.label.slice(0, 160), action: binding.action });
+    const item: ControllerBinding = { key: binding.key, label: binding.label.slice(0, 160), action: binding.action };
+    const range = item.action === "takeControl" && readCalibration(binding.calibration);
+    if (range) item.calibration = range;
+    bindings.push(item);
   }
   return bindings;
 }
 
 export function bindControllerInput(bindings: ControllerBinding[], action: ControllerAction, input: ControllerInput) {
   const source = input.key.split(":", 1)[0] + ":";
+  const next: ControllerBinding = { key: input.key, label: input.label, action };
+  const range = bindings.find(b => b.key === input.key && b.action === action)?.calibration;
+  if (action === "takeControl" && range) next.calibration = range;
   return [...bindings.filter(b => b.key !== input.key && (b.action !== action || !b.key.startsWith(source))),
-    { ...input, action }];
+    next];
 }
 
 export function midiButton(data: Uint8Array | undefined) {
   if (!data || data.length !== 3) return;
   const [status, number, value] = data;
   const type = status >> 4;
-  if (type !== 8 && type !== 9 && type !== 11) return;
+  if (number > 127 || value > 127 || (type !== 8 && type !== 9 && type !== 11)) return;
   return {
     kind: type === 11 ? "CC" : "Note",
     channel: (status & 15) + 1,

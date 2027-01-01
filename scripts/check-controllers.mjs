@@ -91,8 +91,33 @@ export async function exerciseControllers(page) {
   const dock = page.locator("#take-dock");
   await dock.waitFor();
   await dock.locator("[data-take-control]").selectOption("pan");
-  await page.evaluate(() => window.testControllers.trigger(.6));
-  await page.waitForFunction(() => document.querySelector("#take-dock [data-take-value]")?.value === "0.6");
+  const calibration = tool.locator(".controller-calibration");
+  const rt = calibration.locator('[data-controller-range="pad"]');
+  const cc = calibration.locator('[data-controller-range="midi"]');
+  const savedRange = key => page.evaluate(id =>
+    JSON.parse(localStorage.getItem("strudelgedudel-controller-bindings")).find(b => b.key === id)?.calibration, key);
+  const trigger = async (value, expected = value) => {
+    await page.evaluate(raw => window.testControllers.trigger(raw), value);
+    await page.waitForFunction(n => document.querySelector("#take-dock [data-take-value]")?.valueAsNumber === n, expected);
+  };
+  await trigger(.6);
+  await calibration.locator("summary").click();
+  await rt.locator("[data-slider-raw]").filter({ hasText: /^0\.6$/ }).waitFor();
+  assert.equal(await rt.locator("[data-slider-name]").innerText(), "Gamepad RT");
+  await trigger(.2);
+  await rt.locator('[data-calibrate="low"]').click();
+  await trigger(.8, .75);
+  await rt.locator('[data-calibrate="high"]').click();
+  assert.equal(await rt.locator("[data-slider-range]").textContent(), "0.2–0.8");
+  await rt.locator('[data-calibrate="reverse"]').click();
+  assert.equal(await rt.locator("[data-slider-mapped]").textContent(), "0%");
+  assert.equal(await dock.locator("[data-take-value]").inputValue(), "0.75", "A setting change is not a recorded gesture");
+  assert.deepEqual(await savedRange("pad:standard:7"), { low: .2, high: .8, reverse: true });
+  await trigger(.65, .25);
+  await trigger(.9, 0);
+  await rt.locator('[data-calibrate="reset"]').click();
+  assert.equal(await savedRange("pad:standard:7"), undefined);
+  await trigger(.4);
   await pad(12);
   await dock.locator('[data-take-mute][aria-pressed=true]').first().waitFor();
   await pad(13);
@@ -108,6 +133,9 @@ export async function exerciseControllers(page) {
   await tool.getByRole("button", { name: "Learn Take slider", exact: true }).click();
   await page.evaluate(() => window.testControllers.cc(7));
   assert.match(await tool.locator('[data-binding-for="takeControl"]').innerText(), /Test MIDI · CC 29/);
+  assert.match(await cc.locator("[data-slider-name]").textContent(), /Test MIDI · CC 29/);
+  assert.equal(await cc.locator("[data-slider-raw]").textContent(), "7");
+  assert.ok(await rt.locator('[data-calibrate="low"]').isDisabled(), "Disconnect invalidates the last sample");
   await page.keyboard.press("Control+Shift+r");
   await dock.waitFor();
   await dock.locator("[data-take-control]").selectOption("pan");
@@ -115,6 +143,23 @@ export async function exerciseControllers(page) {
   assert.equal(await dock.locator("[data-take-value]").inputValue(), "0");
   await page.evaluate(() => window.testControllers.cc(127));
   assert.equal(await dock.locator("[data-take-value]").inputValue(), "1");
+  await page.evaluate(() => window.testControllers.cc(7));
+  await cc.locator('[data-calibrate="low"]').click();
+  await page.evaluate(() => window.testControllers.cc(107));
+  await cc.locator('[data-calibrate="high"]').click();
+  assert.equal(await cc.locator("[data-slider-range]").textContent(), "7–107");
+  assert.ok(await cc.locator('[data-calibrate="low"]').isDisabled(), "A zero-width range cannot be set");
+  await page.evaluate(() => window.testControllers.cc(32));
+  assert.equal(await dock.locator("[data-take-value]").inputValue(), "0.25");
+  assert.equal(await cc.locator("[data-slider-mapped]").textContent(), "25%");
+  await cc.locator('[data-calibrate="reverse"]').click();
+  await page.evaluate(() => window.testControllers.cc(0));
+  assert.equal(await dock.locator("[data-take-value]").inputValue(), "1");
+  assert.deepEqual(await savedRange("midi:input-test:CC:1:29"), { low: 7 / 127, high: 107 / 127, reverse: true });
+  await cc.locator('[data-calibrate="reset"]').click();
+  await page.evaluate(() => window.testControllers.cc(0));
+  assert.equal(await dock.locator("[data-take-value]").inputValue(), "0");
+  await calibration.locator("summary").click();
   await page.keyboard.press("Control+Shift+r");
   await page.locator("#take-editor [data-take-cancel]").click();
   await tool.getByRole("button", { name: "Learn Play / stop", exact: true }).click();
@@ -140,5 +185,5 @@ export async function exerciseControllers(page) {
   await page.evaluate(() => { window.testControllers.x1(false); window.testControllers.x1(true); });
   await page.waitForFunction(() => document.querySelector("[data-transport-label]").textContent === "Play");
   await x1.click();
-  console.log("Packaged controller UI routes gamepad, MIDI and X1 test inputs, learns mappings, ignores holds and saves assignments.");
+  console.log("Simulated gamepad, MIDI and X1 inputs passed learning, calibration, Take slider mapping, holds and persistence.");
 }

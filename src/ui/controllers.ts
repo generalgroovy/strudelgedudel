@@ -1,11 +1,14 @@
 import {
   bindControllerInput, controllerActions, defaultControllerBindings, midiButton, normalizeControllerBindings,
+  calibrateSlider, fullRange, sliderPosition, type CalibrationEdit,
   readX1Controls, type ControllerAction, type ControllerBinding, type ControllerInput, type ControllerSource,
 } from "../lib/controllers";
+import "./controllers.css";
 
 const sources = { pad: "Gamepad", midi: "MIDI", x1: "X1 USB" } as const;
 const sourceKeys = Object.keys(sources) as ControllerSource[];
 const actions = Object.keys(controllerActions) as ControllerAction[];
+const sliderSources = ["pad", "midi"] as const;
 const buttonNames = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L stick", "R stick", "Up", "Down", "Left", "Right"];
 
 // The pinned TypeScript DOM includes MIDI and gamepad, but lacks WebUSB types.
@@ -18,6 +21,38 @@ type X1Device = {
   transferIn(endpoint: number, length: number): Promise<{ status: string; data?: DataView }>;
 };
 type USBHost = { requestDevice(options: { filters: { vendorId: number; productId: number }[] }): Promise<X1Device> };
+
+function sliderCalibration() {
+  return `<details class="controller-calibration" hidden>
+    <summary>Calibrate slider</summary>
+    ${sliderSources.map(source => `<div data-controller-range="${source}" role="group" hidden>
+      <div class="controller-limits-name"><strong data-slider-name></strong><span data-slider-range title="Input range"></span></div>
+      <div class="controller-signal">Raw <b data-slider-raw>—</b> → <b data-slider-mapped>—</b>
+        <meter min="0" max="1" value="0" aria-label="Mapped slider position"></meter>
+      </div>
+      <div class="controller-limits">
+        <button data-calibrate="low">Set low</button>
+        <button data-calibrate="high">Set high</button>
+        <button data-calibrate="reverse" aria-pressed="false">Reverse</button>
+        <button data-calibrate="reset">Reset</button>
+      </div>
+    </div>`).join("")}
+  </details>`;
+}
+
+function rawLabel(key: string, value: number) {
+  return key.startsWith("midi:") ? String(Math.round(value * 127)) : String(+value.toFixed(3));
+}
+
+function paintSample(row: HTMLElement, binding: ControllerBinding, raw?: number) {
+  const { low, high } = binding.calibration ?? fullRange;
+  const mapped = raw === undefined ? undefined : sliderPosition(raw, binding.calibration);
+  row.querySelector("[data-slider-raw]")!.textContent = raw === undefined ? "—" : rawLabel(binding.key, raw);
+  row.querySelector("[data-slider-mapped]")!.textContent = mapped === undefined ? "—" : Math.round(mapped * 100) + "%";
+  row.querySelector("meter")!.value = mapped ?? 0;
+  row.querySelector<HTMLButtonElement>('[data-calibrate="low"]')!.disabled = raw === undefined || raw >= high;
+  row.querySelector<HTMLButtonElement>('[data-calibrate="high"]')!.disabled = raw === undefined || raw <= low;
+}
 
 export function createControllers(
   saved: unknown, persist: (bindings: ControllerBinding[]) => void, changed: () => void,
@@ -35,12 +70,54 @@ export function createControllers(
     x1: { enabled: false, pending: false, message: "Off" },
   };
 
+  // Only calibration belongs in the saved bindings. A sample is valid for this connection alone.
+  const samples = new Map<string, number>();
+  function forget(prefix: string) {
+    for (const key of samples.keys()) if (key.startsWith(prefix)) samples.delete(key);
+  }
+  function paintCalibration(panel: HTMLDetailsElement) {
+    let active = false;
+    for (const source of sliderSources) {
+      const row = panel.querySelector<HTMLElement>(`[data-controller-range="${source}"]`)!;
+      const binding = bindings.find(b => b.action === "takeControl" && b.key.startsWith(source + ":"));
+      row.hidden = !binding;
+      if (!binding) continue;
+      active = true;
+      const { key, label } = binding;
+      const range = binding.calibration ?? fullRange;
+      row.setAttribute("aria-label", label);
+      row.querySelector("[data-slider-name]")!.textContent = label;
+      row.querySelector("[data-slider-range]")!.textContent = rawLabel(key, range.low) + "–" + rawLabel(key, range.high);
+      for (const button of row.querySelectorAll<HTMLButtonElement>("[data-calibrate]")) {
+        const edit = button.dataset.calibrate as CalibrationEdit;
+        if (edit === "low" || edit === "high") {
+          button.title = "Move the control, then set the " + edit + " end";
+        } else if (edit === "reverse") button.setAttribute("aria-pressed", String(range.reverse));
+        else button.disabled = !binding.calibration;
+        button.onclick = () => {
+          const next = calibrateSlider(bindings, key, edit, samples.get(key));
+          if (next === bindings) return;
+          bindings = next;
+          persist(bindings);
+          changed();
+        };
+      }
+      paintSample(row, binding, samples.get(key));
+    }
+    panel.hidden = !active;
+  }
+
   // A continuous binding consumes CC changes on either side of the button
   // threshold. Never send a sample while learning or in a background window.
   function continuous(input: ControllerInput, value: number) {
     if (learning && learning !== "takeControl") return false;
-    if (learning !== "takeControl" && !bindings.some(b => b.key === input.key && b.action === "takeControl")) return false;
+    const binding = bindings.find(b => b.key === input.key && b.action === "takeControl");
+    if (!learning && !binding) return false;
     if (!document.hasFocus() || document.visibilityState !== "visible") return true;
+    if (!Number.isFinite(value) || value < 0 || value > 1) return true;
+    const source = input.key.startsWith("midi:") ? "midi" : "pad";
+    if (learning) forget(source + ":");
+    samples.set(input.key, value);
     const labelChanged = lastInput !== input.label;
     lastInput = input.label;
     if (learning) {
@@ -48,9 +125,12 @@ export function createControllers(
       learning = undefined;
       persist(bindings);
       changed();
-    } else {
-      run("takeControl", value);
+    } else if (binding) {
+      run("takeControl", sliderPosition(value, binding.calibration));
       if (labelChanged) changed();
+      // Avoid repainting the full bindings table or its live region on every CC or trigger movement.
+      else for (const row of document.querySelectorAll<HTMLElement>(
+        `.controller-calibration[open] [data-controller-range="${source}"]`)) paintSample(row, binding, value);
     }
     return true;
   }
@@ -59,6 +139,7 @@ export function createControllers(
     lastInput = input.label;
     if (document.hasFocus() && document.visibilityState === "visible") {
       if (learning) {
+        samples.delete(input.key);
         bindings = bindControllerInput(bindings, learning, input);
         learning = undefined;
         persist(bindings);
@@ -95,11 +176,13 @@ export function createControllers(
         });
         next.set(pad.index, { id: pad.id, buttons, triggers });
       }
+      for (const [index, pad] of previousPads) if (next.get(index)?.id !== pad.id) forget("pad:");
       previousPads = next;
       const message = pads.map(pad => pad.id).join(", ") || "Press a gamepad button";
       if (message !== state.pad.message) { state.pad.message = message; changed(); }
       padFrame = requestAnimationFrame(scanPads);
     } catch {
+      forget("pad:");
       Object.assign(state.pad, { enabled: false, message: "Gamepad access is unavailable" });
       changed();
     }
@@ -109,6 +192,7 @@ export function createControllers(
   function syncMidiPorts() {
     const inputs = new Set(Array.from(midiAccess?.inputs.values() ?? []).filter(port => port.state === "connected"));
     for (const [port, handler] of midiHandlers) if (!inputs.has(port)) {
+      forget("midi:" + port.id.slice(0, 145) + ":");
       port.removeEventListener("midimessage", handler);
       midiHandlers.delete(port);
       void port.close().catch(() => {});
@@ -220,6 +304,7 @@ export function createControllers(
       else {
         cancelAnimationFrame(padFrame);
         previousPads.clear();
+        forget("pad:");
         state.pad.message = "Off";
         changed();
       }
@@ -229,18 +314,23 @@ export function createControllers(
       changed();
     },
     clear(action: ControllerAction) {
+      if (action === "takeControl") samples.clear();
       bindings = bindings.filter(b => b.action !== action);
       if (learning === action) learning = undefined;
       persist(bindings);
       changed();
     },
     reset() {
+      samples.clear();
       bindings = defaultControllerBindings.slice();
       learning = undefined;
       persist(bindings);
       changed();
     },
     paint(root: HTMLElement) {
+      const panel = root.querySelector<HTMLDetailsElement>(".controller-calibration")!;
+      panel.ontoggle = () => { if (panel.open) paintCalibration(panel); };
+      paintCalibration(panel);
       for (const source of sourceKeys) {
         const button = root.querySelector<HTMLButtonElement>(`[data-controller-source="${source}"]`)!;
         button.disabled = state[source].pending;
@@ -269,6 +359,7 @@ export function controllersView() {
       <div><strong>${controllerActions[action]}</strong><span data-binding-for="${action}"></span></div>
       <button data-action="learn-controller" data-learn-controller="${action}" aria-pressed="false" aria-label="Learn ${controllerActions[action]}">Learn</button>
       <button data-action="clear-controller" data-clear-controller="${action}" aria-label="Clear ${controllerActions[action]}">Clear</button>
+      ${action === "takeControl" ? sliderCalibration() : ""}
     </div>`).join("")}</div>
     <button data-action="reset-controllers">Reset assignments</button>
     <details><summary>Connect a Traktor controller</summary>
