@@ -1,3 +1,4 @@
+import type { Cue, Jump } from "./section-clock";
 import type { LiveFrame, SourceRange } from "./live";
 import type { CompileProblem } from "./diagnostics";
 import type { RuntimeEntry } from "./runtime-index";
@@ -29,7 +30,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     playing = false,
     evaluating = false,
     request = 0;
-  let queued: { code: string; bpm: number; play: boolean; preview: boolean } | undefined;
+  let queued: { code: string; bpm: number; play: boolean; preview: boolean; start?: Cue } | undefined;
   let revision: { code: string; bpm: number } | undefined;
   let pendingPlay = false;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -72,7 +73,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     clearLive();
     update();
   }
-  function evaluate(code: string, bpm: number, play: boolean, preview = false) {
+  function evaluate(code: string, bpm: number, play: boolean, preview = false, start?: Cue) {
     if (code.length > PLAY_LIMIT) {
       callbacks.status("Playback and inspection support up to 60,000 characters.", true);
       return false;
@@ -82,21 +83,21 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     if (play) callbacks.beforePlay();
     if (evaluating || failed) {
       boot();
-      queued = { code, bpm, play, preview };
+      queued = { code, bpm, play, preview, start };
       update();
       callbacks.status("Restarting the engine…");
       return true;
     }
     if (!ready) {
-      queued = { code, bpm, play, preview };
+      queued = { code, bpm, play, preview, start };
       update();
       callbacks.status("Waiting for the engine…");
       return true;
     }
-    submit(code, bpm, play, false, preview);
+    submit(code, bpm, play, false, preview, start);
     return true;
   }
-  function submit(code: string, bpm: number, play: boolean, keepClock: boolean, preview = false) {
+  function submit(code: string, bpm: number, play: boolean, keepClock: boolean, preview = false, start?: Cue) {
     request++;
     submitted = code;
     audition = preview;
@@ -109,7 +110,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       play ? "Evaluating and starting sound…" : "Querying cycles 0–4…",
     );
     frame.contentWindow?.postMessage(
-      { channel, type: "evaluate", code, bpm, play, request, keepClock, muted: preview ? [] : callbacks.muted(code, true) },
+      { channel, type: "evaluate", code, bpm, play, request, keepClock, start, muted: preview ? [] : callbacks.muted(code, true) },
       "*",
     );
     watchdog = setTimeout(() => {
@@ -129,6 +130,8 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       return;
     const data = event.data;
     if (data.type === "live" && data.request === request && playing) callbacks.live(data.frame, submitted);
+    if (data.type === "committed" && data.request === request)
+      callbacks.status("Switch already scheduled. Choose again after the change.");
     if (data.type === "ready" && !ready) {
       clearTimeout(watchdog);
       if (Array.isArray(data.names)) callbacks.ready(data.names);
@@ -139,7 +142,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       if (queued) {
         const next = queued;
         queued = undefined;
-        submit(next.code, next.bpm, next.play, false, next.preview);
+        submit(next.code, next.bpm, next.play, false, next.preview, next.start);
       }
     }
     if (data.type === "result" && data.request === request) {
@@ -197,6 +200,14 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       callbacks.beforePlay();
       revision = undefined;
       submit(code, bpm, true, true);
+      return true;
+    },
+    jump(code: string, bpm: number, command: Jump) {
+      if (!ready || evaluating || queued) return false;
+      if ((!playing || audition) && "to" in command && command.to)
+        return evaluate(code, bpm, true, false, command.to);
+      if (!playing || audition || submitted !== code && "to" in command && command.to) return false;
+      frame.contentWindow?.postMessage({ channel, type: "jump", command, request }, "*");
       return true;
     },
     setMix() {

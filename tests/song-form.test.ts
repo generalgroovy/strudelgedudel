@@ -206,6 +206,12 @@ test("a disabled named lane remains available when its final route is unchecked"
 test("live bar position is shown only when the outer clock matches the section lengths", () => {
   const song = draft + "arrange([2, kick], [1, bass])";
   assert.equal(songForm(song + ".slow(2)").timed, false);
+  assert.equal(songForm("all(x => x.slow(2))\n" + song).timed, false);
+  assert.equal(songForm("each(fast(3))\n" + song).timed, false);
+  assert.equal(songForm(song.replace("[2,", "[9007199254740991,")).timed, false);
+  assert.equal(songForm(song.replace("[2,", "[1000000,")).timed, false);
+  assert.notEqual(songForm(song.replace("[2,", "[999999,")).timed, false);
+  assert.notEqual(songForm("// all(fast(3))\n" + song).timed, false);
   assert.equal(songForm(song.replace("[2,", "[1.25,")).timed, false);
   assert.equal(songForm(draft + "const sheet = arrange([1, bass]).fast(3)\nsheet.gain(.2)").timed, false);
   assert.notEqual(songForm(song + ".room(.4).gain(.2)").timed, false);

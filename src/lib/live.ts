@@ -9,6 +9,7 @@ export interface ScheduledHit {
   ranges: SourceRange[];
 }
 export interface LiveFrame {
+  jump?: import("./section-clock").JumpState;
   bar: number;
   step: number;
   bpm: number;

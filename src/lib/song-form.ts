@@ -1,6 +1,7 @@
 import { parse, type CallExpression, type Expression, type Node } from "acorn";
 import { PLAY_LIMIT } from "./audio";
 import { unused } from "./parts";
+import { MAX_CYCLES } from "./section-clock";
 
 export type FormEdit =
   | { type: "create" }
@@ -137,6 +138,9 @@ function inspect(source: string): Plan {
   if (["stack", "arrange", "silence"].some(key => defs.has(key))) return empty();
 
   const plan = empty();
+  // The REPL applies each() and all() after it evaluates the returned pattern.
+  // Even an unchained arrange() can therefore run on a different clock.
+  if (names.has("each") || names.has("all")) plan.form.timed = false;
   let output = root(last.expression, plan.form);
   const routes = defs.get("parts"), play = defs.get("PLAY");
   const template = output.type === "MemberExpression" && output.computed && output.object.type === "Identifier" &&
@@ -227,12 +231,14 @@ function inspect(source: string): Plan {
       expr.arguments.every(arg => arg.type !== "SpreadElement" && collect(arg, parts, visited));
   }
 
+  let total = 0;
   for (const [index, pair] of call.arguments.entries()) {
     if (pair.type !== "ArrayExpression" || pair.elements.length !== 2) return empty();
     const [length, expression] = pair.elements;
     if (length?.type !== "Literal" || typeof length.value !== "number" || !Number.isFinite(length.value) ||
         length.value <= 0 || !expression || expression.type === "SpreadElement") return empty();
-    if (!Number.isInteger(length.value)) plan.form.timed = false;
+    total += length.value;
+    if (!Number.isInteger(length.value) || total > MAX_CYCLES) plan.form.timed = false;
     const after = call.arguments[index + 1]?.start ?? call.end - 1;
     const tail = source.slice(pair.end, after), label = labelAt(tail, pair.end);
     let comma: number | undefined;

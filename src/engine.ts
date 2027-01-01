@@ -1,4 +1,5 @@
 import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini, strudelScope, Pattern, isControlName, getControlName } from "@strudel/web";
+import { SectionClock } from "./lib/section-clock";
 import { renderAudio } from "./lib/render-audio";
 import { runtimeIndex } from "./lib/runtime-index";
 import { EXTENSION_PRELUDE } from "./lib/extensions";
@@ -24,6 +25,7 @@ let hits: ScheduledHit[] = [];
 let clockSegments: { at: number; cycle: number; cps: number }[] = [];
 let monitor: ReturnType<typeof setInterval> | undefined;
 let last: LiveFrame | null = null;
+let sections = new SectionClock();
 
 function stopMonitor() {
   clearInterval(monitor);
@@ -48,11 +50,17 @@ function draw() {
     return;
   }
   const cycle = segment.cycle + (now - segment.at) * segment.cps;
-  hits = hits.filter(h => h.until > now || h.cycle + h.length > Math.floor(cycle));
-  const frame = playbackFrame(hits, now, cycle, segment.cps);
+  const song = sections.display(cycle, scheduler.lastEnd);
+  // Keep the display on the old bar until the boundary reaches the audio device.
+  const barStart = Math.floor(song.cycle) - song.offset;
+  hits = hits.filter(h => h.cycle >= song.since && (h.until > now || h.cycle + h.length > barStart));
+  const visible = song.offset ? hits.map(h => ({ ...h, cycle: h.cycle + song.offset })) : hits;
+  const frame = playbackFrame(visible, now, song.cycle, segment.cps);
+  if (frame && (song.state.shifted || song.state.pending)) frame.jump = song.state;
   if (!frame || (frame.bar === last?.bar && frame.step === last.step && frame.bpm === last.bpm &&
       frame.history.length === last.history.length && frame.active.length === last.active.length &&
-      frame.active.every((hit, i) => hit === last!.active[i]))) return;
+      frame.active.every((hit, i) => hit.at === last!.active[i].at && hit.ranges === last!.active[i].ranges) &&
+      JSON.stringify(frame.jump) === JSON.stringify(last.jump))) return;
   last = frame;
   send("live", { frame, request: activeRequest });
 }
@@ -86,7 +94,8 @@ async function boot() {
   repl = await initStrudel({
     editPattern: (pattern: any) => {
       const revision = activeRequest;
-      return pattern.onTrigger((hap: any, _time: number, cps: number, at: number) => {
+      const routed = new Pattern((state: Parameters<SectionClock["query"]>[1]) => sections.query(pattern, state), pattern._steps);
+      return routed.onTrigger((hap: any, _time: number, cps: number, at: number) => {
         if (revision !== activeRequest || monitor === undefined) return;
         const hit = scheduledHit(hap, at, cps, prefix.length, sourceSize, mix.position);
         if (hit) {
@@ -114,6 +123,10 @@ window.addEventListener("message", async (event) => {
     mix.set(event.data.muted);
     return;
   }
+  if (type === "jump" && request === activeRequest && monitor !== undefined && event.data.command) {
+    if (!sections.schedule(event.data.command, repl.scheduler.lastEnd)) send("committed", { request });
+    return;
+  }
   if (type === "stop") {
     activeRequest = request;
     compilingRequest = undefined;
@@ -134,10 +147,14 @@ window.addEventListener("message", async (event) => {
   sourceSize = code.length;
   const keepClock = event.data.keepClock === true && event.data.play && repl.scheduler.started && monitor !== undefined;
   if (keepClock) {
+    sections.apply(repl.scheduler.lastEnd);
     // Already queued hits belong to the previous source offsets.
     hits = [];
     last = null;
-  } else stopMonitor();
+  } else {
+    stopMonitor();
+    sections = new SectionClock(event.data.start);
+  }
   try {
     if (!keepClock) hush();
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
