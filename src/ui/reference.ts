@@ -1,6 +1,7 @@
 import type { Song } from "../lib/song";
 import { loopIssue, movePassage, passageTempo, tapTempo } from "../lib/reference";
 import { createRecording, decodeRecording } from "../lib/recording";
+import { createSyncLink, referenceClock, type ReferenceSync } from "../lib/reference-sync";
 import { waveTime } from "../lib/waveform";
 import { createWaveform } from "./waveform";
 import { esc } from "./views";
@@ -54,6 +55,11 @@ function view(song: Song) {
       <div class="reference-beats" hidden>
         <label>Beats in A–B<input data-beats aria-label="Beats in A–B" type="number" min="1" max="512" value="4"></label>
         <button data-apply-bpm title="Set Code tempo from the selection"></button>
+        <div class="reference-sync">
+          <label title="Play A–B with Code at the selected speed"><input type="checkbox" data-sync-code aria-describedby="ref-sync-status">Sync to Code</label>
+          <label data-sync-adjust hidden title="Positive delays the reference. Negative plays it earlier.">Offset (ms)<input data-sync-offset type="number" min="-2000" max="2000" step="1" value="0" required></label>
+          <span id="ref-sync-status" data-sync-status role="status"></span>
+        </div>
       </div>
     </div>
     <label>Notes<textarea data-reference="notes" rows="5" maxlength="4000">${esc(song.reference.notes)}</textarea></label>
@@ -67,17 +73,19 @@ function view(song: Song) {
 
 interface Actions {
   beforePlay(): void;
+  stopSync?(): void;
   setTempo(bpm: number): void;
   toast(message: string): void;
 }
 
 /** One local recording per workspace. Only notes and user-entered details belong to the project. */
-export function createReference({ beforePlay, setTempo, toast }: Actions) {
+export function createReference({ beforePlay, stopSync, setTempo, toast }: Actions) {
   let root: HTMLElement | undefined, pending: HTMLAudioElement | undefined;
   let player: ReturnType<typeof createRecording> | undefined;
   let wave: ReturnType<typeof createWaveform> | undefined;
   let filename = "", animation = 0, volume = 1;
   let tap = tapTempo();
+  const link = createSyncLink(stopSync);
   const field = <T extends HTMLElement = HTMLElement>(selector: string) => root!.querySelector<T>(selector)!;
   const input = (selector: string) => field<HTMLInputElement>(selector);
   const marker = (which: string) => input(`[data-field="loop-${which}"]`);
@@ -86,6 +94,45 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
     const rate = player?.buffer?.sampleRate;
     return rate ? Math.round(time * rate) / rate : time;
   };
+
+  function interrupt() {
+    link.interrupt(!!root && input("[data-sync-code]").checked);
+  }
+
+  function pause() {
+    if (link.active) link.pause();
+    else player?.pause();
+  }
+
+  function clock() {
+    if (!player || !root || pending) return { reason: "Wait for the recording." };
+    return referenceClock(player.passage, input("[data-beats]").valueAsNumber, !!player.buffer, player.mode);
+  }
+
+  function sync(): ReferenceSync | undefined {
+    if (!player || !root || !input("[data-sync-code]").checked || !input("[data-sync-offset]").validity.valid) return;
+    const tempo = clock();
+    if ("reason" in tempo) return;
+    return link.read(tempo, input("[data-sync-offset]").valueAsNumber, player);
+  }
+
+  function showSync() {
+    if (!player || !root) return;
+    const box = input("[data-sync-code]"), offset = input("[data-sync-offset]");
+    const status = field("[data-sync-status]");
+    const tempo = clock();
+    box.disabled = "reason" in tempo;
+    if (!player.passage.loop) box.checked = false;
+    field("[data-sync-adjust]").hidden = !box.checked;
+    const problem = "reason" in tempo ? tempo.reason :
+      box.checked && !offset.validity.valid ? "Use −2000 to 2000 ms." : "";
+    const state = problem ? "disabled" : !box.checked ? "off" :
+      !link.active ? "ready" : player.preparing ? "starting" : "playing";
+    status.dataset.state = state;
+    const rate = "cps" in tempo ? " · " + +(tempo.cps * 240).toFixed(2) + " BPM" : "";
+    status.textContent = problem || (state === "off" ? "" :
+      state === "ready" ? "Play Code" + rate : state === "starting" ? "Syncing…" : "Synced" + rate);
+  }
 
   function showPosition() {
     cancelAnimationFrame(animation);
@@ -99,6 +146,7 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
 
   function estimate(a: number, b: number, loop: boolean) {
     field(".reference-beats").hidden = !loop;
+    showSync();
     if (!loop) return;
     const bpm = passageTempo(a, b, input("[data-beats]").valueAsNumber);
     const apply = field<HTMLButtonElement>("[data-apply-bpm]");
@@ -147,19 +195,23 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
 
   function seek(time: number) {
     if (!player) return;
+    interrupt();
     const p = player.passage;
     player.update({ ...p, loop: p.loop && time >= p.a && time < p.b }, time);
   }
 
   function play(fromA = false) {
     if (!player) return;
-    if (player.active && !fromA) return player.pause();
+    const shouldPause = player.active && !fromA;
+    interrupt();
+    if (shouldPause) return player.pause();
     beforePlay();
     player.update(player.passage, fromA ? snap(marker("start").valueAsNumber) : player.position(), true);
   }
 
   function editMarkers(commit: boolean) {
     if (!player) return;
+    interrupt();
     const a = snap(marker("start").valueAsNumber), b = snap(marker("end").valueAsNumber);
     if (showRange(a, b, false)) {
       if (player.passage.loop) player.update({ ...player.passage, loop: false });
@@ -189,6 +241,7 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
     if (buffer) wave = createWaveform(field("[data-wave-host]"), buffer, {
       seek,
       select(a, b, final) {
+        if (link.active || final) interrupt();
         showRange(a, b);
         if (final && player) player.update({ ...player.passage, a, b, loop: true }, a);
       },
@@ -216,6 +269,7 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
   }
 
   function close() {
+    interrupt();
     release(pending);
     pending = undefined;
     player?.dispose();
@@ -228,9 +282,11 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
 
   function open(file: File) {
     // Stage replacements so a bad file cannot destroy an existing passage.
+    interrupt();
     release(pending);
     const next = new Audio();
     pending = next;
+    showSync();
     field(".reference-name").textContent = "Opening…";
     field("[data-release]").hidden = false;
     const stale = () => pending !== next || !root;
@@ -240,6 +296,7 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
         pending = undefined;
         field(".reference-name").textContent = filename;
         field("[data-release]").hidden = !player;
+        showSync();
       } else if (player?.media === next) close();
       else return;
       toast("Could not read the recording. Choose a playable audio file.");
@@ -255,10 +312,15 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
       pending = undefined;
       filename = file.name;
       input("[data-beats]").value = "4";
+      input("[data-sync-code]").checked = false;
+      input("[data-sync-offset]").value = "0";
       tap = tapTempo();
       next.className = "reference-audio";
       next.onloadedmetadata = null;
-      player = createRecording(next, decoded, redraw, () => toast("Could not play this recording."));
+      player = createRecording(next, decoded, redraw, () => {
+        if (link.active) interrupt();
+        toast("Could not play this recording.");
+      });
       player.volume(volume);
       render();
     };
@@ -277,9 +339,11 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
     };
     field("[data-release]").onclick = () => { close(); field("[data-pick]").focus(); };
     field<HTMLSelectElement>("[data-rate]").onchange = event => {
+      interrupt();
       if (player) player.update({ ...player.passage, rate: Number((event.target as HTMLSelectElement).value) });
     };
     input("[data-pitch]").onchange = () => {
+      interrupt();
       if (player) player.update({ ...player.passage, pitch: input("[data-pitch]").checked });
     };
     input("[data-volume]").oninput = () => {
@@ -293,6 +357,7 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
         const p = player.passage;
         const range = movePassage(p.a, p.b, direction, player.duration, player.buffer?.sampleRate);
         if (!range) return;
+        interrupt();
         showRange(range.a, range.b);
         player.update({ ...p, ...range, loop: true }, range.a);
         wave?.revealRange();
@@ -331,18 +396,26 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
     }
     field("[data-loop]").onclick = () => {
       if (!player) return;
+      interrupt();
       const p = player.passage;
       player.update({ ...p, loop: !p.loop }, p.loop ? player.position() : p.a);
     };
     field("[data-audio-play]").onclick = () => play();
     field("[data-replay]").onclick = () => play(true);
     input("[data-beats]").oninput = () => {
+      interrupt();
       if (player) estimate(player.passage.a, player.passage.b, player.passage.loop);
     };
+    input("[data-sync-code]").onchange = () => {
+      if (!input("[data-sync-code]").checked) link.interrupt(true);
+      showSync();
+    };
+    input("[data-sync-offset]").oninput = () => { interrupt(); showSync(); };
     field("[data-apply-bpm]").onclick = () => {
       if (!player) return;
       const bpm = passageTempo(player.passage.a, player.passage.b, input("[data-beats]").valueAsNumber);
       if (bpm === undefined) return;
+      interrupt();
       setTempo(bpm);
       field(".tap-result").textContent = bpm + " BPM · applied to Code";
     };
@@ -353,6 +426,7 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
       if (bpm === undefined) result.textContent = count + " of 4 beats";
       else if (bpm < 30 || bpm > 240) result.textContent = "Tap between 30 and 240 BPM";
       else {
+        interrupt();
         setTempo(bpm);
         result.textContent = bpm + " BPM · applied to Code";
       }
@@ -362,6 +436,7 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
 
   function unmount(container: HTMLElement) {
     if (!root || !container.contains(root)) return;
+    interrupt();
     player?.pause();
     wave?.destroy();
     wave = undefined;
@@ -372,5 +447,5 @@ export function createReference({ beforePlay, setTempo, toast }: Actions) {
     root = undefined;
   }
 
-  return { view, mount, pause: () => player?.pause(), unmount, dispose: close };
+  return { view, mount, pause, sync, unmount, dispose: close };
 }

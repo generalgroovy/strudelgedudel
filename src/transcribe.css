@@ -11,7 +11,10 @@
 .transcribe [data-audio-play] { min-width: 90px; }
 .transcribe .reference-row [data-pitch-label] { margin-left: 0; }
 .transcribe .reference-beats, .transcribe .reference-move { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.transcribe .reference-beats { margin-left: auto; gap: var(--gap); }
+.transcribe .reference-beats:not([hidden]) { display: contents; }
+.transcribe .reference-sync { flex-basis: 100%; }
+.transcribe .reference-sync label { white-space: nowrap; }
+.transcribe .reference-row .reference-sync [data-sync-code] { margin-left: 0; }
 .transcribe .reference-beats label { white-space: nowrap; }
 .transcribe .reference-row .reference-beats input { width: 60px; min-width: 0; padding: 5px; }
 .transcribe .reference-move [data-skip] { font-size: 19px; line-height: 1; padding: 3px 8px; }

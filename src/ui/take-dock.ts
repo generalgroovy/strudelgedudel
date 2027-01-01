@@ -1,4 +1,5 @@
 import { type TakeLane, type TakeSection, type TakeControl, takeKeys } from "../lib/take";
+import type { Overdub } from "../lib/overdub";
 import { knobs, partControls } from "../lib/part-controls";
 import { songLanes, type Lane } from "../lib/parts";
 import { esc } from "./views";
@@ -8,6 +9,8 @@ type Options = {
   lanes: TakeLane[];
   sections: TakeSection[];
   source: string;
+  layer?: Overdub;
+  beats?: number;
   mix(id: string, action: "mute" | "solo"): void;
   reset(): void;
   gesture(id: string, key: TakeControl, value: number | null): void;
@@ -25,22 +28,25 @@ function strip(lane: TakeLane) {
 
 /** One dock per recording. A gesture overrides a control until release, even across part changes. */
 export function createTakeDock(root: HTMLElement, options: Options) {
-  const { lanes, source } = options;
+  const { lanes, source, layer, beats } = options;
+  const length = layer?.base.length ?? (beats ? beats / 4 : 0);
+  root.dataset.mode = layer ? "overdub" : "record";
   root.innerHTML = `<div class="take-tools">
-    <div class="take-info"><strong>REC</strong><span data-take-time title="Bar · beat">1.1</span>
+    <div class="take-info"><strong>${layer ? "Overdub" : "REC"}${beats ? " · A–B" : ""}</strong><span data-take-time title="Bar · beat">1.1</span>
+      ${beats && !layer ? '<label title="Finish at the next full A–B loop"><input type="checkbox" data-take-once>1 loop</label>' : ""}
       <span data-take-count>0 changes</span></div>
     <div class="take-gesture"${lanes.length ? "" : " hidden"}>
       <select aria-label="Take part" data-take-lane>${lanes.map(l => `<option value="${esc(l.id)}">${esc(l.label)}</option>`).join("")}</select>
       <select aria-label="Take control" data-take-control>${takeKeys.map(key => `<option value="${key}">${knobs[key][0]}</option>`).join("")}</select>
       <input type="range" data-take-value>
       <span data-take-readout></span>
-      <button data-take-release title="Release this control to the pattern in Code" disabled>Use code</button>
+      <button data-take-release title="${layer ? "Return this control to the previous take" : "Release this control to the pattern in Code"}" disabled>${layer ? "Resume" : "Use code"}</button>
     </div>
     <button data-take-finish title="Finish recording">Finish</button>
   </div>
   <div class="take-mix"${lanes.length ? "" : " hidden"}>
     <div class="take-rail">${lanes.map(strip).join("")}</div>
-    <button data-take-reset disabled>Reset mix</button>
+    <button data-take-reset disabled>${layer ? "Resume mix" : "Reset mix"}</button>
   </div>
   <div class="player-launch" hidden></div>`;
   const get = <T extends HTMLElement>(name: string) => root.querySelector<T>("[data-take-" + name + "]")!;
@@ -48,6 +54,11 @@ export function createTakeDock(root: HTMLElement, options: Options) {
   const slider = get<HTMLInputElement>("value"), readout = get("readout");
   const release = get<HTMLButtonElement>("release"), reset = get<HTMLButtonElement>("reset");
   const time = get("time"), changes = get("count");
+  const once = get<HTMLInputElement>("once");
+  let end = Infinity;
+  if (once) once.onchange = () => {
+    end = once.checked ? (Math.floor(elapsed / length) + 1) * length : Infinity;
+  };
   const rail = root.querySelector<HTMLElement>(".take-rail")!;
   // A mouse wheel can reach off-screen voices and section pads without a trackpad.
   for (const row of [rail, root.querySelector<HTMLElement>(".player-launch")!]) {
@@ -70,7 +81,8 @@ export function createTakeDock(root: HTMLElement, options: Options) {
   try { if (lanes.length) definitions = songLanes(source); } catch { /* Custom source can still accept gestures. */ }
   const sources = new Map(definitions.map(l => [l.id, l]));
   const controls = new Map<string, ReturnType<typeof partControls>>();
-  let selected = 0;
+  let selected = 0, elapsed = 0;
+  let previousValue: number | null | undefined;
   function select(index: number) {
     strips[selected].choose.setAttribute("aria-pressed", "false");
     selected = part.selectedIndex = index;
@@ -82,12 +94,13 @@ export function createTakeDock(root: HTMLElement, options: Options) {
     const current = controls.get(part.value)?.get(key);
     const [title, min, max, step, fallback] = knobs[key];
     const label = lanes[index].label + " " + title;
-    const value = held.get(key) ?? current?.value;
+    previousValue = layer?.value(part.value, key);
+    const value = held.get(key) ?? previousValue ?? current?.value;
     Object.assign(slider, { min, max, step, value: value ?? fallback });
     slider.setAttribute("aria-label", label);
     release.disabled = !held.has(key);
     readout.textContent = value !== undefined ? String(value) : current ? "Auto" : "—";
-    readout.title = release.disabled ? "Using Code" : "Manual override";
+    readout.title = !release.disabled ? "Manual override" : layer ? "Following take" : "Using Code";
     slider.setAttribute("aria-valuetext", value === undefined ? "Using Code" : String(value));
     for (const option of effect.options) {
       const field = option.value as TakeControl;
@@ -154,11 +167,20 @@ export function createTakeDock(root: HTMLElement, options: Options) {
       slider.valueAsNumber = Number(slider.min) + value * (Number(slider.max) - Number(slider.min));
       gesture(slider.valueAsNumber);
     },
-    update(elapsed: number, count: number, mix: { mute: string[]; solo: string[] }) {
+    get end() { return end; },
+    update(position: number, count: number, mix: { mute: string[]; solo: string[] }) {
+      elapsed = position;
+      if (layer && lanes.length && release.disabled &&
+          previousValue !== layer.value(part.value, effect.value as TakeControl)) select(selected);
+      if (length) {
+        const progress = layer ? Math.min(1, position / length) : (position % length) / length;
+        root.style.setProperty("--pass", (progress * 100).toFixed(2) + "%");
+      }
       const tick = Math.floor(Math.max(0, elapsed) * 4);
       if (beat !== tick) {
         beat = tick;
         time.textContent = (1 + Math.floor(beat / 4)) + "." + (beat % 4 + 1);
+        if (layer) time.title = "Bar · beat. Overdub ends at " + length * 4 + " beats.";
       }
       if (events !== count) {
         events = count;
@@ -172,11 +194,13 @@ export function createTakeDock(root: HTMLElement, options: Options) {
           if (last.has(id) !== next.has(id)) strips[index][key].setAttribute("aria-pressed", String(next.has(id)));
         });
         previous[key] = next;
-        reset.disabled = !mix.mute.length && !mix.solo.length;
       }
+      reset.disabled = layer ? !layer.overridingMix : !mix.mute.length && !mix.solo.length;
     },
     destroy() {
       root.hidden = true;
+      root.style.removeProperty("--pass");
+      delete root.dataset.mode;
       root.replaceChildren();
     },
   };

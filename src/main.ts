@@ -213,7 +213,7 @@ function portableSource(source: string) {
   return (
     `setcps(${bpm} / 60 / 4)\n\n` +
     (/\batlas[A-Z]/.test(source) ? EXTENSION_PRELUDE + "\n\n" : "") +
-    portableTake(source)
+    portableTake(source, bpm)
   );
 }
 const viewOptions = (selected: PanelView = "functions") =>
@@ -365,12 +365,19 @@ const audio = createAudioClient($("#engine-mount"), {
     takes?.frame(frame);
     paintPlayback();
   },
-  beforePlay() { clearPreview(); reference.pause(); },
+  beforePlay(keepSync) { clearPreview(); if (!keepSync) reference.pause(); },
+  link(source, preview) {
+    return !preview || source.includes("\n// @take ") ? reference.sync() : undefined;
+  },
 });
-const reference = createReference({ beforePlay: () => audio.stop(), setTempo: changeTempo, toast });
+const reference = createReference({
+  beforePlay: () => audio.stop(), setTempo: changeTempo, toast,
+  stopSync: () => { if (audio.reference) audio.stop(); },
+});
 takes = createTakes({
   draft: () => code, bpm: () => bpm, clock: () => code === liveSource ? liveFrame?.clock : undefined,
-  playingDraft: () => playing && !preview, busy: () => evaluating, play: () => audio.evaluate(code, bpm, true),
+  playingDraft: () => playing && !preview && (!!audio.reference || !reference.sync()),
+  busy: () => evaluating, play: () => audio.evaluate(code, bpm, true),
   sections: launches.list, mixer, audio, storage, paint: launches.paint, notify: toast, load: loadCode,
   preview: (button, source, tempo, tick) => previewExample(button, source, tick, tempo),
   endPreview(button) { if (preview?.button === button) stopPlayback(); },
@@ -497,7 +504,7 @@ function setTempo(value: unknown) {
   paintPlayback();
 }
 function changeTempo(value: string | number, field = "bpm") {
-  if (takes?.active) return bpm;
+  if (takes?.active || audio.reference) return bpm;
   const active = findNode(layout, activeId);
   const reworking = isReworkDraft() && active?.type === "panel" && active.view === "rework";
   if (field === "loop-bpm" || (isLoopDraft() && !reworking)) {
@@ -577,6 +584,7 @@ function startNewSong() {
 }
 function syncCode(exceptId?: string, changes?: ChangeSet) {
   takes?.interrupted();
+  takes?.indicator();
   mixer.schedule();
   launches.edited();
   if (failedDraft && failedDraft.source !== code) {
@@ -1588,7 +1596,7 @@ document.addEventListener("click", (event) => {
   if (name === "reset-mix" || name === "mute" || name === "solo") {
     if (name === "reset-mix") mixer.reset();
     else if (subject) mixer.toggle(name, subject);
-    takes?.mixChanged();
+    takes?.mixChanged(name === "reset-mix" ? undefined : subject);
     if (inspected && !eventsStale) { eventsStale = true; refreshEvents(); }
     if (preview) toast("Play the draft to hear this mix.");
   }

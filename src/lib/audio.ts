@@ -1,5 +1,6 @@
 import type { Cue, Jump } from "./section-clock";
-import type { TakeChange, TakeEvent, TakeMix } from "./take";
+import type { TakeMix } from "./take";
+import type { LayerChange, LayerPoint } from "./overdub";
 import type { LiveFrame, SourceRange } from "./live";
 import type { CompileProblem } from "./diagnostics";
 import type { RuntimeEntry } from "./runtime-index";
@@ -11,6 +12,13 @@ export type Hap = {
   ranges: SourceRange[];
   value: Record<string, unknown>;
 };
+type Link = {
+  bpm: number;
+  cps: number;
+  beats: number;
+  start(anchorMs: number): void;
+  stop(): void;
+};
 type Callbacks = {
   muted: (source: string, submitting?: boolean) => string[];
   ready: (names: RuntimeEntry[]) => void;
@@ -20,9 +28,10 @@ type Callbacks = {
   transport: (playing: boolean, evaluating: boolean) => void;
   result: (events: Hap[], total: number, source: string) => void;
   live: (frame: LiveFrame | null, source: string) => void;
-  beforePlay: () => void;
+  beforePlay: (keepSync?: boolean) => void;
+  link?: (code: string, preview: boolean) => Link | undefined;
   beforeSubmit?: () => void;
-  written?: (point: TakeEvent) => void;
+  written?: (point: LayerPoint) => void;
 };
 /** One persistent, opaque-origin engine frame, independent of workspace pane lifetimes. */
 export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
@@ -39,6 +48,14 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let submitted = "";
   let audition = false;
+  let link: Link | undefined;
+  let linked = false;
+  function unlink() {
+    const current = link;
+    link = undefined;
+    linked = false;
+    current?.stop();
+  }
   const clearLive = () => callbacks.live(null, submitted);
   const update = () => callbacks.transport(playing, (!playing && evaluating) || !!queued);
   function startupFailed() {
@@ -49,6 +66,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     update();
   }
   function boot() {
+    unlink();
     clearTimeout(watchdog);
     failed = ready = playing = evaluating = pendingPlay = false;
     revision = undefined;
@@ -64,6 +82,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
     update();
   }
   function stop() {
+    unlink();
     // Cancel a queued play without disarming the startup timeout.
     if (ready) clearTimeout(watchdog);
     queued = undefined;
@@ -102,6 +121,8 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   }
   function submit(code: string, bpm: number, play: boolean, keepClock: boolean, preview = false, start?: Cue) {
     callbacks.beforeSubmit?.();
+    if (!keepClock || !play) unlink();
+    if (play && !keepClock) link = callbacks.link?.(code, preview);
     request++;
     submitted = code;
     audition = preview;
@@ -114,7 +135,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       play ? "Evaluating and starting sound…" : "Querying cycles 0–4…",
     );
     frame.contentWindow?.postMessage(
-      { channel, type: "evaluate", code, bpm, play, request, keepClock, start, muted: preview ? [] : callbacks.muted(code, true) },
+      { channel, type: "evaluate", code, bpm, play, request, keepClock, start, syncCps: link?.cps, muted: preview ? [] : callbacks.muted(code, true) },
       "*",
     );
     watchdog = setTimeout(() => {
@@ -160,6 +181,15 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
         submit(next.code, next.bpm, true, true);
         return;
       }
+      if (playing && link && !linked) {
+        if (!Number.isFinite(data.anchorMs)) {
+          stop();
+          callbacks.status("Reference clock unavailable. Try Play again.", true);
+          return;
+        }
+        linked = true;
+        link.start(data.anchorMs);
+      }
       callbacks.result(data.events, data.total, submitted);
       callbacks.status(
         playing
@@ -175,6 +205,7 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       (data.request === undefined || data.request === request)
     ) {
       if (!ready) return startupFailed();
+      unlink();
       clearTimeout(watchdog);
       evaluating = playing = false;
       revision = undefined;
@@ -197,12 +228,13 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
   return {
     stop,
     evaluate,
+    get reference() { return link; },
     // Applying a draft can reuse the clock of the playing draft. A preview owns a different timeline.
     apply(code: string, bpm: number) {
       if (!ready || !playing || evaluating || failed || audition || code.length > PLAY_LIMIT)
         return evaluate(code, bpm, true);
       callbacks.diagnostic(code, null);
-      callbacks.beforePlay();
+      callbacks.beforePlay(!!link);
       revision = undefined;
       submit(code, bpm, true, true);
       return true;
@@ -215,12 +247,12 @@ export function createAudioClient(mount: HTMLElement, callbacks: Callbacks) {
       frame.contentWindow?.postMessage({ channel, type: "jump", command, request }, "*");
       return true;
     },
-    record(mix: TakeMix) {
+    record(mix: TakeMix, origin?: number) {
       if (!ready || !playing || evaluating || audition) return false;
-      frame.contentWindow?.postMessage({ channel, type: "record", request, mix }, "*");
+      frame.contentWindow?.postMessage({ channel, type: "record", request, mix, origin }, "*");
       return true;
     },
-    write(change: TakeChange) {
+    write(change: LayerChange) {
       frame.contentWindow?.postMessage({ channel, type: "write", request, change }, "*");
     },
     setMix() {

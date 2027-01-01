@@ -1,5 +1,6 @@
 import { loopDelay } from "./reference";
 import { audibleTime } from "./live";
+import { syncStart } from "./reference-sync";
 import { stretchPassage } from "./stretch";
 
 const MiB = 1024 * 1024;
@@ -117,43 +118,52 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
     return audio;
   }
 
-  async function start(id: number) {
+  async function start(id: number, anchorMs?: number) {
     const stale = () => token !== id;
     const mode = modeFor();
     try {
       if (!context || !buffer || !gain || mode === "stream") {
+        if (anchorMs !== undefined) throw Error("Sync requires decoded audio.");
         streaming = true;
         media.currentTime = offset;
         await media.play();
         if (!stale()) schedule();
         return;
       }
-      preparing = mode === "stretch" && !cache;
+      preparing = anchorMs !== undefined || (mode === "stretch" && !cache);
       if (context.state !== "running") await context.resume();
       if (stale()) return;
       const audio = mode === "stretch" ? await stretch(context, buffer, passage, stale) : buffer;
       if (!audio || stale()) return;
       const { a, b, rate, loop } = passage;
-      source = context.createBufferSource();
-      source.buffer = audio;
-      source.loop = loop;
-      source.loopStart = mode === "stretch" ? 0 : a;
-      source.loopEnd = mode === "stretch" ? audio.duration : b;
-      source.playbackRate.value = mode === "stretch" ? 1 : rate;
-      source.connect(gain);
-      source.onended = () => {
+      const next = context.createBufferSource();
+      next.buffer = audio;
+      next.loop = loop;
+      next.loopStart = mode === "stretch" ? 0 : a;
+      next.loopEnd = mode === "stretch" ? audio.duration : b;
+      next.onended = () => {
         if (stale()) return;
         stop();
         offset = duration;
+        if (anchorMs !== undefined) failed();
         redraw();
       };
-      speed = mode === "stretch" ? (b - a) / audio.duration : source.playbackRate.value;
-      when = context.currentTime;
-      source.start(when, mode === "stretch" ? (offset - a) / speed : offset);
+      // Take the clock sample after resume and stretching. Either can outlast the first beat.
+      const sync = anchorMs === undefined ? undefined : syncStart(passage, anchorMs,
+        performance.timeOrigin + performance.now(), audibleTime(context), context.currentTime, context.sampleRate,
+        mode === "stretch" ? audio.duration : undefined);
+      next.playbackRate.value = sync?.rate ?? (mode === "stretch" ? 1 : rate);
+      speed = mode === "stretch" ? (b - a) * next.playbackRate.value / audio.duration : next.playbackRate.value;
+      when = sync?.when ?? context.currentTime;
+      offset = sync?.offset ?? offset;
+      next.connect(gain);
+      try { next.start(when, sync?.start ?? (mode === "stretch" ? (offset - a) / speed : offset)); }
+      catch (error) { next.disconnect(); throw error; }
+      source = next;
       preparing = false;
       redraw();
     } catch {
-      if (!stale()) { stop(); redraw(); failed(); }
+      if (!stale()) { stop(); failed(); redraw(); }
     }
   }
 
@@ -177,6 +187,14 @@ export function createRecording(media: HTMLAudioElement, decoded: Decoded | unde
     get active() { return active; },
     get preparing() { return preparing; },
     get passage() { return passage; },
+    startSynced(anchorMs: number) {
+      stop();
+      if (!passage.loop || !Number.isFinite(anchorMs)) { failed(); redraw(); return; }
+      offset = passage.a;
+      active = true;
+      void start(token, anchorMs);
+      redraw();
+    },
     volume(value: number) {
       media.volume = value;
       if (gain) gain.gain.value = value;

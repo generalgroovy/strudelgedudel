@@ -270,6 +270,15 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
       mode(button.closest<HTMLElement>(".pane-body")!, button.dataset.action!, true);
       paint();
     },
+    setMix(next: { mute: string[]; solo: string[] }) {
+      if (muted.size === next.mute.length && solo.size === next.solo.length &&
+          next.mute.every(id => muted.has(id)) && next.solo.every(id => solo.has(id))) return;
+      muted.clear();
+      solo.clear();
+      next.mute.forEach(id => muted.add(id));
+      next.solo.forEach(id => solo.add(id));
+      paint();
+    },
     reset() { muted.clear(); solo.clear(); paint(); },
     find(id: string) { read(draft()); return lanes.find(l => l.id === id); },
     toggle(mode: "mute" | "solo", id: string) {

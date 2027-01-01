@@ -2,6 +2,7 @@ import { initStrudel, getAudioContext, initAudio, hush, parse as parseMini, stru
 import { SectionClock } from "./lib/section-clock";
 import { readTake, takeLanesMatch, type Take } from "./lib/take";
 import { LiveDesk } from "./lib/take-live";
+import { overdubPlayer } from "./lib/overdub-player";
 import { takePattern } from "./lib/take-pattern";
 import { renderAudio } from "./lib/render-audio";
 import { runtimeIndex } from "./lib/runtime-index";
@@ -31,9 +32,13 @@ let last: LiveFrame | null = null;
 let sections = new SectionClock();
 let take: Take | undefined;
 let desk: LiveDesk | undefined;
+let sourcePattern: any;
+let layer: ReturnType<typeof overdubPlayer> | undefined;
+let syncCps: number | undefined;
 
 function stopMonitor() {
-  desk = undefined;
+  desk = layer = sourcePattern = undefined;
+  syncCps = undefined;
   clearInterval(monitor);
   monitor = undefined;
   hits = [];
@@ -101,10 +106,17 @@ async function boot() {
   repl = await initStrudel({
     editPattern: (pattern: any) => {
       const revision = activeRequest;
+      sourcePattern = pattern;
       const score = take ? takePattern(pattern, take) : pattern;
       const routed = new Pattern((state: Parameters<SectionClock["query"]>[1]) => {
-        const events = sections.query(score, state);
-        return desk && state.controls.cyclist === "cyclist" ? desk.apply(events as any[]) : events;
+        const live = state.controls.cyclist === "cyclist";
+        const events = layer && live ? layer.query(state) : sections.query(score, state);
+        const output = desk && live ? desk.apply(events as any[]) : events;
+        // A linked A–B pass has a fixed duration, even if the draft changes
+        // tempo at an onset. Leave inspection, offline rendering and Code alone.
+        if (!live || !syncCps) return output;
+        return output.map((hit: any) => hit.value?.cps === undefined ? hit :
+          hit.withValue((value: object) => ({ ...value, cps: syncCps })));
       }, score._steps);
       return routed.onTrigger((hap: any, _time: number, cps: number, at: number) => {
         if (revision !== activeRequest || monitor === undefined) return;
@@ -130,17 +142,18 @@ window.addEventListener("message", async (event) => {
   if (event.source !== parent || event.data?.channel !== channel || !repl)
     return;
   const { type, code, bpm, request } = event.data;
-  if (type === "record" && request === activeRequest && monitor !== undefined && !take && !desk) {
+  if (type === "record" && request === activeRequest && monitor !== undefined && !desk && !layer) {
     // Capture starts on the existing scheduler. Session gates are now handled in
     // output time so one voice can be controlled across any number of jumps.
-    desk = new LiveDesk(event.data.mix);
+    if (take) layer = overdubPlayer(sourcePattern, take, sections, event.data.origin);
+    else desk = new LiveDesk(event.data.mix);
     mix.tagVoices();
     mix.set([]);
     return;
   }
-  if (type === "write" && request === activeRequest && desk) {
-    const eventAtClock = desk.write(event.data.change, repl.scheduler.lastEnd);
-    send("written", { request, point: eventAtClock });
+  if (type === "write" && request === activeRequest && (desk || layer)) {
+    const point = (desk ?? layer)!.write(event.data.change, repl.scheduler.lastEnd);
+    if (point) send("written", { request, point });
     return;
   }
   if (type === "mix" && request === activeRequest && Array.isArray(event.data.muted)) {
@@ -160,6 +173,7 @@ window.addEventListener("message", async (event) => {
     return;
   }
   if (type === "tempo") {
+    if (syncCps) return;
     repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
     return;
   }
@@ -181,9 +195,13 @@ window.addEventListener("message", async (event) => {
   }
   try {
     if (!keepClock) hush();
-    repl.setCps(Math.min(240, Math.max(30, Number(bpm) || 100)) / 240);
-    desk = undefined;
-    take = readTake(code)?.take;
+    desk = layer = undefined;
+    syncCps = event.data.play && Number.isFinite(event.data.syncCps) &&
+      event.data.syncCps > 0 && event.data.syncCps <= 2 ? event.data.syncCps : undefined;
+    const programCps = Math.min(240, Math.max(30, Number(bpm) || 100)) / 240;
+    repl.setCps(syncCps ?? programCps);
+    const attached = readTake(code);
+    take = attached?.take;
     mix = prepareProgram(code, event.data.muted);
     if (take) {
       if (!takeLanesMatch(take, mix.lanes)) throw Error("A recorded part has changed. Check the mix and controls in Edit take.");
@@ -195,6 +213,7 @@ window.addEventListener("message", async (event) => {
     if (!pattern || repl.state.evalError) {
       throw repl.state.evalError || new Error("End your code with a Strudel pattern.");
     }
+    if (syncCps || attached?.projectTempo) repl.setCps(syncCps ?? programCps);
     if (exporting) {
       if (compilationLog) throw new Error(compilationLog);
       const { buffer, peak } = await renderAudio(pattern, repl.scheduler.cps, event.data.settings,
@@ -222,8 +241,18 @@ window.addEventListener("message", async (event) => {
       monitor = setInterval(draw, 16);
       await repl.start();
     }
+    // Bridge two independent audio contexts through the presentation time
+    // of cycle zero. No local recording data crosses into the interpreter.
+    let anchorMs: number | undefined;
+    if (syncCps) {
+      const s = repl.scheduler;
+      const zero = s.seconds_at_cps_change + s.latency - s.num_cycles_at_cps_change / syncCps;
+      if (!Number.isFinite(zero)) throw Error("No running clock for the reference loop.");
+      const heard = audibleTime(getAudioContext());
+      anchorMs = performance.timeOrigin + performance.now() + (zero - heard) * 1000;
+    }
     send("result", {
-      request,
+      request, anchorMs,
       events,
       total: haps.length,
       playing: !!event.data.play,

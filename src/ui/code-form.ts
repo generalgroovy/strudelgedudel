@@ -44,7 +44,7 @@ export function paintSections(root: HTMLElement, source: string, selected?: numb
         choices: [], canArrange: false, timed: whole };
       info.set(root, { source, form, selected: 0 });
       root.innerHTML = '<div class="form-head"><span>' + current.take.length * 4 + ' beats</span>' +
-        action("edit-take", "Edit take") + '</div>' + (whole ? '<div class="form-launch"></div>' : "") +
+        action("edit-take", "Edit take") + action("record-take", "Overdub", 'title="Record a new pass over this take (Ctrl+Shift+R)"') + '</div>' + (whole ? '<div class="form-launch"></div>' : "") +
         '<div class="form-rows">' + sections.map((s, i) => '<div class="form-row take-row" data-start="' +
           (s.start + 1) + '" data-end="' + (s.start + s.bars + 1) + '">' +
           action("edit-take", '<span>' + esc(s.name) + '</span><small>' + (s.bars * 4) + ' beats</small>') +

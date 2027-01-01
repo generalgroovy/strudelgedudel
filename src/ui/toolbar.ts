@@ -22,7 +22,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       <button class="primary" id="main-transport" data-action="toggle-play" title="Play the current code" aria-keyshortcuts="Space"><span aria-hidden="true" class="transport-symbol">▶</span><span data-transport-label>Play</span></button>
       <button id="record-take" data-action="record-take" aria-label="Record performance" aria-pressed="false" aria-keyshortcuts="Control+Shift+R" title="Record performance (Ctrl+Shift+R)"><i></i></button>
       ${action("apply-edits", "Apply", 'class="apply-edits" aria-label="Apply edits" title="Apply on the running clock (Ctrl+Shift+Enter)" hidden')}
-      <label class="global-tempo">BPM<input type="number" min="30" max="240" data-field="bpm" aria-label="Tempo (BPM)"></label>
+      <label class="global-tempo">BPM<input type="number" min="30" max="240" step="any" data-field="bpm" aria-label="Tempo (BPM)"></label>
       <button id="transport-position" data-tool="player" data-action="open-tool" aria-label="Show beat clock" title="Bar and beat · Open player"><span>1.1</span><i></i><i></i><i></i><i></i></button>
       ${action("undo-code", "Undo", 'id="undo-load" title="Undo the last control change or load" disabled')}
       ${action("save-version", "Save", 'title="Save a named version in Songs"')}
