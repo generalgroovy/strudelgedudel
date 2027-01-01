@@ -12,8 +12,8 @@ export const wavBytes = (frames: number) => 44 + frames * 4;
 
 export function renderRange({ first, bars, tail, stems }: Bounce, cps: number) {
   if (!Number.isInteger(first) || first < 1 || first > 65536 ||
-      !Number.isInteger(bars) || bars < 1 || bars > 512 || ![0, 1, 2, 4].includes(tail))
-    throw new Error("Choose a start bar, 1–512 bars and a tail.");
+      !Number.isInteger(bars * 64) || bars < 1 / 64 || bars > 512 || ![0, 1, 2, 4].includes(tail))
+    throw new Error("Choose a start bar, 1/64–512 bars and a tail.");
   if (!Number.isFinite(cps) || cps <= 0) throw new Error("Check the draft tempo.");
   const frames = Math.round((bars / cps + tail) * WAV_RATE);
   if (frames < 1 || frames > WAV_RATE * WAV_SECONDS)

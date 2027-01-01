@@ -1,0 +1,85 @@
+#take-editor {
+  width: min(94vw, 880px); max-height: 92dvh; padding: 0;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--focus); border-radius: 9px;
+  font-size: 13px; font-variant-numeric: tabular-nums; --take-gutter: clamp(74px, 17vw, 146px);
+}
+#take-editor[open] { display: flex; flex-direction: column; }
+#take-editor::backdrop { background: rgb(0 0 0 / 55%); }
+#take-editor :is(header, footer, .take-tools, .take-position, .take-fields) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+}
+#take-editor :is(header, footer, .take-inspector) { padding: 13px 15px; }
+#take-editor header { padding-bottom: 10px; }
+#take-editor h2 { font-size: 17px; margin: 0 auto 0 0; }
+#take-editor label { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); margin: 0; min-width: 0; }
+#take-editor :is(button,input,select) { font-size: 13px; padding: 5px 8px; min-width: 0; }
+#take-editor :is(input,select) { background: var(--well); }
+#take-editor input[type=number] { width: 102px; }
+#take-editor input[type=range] { width: 92px; padding: 0; }
+#take-editor [data-take-slider] { flex: 1 1 120px; }
+#take-editor select { max-width: 230px; }
+#take-editor :is([data-take-delete],[data-take-remove]) { color: var(--warm); }
+#take-editor .take-tools { padding: 0 15px 10px; }
+#take-editor .take-tools label:first-of-type, #take-editor [data-take-cancel] { margin-left: auto; }
+#take-editor footer { border-top: 1px solid var(--line); }
+#take-editor [data-take-preview][aria-pressed=true] { color: var(--mint); background: var(--active); }
+.take-scroll {
+  background: var(--well); border-block: 1px solid var(--line); overflow: auto;
+  min-height: 102px; max-height: 44dvh; overscroll-behavior: contain; scroll-padding: 26px 8px 0 var(--take-gutter);
+}
+.take-grid { min-width: 320px; }
+.take-grid .take-row, .take-ruler { display: grid; grid-template-columns: var(--take-gutter) minmax(0,1fr); height: 44px; }
+.take-grid .take-row + .take-row { border-top: 1px solid var(--line); }
+.take-ruler { height: 23px; position: sticky; top: 0; z-index: 4; color: var(--muted); font-size: 11px; background: var(--top); }
+.take-grid b {
+  position: sticky; left: 0; z-index: 3; background: var(--top); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; font-weight: 500; padding-inline: 12px; align-content: center;
+}
+[data-take-track] {
+  position: relative; margin-inline: 6px 9px; cursor: crosshair;
+  background: linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / var(--bar) 100%;
+}
+[data-take-track]::after {
+  content: ""; position: absolute; inset-block: 0; left: var(--cursor);
+  border-left: 1px solid var(--mint); pointer-events: none;
+}
+.take-grid.playing [data-take-track]::after {
+  border-color: var(--warm); left: var(--playhead); z-index: 3;
+}
+.take-ruler span { position: absolute; top: 3px; padding-left: 4px; pointer-events: none; }
+.take-ruler [data-take-track] { overflow: hidden; }
+#take-editor [data-take-event] {
+  position: absolute; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+  padding: 0 4px; border-radius: 3px; border-color: var(--line); font-size: 12px; height: 32px;
+  cursor: grab; touch-action: none;
+}
+#take-editor [data-take-event]:active { cursor: grabbing; }
+#take-editor [data-take-event]:not(.take-dot) { top: 5px; }
+#take-editor [data-take-event]:is(:focus-visible,:hover,[aria-pressed=true]) {
+  color: var(--mint); border-color: var(--mint); z-index: 2; background: var(--active);
+}
+.take-row i { position: absolute; border-top: 1px solid var(--mint); pointer-events: none; }
+#take-editor button.take-dot {
+  width: 11px; height: 11px; padding: 0; border-radius: 50%; transform: translate(-50%, 50%);
+  background: var(--mint); border: 2px solid var(--well); z-index: 1;
+}
+#take-editor .take-dot.original { background: var(--well); border: 1px dashed var(--muted); }
+#take-editor button.take-dot:is(:hover,[aria-pressed=true]) { background: var(--warm); box-shadow: 0 0 0 2px var(--warm); }
+#take-editor [data-take-index] { flex: 1 1 174px; max-width: none; }
+.take-fields { margin-top: 12px; min-height: 30px; color: var(--muted); }
+#take-editor .take-mix {
+  width: 100%; max-height: 17dvh; overflow-y: auto;
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(158px,1fr)); gap: 4px 12px;
+}
+#take-editor .take-mix span { display: flex; align-items: center; gap: 4px; }
+#take-editor .take-mix b { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: var(--ink); font-weight: 400; }
+#take-editor .take-mix button { width: 28px; padding: 3px; }
+#take-editor .take-mix [data-take-mute][aria-pressed=true] { background: var(--warm); color: #281e14; }
+#take-editor .take-mix [data-take-solo][aria-pressed=true] { background: var(--mint); color: #0c211a; }
+.take-note:not(:empty) { padding: 0 15px 10px; color: var(--warm); overflow-wrap: anywhere; }
+@media (max-width: 550px) {
+  #take-editor :is(header, footer, .take-inspector, .take-tools) { padding-inline: 9px; gap: 5px; }
+  #take-editor .take-tools label:first-of-type { margin-left: 0; }
+  #take-editor h2 { flex-basis: 100%; }
+  #take-editor [data-take-index] { flex-basis: 100%; }
+}

@@ -3,7 +3,7 @@ import { openStudioTool } from "./studio-navigation.mjs";
 
 export async function exerciseControllers(page) {
   await page.evaluate(() => {
-    const buttons = Array.from({ length: 17 }, () => ({ pressed: false }));
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
     const gamepad = { id: "Test Xbox", index: 0, mapping: "standard", buttons };
     const port = Object.assign(new EventTarget(), {
       state: "connected", name: "Test MIDI", id: "input-test",
@@ -35,6 +35,12 @@ export async function exerciseControllers(page) {
     } });
     window.testControllers = {
       pad(index, pressed) { buttons[index].pressed = pressed; },
+      trigger(value) { buttons[7].value = value; buttons[7].pressed = value >= .5; },
+      cc(value) {
+        const event = new Event("midimessage");
+        event.data = Uint8Array.of(0xb0, 29, value);
+        port.dispatchEvent(event);
+      },
       note(pressed) {
         const event = new Event("midimessage");
         event.data = Uint8Array.of(0x90, 60, pressed ? 100 : 0);
@@ -81,12 +87,36 @@ export async function exerciseControllers(page) {
   await page.waitForFunction(() => window.testControllers.frame?.jump?.shifted);
   await pad(3);
   await page.waitForFunction(() => window.testControllers.frame && !window.testControllers.frame.jump);
+  await pad(8);
+  const dock = page.locator("#take-dock");
+  await dock.waitFor();
+  await dock.locator("[data-take-control]").selectOption("pan");
+  await page.evaluate(() => window.testControllers.trigger(.6));
+  await page.waitForFunction(() => document.querySelector("#take-dock [data-take-value]")?.value === "0.6");
+  await pad(12);
+  await dock.locator('[data-take-mute][aria-pressed=true]').first().waitFor();
+  await pad(13);
+  await dock.locator('[data-take-solo][aria-pressed=true]').first().waitFor();
+  await dock.locator("[data-take-reset]").click();
   await pad(1);
+  await page.locator("#take-editor [data-take-cancel]").click();
   await page.waitForFunction(() => document.querySelector("[data-transport-label]").textContent === "Play");
   await page.evaluate(() => window.removeEventListener("message", window.testControllers.track));
   await gamepad.click();
   await midi.click();
   await tool.getByText("Test MIDI", { exact: true }).waitFor();
+  await tool.getByRole("button", { name: "Learn Take slider", exact: true }).click();
+  await page.evaluate(() => window.testControllers.cc(7));
+  assert.match(await tool.locator('[data-binding-for="takeControl"]').innerText(), /Test MIDI · CC 29/);
+  await page.keyboard.press("Control+Shift+r");
+  await dock.waitFor();
+  await dock.locator("[data-take-control]").selectOption("pan");
+  await page.evaluate(() => window.testControllers.cc(0));
+  assert.equal(await dock.locator("[data-take-value]").inputValue(), "0");
+  await page.evaluate(() => window.testControllers.cc(127));
+  assert.equal(await dock.locator("[data-take-value]").inputValue(), "1");
+  await page.keyboard.press("Control+Shift+r");
+  await page.locator("#take-editor [data-take-cancel]").click();
   await tool.getByRole("button", { name: "Learn Play / stop", exact: true }).click();
   await page.evaluate(() => window.testControllers.note(true));
   assert.match(await tool.locator('[data-binding-for="play"]').innerText(), /Test MIDI · Note 60/);

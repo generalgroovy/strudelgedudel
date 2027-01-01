@@ -1,0 +1,55 @@
+#take-dock {
+  flex: none; container-type: inline-size; max-height: 48dvh; overflow-y: auto;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px;
+  padding: 6px 10px; background: var(--top); border-top: 1px solid var(--line); font-size: 12px;
+}
+#take-dock :is(button,select) {
+  flex-shrink: 0; min-height: 27px; padding: 3px 7px; font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.take-tools, .take-gesture, .take-mix { display: grid; align-items: center; gap: 6px; }
+.take-tools { grid-template-columns: auto minmax(0, 1fr) auto; }
+.take-info, .take-rail, .take-strip { display: flex; align-items: center; gap: 6px; }
+.take-info { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.take-info strong { color: var(--warm); font-size: 11px; }
+.take-info strong::before {
+  content: ""; display: inline-block; width: 7px; height: 7px;
+  margin-right: 5px; background: currentColor; border-radius: 50%; vertical-align: 1px;
+}
+[data-take-time] { font: 14px var(--mono); min-width: 5ch; }
+[data-take-count] { color: var(--muted); min-width: 12ch; }
+#take-dock [data-take-finish] { grid-column: 3; color: var(--warm); border-color: var(--warm); padding-inline: 12px; }
+.take-gesture { grid-template-columns: clamp(90px, 14cqw, 190px) 104px minmax(0, 1fr) 6ch auto; }
+.take-gesture select { width: 100%; min-width: 0; }
+.take-gesture input { width: 100%; min-width: 0; margin: 0; height: 27px; accent-color: var(--mint); cursor: ew-resize; }
+[data-take-readout] { overflow: hidden; text-overflow: ellipsis; font: 12px var(--mono); text-align: center; }
+.take-gesture:has([data-take-release]:enabled) [data-take-readout] { color: var(--mint); }
+.take-mix { grid-template-columns: minmax(0, 1fr) auto; }
+.take-rail, #take-dock .jump-pads { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.take-strip { flex-shrink: 0; gap: 2px; }
+#take-dock [data-take-choose] { max-width: 16ch; text-align: left; }
+#take-dock [data-take-choose].held { box-shadow: inset 0 -2px var(--mint); }
+#take-dock :is([data-take-mute], [data-take-solo]) { min-width: 27px; padding-inline: 5px; }
+#take-dock [data-take-mute][aria-pressed=true] { color: var(--well); background: var(--warm); }
+#take-dock [data-take-solo][aria-pressed=true] { color: var(--well); background: var(--mint); }
+.take-strip:has([data-take-mute][aria-pressed=true]) [data-take-choose],
+.take-rail:has([data-take-solo][aria-pressed=true]) .take-strip:has([data-take-solo][aria-pressed=false]) [data-take-choose] { opacity: .7; }
+#take-dock .player-launch { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px; margin: 0; }
+#take-dock .jump-pads { grid-column: 2; grid-row: 1; flex-wrap: nowrap; padding: 0; }
+#take-dock .jump-status { grid-column: 3; grid-row: 1; margin: 0; max-width: min(28cqw, 300px); flex-wrap: nowrap; }
+#take-dock .jump-settings { gap: 7px; }
+#take-dock .jump-settings select { padding-inline: 3px; }
+#take-dock :is(button,select):focus-visible { outline-offset: -2px; }
+@container (max-width: 660px) {
+  .take-tools { grid-template-columns: 1fr auto; }
+  #take-dock [data-take-finish] { grid-column: 2; grid-row: 1; }
+  .take-gesture { grid-column: 1 / -1; grid-row: 2; }
+  #take-dock .player-launch { grid-template-columns: auto minmax(0,1fr); }
+  #take-dock .jump-status { grid-column: 2; max-width: 100%; }
+  #take-dock .player-launch:has(.jump-status:not([hidden])) .jump-pads { grid-column: 1 / -1; grid-row: 2; }
+}
+@container (max-width: 430px) {
+  .take-gesture { grid-template-columns: minmax(0,1fr) 6ch auto; }
+  .take-gesture [data-take-control] { grid-column: 2 / -1; }
+  #take-dock .jump-pads { grid-column: 1 / -1; grid-row: 2; }
+}

@@ -29,6 +29,8 @@ const tools = [
   ["return-clock", "Cancel jump / return", "Resume the original song clock · Alt+\\"],
   ["edit-part", "Edit part at cursor", "Controls for this voice · Ctrl+."],
   ["comment-part", "Comment or restore part", "Toggle the voice at the cursor · Ctrl+Shift+/"],
+  ["record-take", "Record performance", "Start or finish a live take · Ctrl+Shift+R"],
+  ["takes", "Takes", "Edit recorded sections, mix and gestures"],
   ["export-wav", "Export WAV", "Render bars from Code as stereo audio"],
   ["reset-mix", "Reset mix", "Clear mute and solo"],
   ["inspect", "Inspect events", "Evaluate the draft without playback"],

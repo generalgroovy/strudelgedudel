@@ -1,4 +1,5 @@
 import { editForm, previewSection, songForm, type FormEdit } from "../lib/song-form";
+import { readTake, takeSections } from "../lib/take";
 import { reviewEdit } from "./edit-preview";
 import { jumpButton } from "./section-launch";
 import { action, esc } from "./views";
@@ -34,6 +35,27 @@ function fields(form: Form, index: number) {
 export function paintSections(root: HTMLElement, source: string, selected?: number, cursor?: number) {
   const previous = info.get(root);
   if (previous?.source === source && selected === undefined) return;
+  try {
+    const current = readTake(source);
+    if (current) {
+      const sections = takeSections(current.take);
+      const whole = sections.length <= 64 && sections.every(s => Number.isInteger(s.bars));
+      const form = { sections: sections.map(s => ({ name: s.name, cycles: s.bars, from: 0, to: 0, parts: [], editable: false })),
+        choices: [], canArrange: false, timed: whole };
+      info.set(root, { source, form, selected: 0 });
+      root.innerHTML = '<div class="form-head"><span>' + current.take.length * 4 + ' beats</span>' +
+        action("edit-take", "Edit take") + '</div>' + (whole ? '<div class="form-launch"></div>' : "") +
+        '<div class="form-rows">' + sections.map((s, i) => '<div class="form-row take-row" data-start="' +
+          (s.start + 1) + '" data-end="' + (s.start + s.bars + 1) + '">' +
+          action("edit-take", '<span>' + esc(s.name) + '</span><small>' + (s.bars * 4) + ' beats</small>') +
+          (whole ? jumpButton(s.name, i) : "") + '</div>').join("") + '</div>';
+      return;
+    }
+  } catch {
+    info.delete(root);
+    root.innerHTML = "<p>Check the @take rows in Code.</p>";
+    return;
+  }
   const form = previous?.source === source ? previous.form : songForm(source);
   // Undo restores the originating editor selection. Follow its pair even if rows have moved.
   const atCursor = cursor === undefined ? -1 : form.sections.findIndex(row => row.from <= cursor && cursor <= row.to);

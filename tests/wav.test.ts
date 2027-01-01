@@ -15,6 +15,14 @@ test("bar range and optional effect tail use the source clock and a bounded ster
     assert.throws(() => renderRange({ ...request, ...changes }, .5));
 });
 
+test("fractional bars stop at the recorded beat or finest grid tick", () => {
+  const range = (bars: number) => renderRange({ first: 1, bars, tail: 0 }, .5);
+  assert.deepEqual(range(1.25), { begin: 0, end: 1.25, frames: 110250 });
+  assert.equal(range(1 / 64).frames, 1378);
+  assert.throws(() => range(.01));
+  assert.throws(() => range(1.001));
+});
+
 test("RIFF header, stereo interleaving and linked attenuation preserve levels below full scale", () => {
   const { buffer, peak } = stereoWav(Float32Array.of(0, .5, -2), Float32Array.of(1, -1, 0));
   const wav = Buffer.from(buffer);

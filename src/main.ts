@@ -42,6 +42,9 @@ import { EXTENSION_PRELUDE } from "./lib/extensions";
 import { bundledSongs } from "./data/registry";
 import { openSongPicker } from "./ui/new-song";
 import { createSectionLaunch } from "./ui/section-launch";
+import { createTakes } from "./ui/takes";
+import { readTake } from "./lib/take";
+import { portableTake } from "./lib/take-portable";
 import { createMixer } from "./ui/parts";
 import {
   REGISTRY_STORAGE, REGISTRY_LIMITS, normalizeRecord, parseRegistry, mergeRegistry,
@@ -210,7 +213,7 @@ function portableSource(source: string) {
   return (
     `setcps(${bpm} / 60 / 4)\n\n` +
     (/\batlas[A-Z]/.test(source) ? EXTENSION_PRELUDE + "\n\n" : "") +
-    source
+    portableTake(source)
   );
 }
 const viewOptions = (selected: PanelView = "functions") =>
@@ -228,7 +231,7 @@ const narrowViewport = matchMedia("(max-width:760px)");
 $("#app").innerHTML = studioToolbar(viewOptions("lessons"), displayMode);
 $<HTMLInputElement>('.global-tempo input').value = String(bpm);
 const workspace = $("#workspace");
-const launches = createSectionLaunch(workspace, {
+const launches = createSectionLaunch($("#app"), {
   draft: () => code,
   bundled: source => fullEditions.has(source) ? starterSections.map(s => ({
     name: s.name, start: s.startCycle, bars: s.cycles,
@@ -280,10 +283,10 @@ function clearPreview() {
   preview?.clear();
   preview = undefined;
 }
-function previewExample(button: HTMLElement, source: string, tick?: (frame: LiveFrame | null) => void) {
+function previewExample(button: HTMLElement, source: string, tick?: (frame: LiveFrame | null) => void, tempo = bpm) {
   if (preview?.button === button) return stopPlayback();
   practice.diagnose(button, source, null);
-  if (!audio.evaluate(source, bpm, true, true)) return;
+  if (!audio.evaluate(source, tempo, true, true)) return;
   preview = previewTarget(button, source, tick);
   paintPlayback();
 }
@@ -306,7 +309,10 @@ function updateDisplay() {
 narrowViewport.addEventListener("change", updateDisplay);
 updateDisplay();
 
+let takes: ReturnType<typeof createTakes> | undefined;
 const audio = createAudioClient($("#engine-mount"), {
+  beforeSubmit() { takes?.beforeSubmit(); },
+  written(point) { takes?.written(point); },
   muted: mixer.blocked,
   previewError(source, problem) {
     if (preview) practice.diagnose(preview.button, source, problem);
@@ -341,6 +347,7 @@ const audio = createAudioClient($("#engine-mount"), {
   transport(isPlaying, isEvaluating) {
     playing = isPlaying;
     evaluating = isEvaluating;
+    takes?.transport(playing, evaluating);
     if (!playing && !evaluating) clearPreview();
     paintPlayback();
   },
@@ -355,11 +362,19 @@ const audio = createAudioClient($("#engine-mount"), {
   live(frame, source) {
     liveFrame = frame;
     liveSource = source;
+    takes?.frame(frame);
     paintPlayback();
   },
   beforePlay() { clearPreview(); reference.pause(); },
 });
 const reference = createReference({ beforePlay: () => audio.stop(), setTempo: changeTempo, toast });
+takes = createTakes({
+  draft: () => code, bpm: () => bpm, clock: () => code === liveSource ? liveFrame?.clock : undefined,
+  playingDraft: () => playing && !preview, busy: () => evaluating, play: () => audio.evaluate(code, bpm, true),
+  sections: launches.list, mixer, audio, storage, paint: launches.paint, notify: toast, load: loadCode,
+  preview: (button, source, tempo, tick) => previewExample(button, source, tick, tempo),
+  endPreview(button) { if (preview?.button === button) stopPlayback(); },
+});
 function updateTransport() {
   const button = $("#main-transport");
   const text = evaluating ? "Cancel" : playing ? "Stop" : "Play";
@@ -444,7 +459,8 @@ function paintPlayback() {
   updateTransport();
 }
 function stopPlayback() {
-  audio.stop();
+  if (takes?.active) takes.finish();
+  else audio.stop();
   reference.pause();
   status("Stopped.");
 }
@@ -454,7 +470,10 @@ function openWavExport() {
     (isLoopDraft() ? loop.title : fullEditions.has(code) ? starter.title : "strudelgedudel");
   const bars = isLoopDraft() ? loop.beats / 4 : !form.playingOther && form.sections.length
     ? form.sections.reduce((sum, section) => sum + section.cycles, 0) : 4;
-  exportWav({ code, bpm, name: title, bars, muted: mixer.blocked(code) }, toast);
+  try {
+    const length = readTake(code)?.take.length;
+    exportWav({ code, bpm, name: title, bars: length ?? bars, muted: mixer.blocked(code) }, toast);
+  } catch (error) { toast((error as Error).message); }
 }
 function togglePlayback() {
   if (playing || evaluating) stopPlayback();
@@ -478,6 +497,7 @@ function setTempo(value: unknown) {
   paintPlayback();
 }
 function changeTempo(value: string | number, field = "bpm") {
+  if (takes?.active) return bpm;
   const active = findNode(layout, activeId);
   const reworking = isReworkDraft() && active?.type === "panel" && active.view === "rework";
   if (field === "loop-bpm" || (isLoopDraft() && !reworking)) {
@@ -492,8 +512,12 @@ const controllerStorage = "strudelgedudel-controller-bindings";
 const controllers = createControllers(readStorage(controllerStorage), bindings => {
   try { localStorage.setItem(controllerStorage, JSON.stringify(bindings)); }
   catch { toast("Controller assignments could not be saved."); }
-}, () => $$(".controller-panel").forEach(controllers.paint), action => {
+}, () => $$(".controller-panel").forEach(controllers.paint), (action, value) => {
   if (document.querySelector("dialog[open]")) return;
+  if (action === "record") takes?.toggle();
+  if (action === "takeControl") takes?.control("value", value);
+  if (action === "takeMute") takes?.control("mute");
+  if (action === "takeSolo") takes?.control("solo");
   if (action === "play") togglePlayback();
   if (action === "stop") stopPlayback();
   if (action === "apply") audio.apply(code, bpm);
@@ -552,6 +576,7 @@ function startNewSong() {
   } });
 }
 function syncCode(exceptId?: string, changes?: ChangeSet) {
+  takes?.interrupted();
   mixer.schedule();
   launches.edited();
   if (failedDraft && failedDraft.source !== code) {
@@ -960,6 +985,8 @@ function navigate(item: Destination) {
     }
     return;
   }
+  if (target === "record-take") return takes?.toggle();
+  if (target === "takes") return takes?.shelf();
   if (target === "export-wav") return openWavExport();
   if (target === "history") return projectFiles.command("history");
   if (target === "new") return startNewSong();
@@ -1250,6 +1277,12 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (target.closest("dialog[open]")) return;
+  if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.code === "KeyR") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) takes?.toggle();
+    return;
+  }
   if (event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey &&
       ["BracketLeft", "BracketRight", "Backslash"].includes(event.code)) {
     event.preventDefault();
@@ -1524,6 +1557,9 @@ document.addEventListener("click", (event) => {
   if ($("#more-tools").contains(el)) $("#more-tools").hidePopover();
   if (name && projectFiles.command(name)) return;
   if (p && arrangement.command(el, p)) return;
+  if (name === "record-take") return takes?.toggle();
+  if (name === "takes") return takes?.shelf();
+  if (name === "edit-take") return takes?.editCurrent();
   if (launches.command(el) || mixer.command(el)) return;
   if (name === "export-wav") return openWavExport();
   if (name === "back-functions") openTool("functions");
@@ -1552,7 +1588,7 @@ document.addEventListener("click", (event) => {
   if (name === "reset-mix" || name === "mute" || name === "solo") {
     if (name === "reset-mix") mixer.reset();
     else if (subject) mixer.toggle(name, subject);
-    audio.setMix();
+    takes?.mixChanged();
     if (inspected && !eventsStale) { eventsStale = true; refreshEvents(); }
     if (preview) toast("Play the draft to hear this mix.");
   }
@@ -1747,8 +1783,10 @@ document.addEventListener("click", (event) => {
     const snapshot = snapshots[Number(el.dataset.index)];
     if (snapshot) loadCode(snapshot.code, snapshot.bpm);
   }
-  if (name === "export-code")
-    download("strudelgedudel-pattern.strudel", portableSource(code));
+  if (name === "export-code") {
+    try { download("strudelgedudel-pattern.strudel", portableSource(code)); }
+    catch (error) { toast((error as Error).message); }
+  }
   if (name === "recover-registry" && registry.backup !== null) download("registry-recovery.json", registry.backup, "application/json");
   if (name === "load-lesson" && p && subject) {
     loadCode(practice.source(p.id, subject) ?? lessonState({ ...p, subject }).step.code);
@@ -1764,7 +1802,10 @@ document.addEventListener("click", (event) => {
   if (name === "load-repl" && p) {
     audio.stop();
     reference.pause();
-    const bytes = new TextEncoder().encode(portableSource(code));
+    let text: string;
+    try { text = portableSource(code); }
+    catch (error) { return toast((error as Error).message); }
+    const bytes = new TextEncoder().encode(text);
     let binary = "";
     bytes.forEach((b) => (binary += String.fromCharCode(b)));
     const url = `https://strudel.cc/#${encodeURIComponent(btoa(binary))}`,

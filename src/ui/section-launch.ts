@@ -1,5 +1,6 @@
 import type { LiveFrame } from "../lib/live";
 import { songForm } from "../lib/song-form";
+import { readTake, takeSections } from "../lib/take";
 import type { Grid, Jump, JumpState } from "../lib/section-clock";
 import { action, esc } from "./views";
 import "./section-launch.css";
@@ -39,21 +40,30 @@ export function createSectionLaunch(workspace: HTMLElement, options: Options) {
   const mounted = new WeakMap<HTMLElement, string>();
   let parseTimer: ReturnType<typeof setTimeout>;
 
+  function list(source: string): Section[] {
+    const bundled = options.bundled(source);
+    if (bundled) return bundled;
+    try {
+      const current = readTake(source);
+      if (current) {
+        const rows = takeSections(current.take);
+        return rows.length <= 64 && rows.every(s => Number.isInteger(s.bars)) ? rows : [];
+      }
+    } catch { return []; }
+    const form = songForm(source);
+    let start = 0;
+    return form.timed === false || form.playingOther ? [] : form.sections.map(s => {
+      const row = { name: s.name, start, bars: s.cycles };
+      start += s.cycles;
+      return row;
+    });
+  }
+
   function read() {
     const source = options.draft();
     if (source === previous) return;
     previous = source;
-    const bundled = options.bundled(source);
-    if (bundled) sections = bundled;
-    else {
-      const form = songForm(source);
-      let start = 0;
-      sections = form.timed === false || form.playingOther ? [] : form.sections.map(s => {
-        const row = { name: s.name, start, bars: s.cycles };
-        start += s.cycles;
-        return row;
-      });
-    }
+    sections = list(source);
     total = sections.reduce((sum, s) => sum + s.bars, 0);
   }
 
@@ -138,7 +148,7 @@ export function createSectionLaunch(workspace: HTMLElement, options: Options) {
   });
 
   return {
-    paint,
+    paint, list,
     update(next: LiveFrame | null, changed: boolean) {
       frame = next;
       dirty = changed;

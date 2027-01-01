@@ -64,7 +64,7 @@ export function exportWav(draft: Draft, notify: Progress) {
     <p>Code · Stereo · 44.1 kHz · 16-bit</p>
     <fieldset>
       <label>Start bar<input type="number" min="1" max="65536" name="first" required value="1"></label>
-      <label>Bars<input type="number" min="1" max="512" name="bars" required autofocus></label>
+      <label>Bars<input type="number" min="0.015625" max="512" step="0.015625" name="bars" required autofocus></label>
       <label>Effect tail<select name="tail"><option value="0">None</option><option value="1">1 s</option><option value="2">2 s</option><option value="4">4 s</option></select></label>
       <label class="check" ${draft.muted.length ? "" : "hidden"}><input name="mix" type="checkbox" checked>Use mute and solo</label>
       <label class="check" ${voices.length ? "" : "hidden"}><input name="stems" type="checkbox">Separate voices (ZIP)</label>
@@ -101,7 +101,7 @@ export function exportWav(draft: Draft, notify: Progress) {
     return box;
   });
   const selected = () => voices.filter((_, i) => checkboxes[i].checked);
-  input("bars").valueAsNumber = Math.min(512, Math.max(1, Math.ceil(draft.bars)));
+  input("bars").valueAsNumber = Math.min(512, Math.max(1 / 64, Math.ceil(draft.bars * 64) / 64));
   const options = () => ({ first: Number(input("first").value), bars: Number(input("bars").value), tail: Number(input("tail").value) });
   function update() {
     const batch = input("stems").checked;

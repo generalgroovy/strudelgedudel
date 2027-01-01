@@ -20,6 +20,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       'id="go-button" aria-label="Go to" title="Search the studio (Ctrl+K)" aria-keyshortcuts="Control+k"')}
     <div class="transport-controls" role="group" aria-label="Playback and draft">
       <button class="primary" id="main-transport" data-action="toggle-play" title="Play the current code" aria-keyshortcuts="Space"><span aria-hidden="true" class="transport-symbol">▶</span><span data-transport-label>Play</span></button>
+      <button id="record-take" data-action="record-take" aria-label="Record performance" aria-pressed="false" aria-keyshortcuts="Control+Shift+R" title="Record performance (Ctrl+Shift+R)"><i></i></button>
       ${action("apply-edits", "Apply", 'class="apply-edits" aria-label="Apply edits" title="Apply on the running clock (Ctrl+Shift+Enter)" hidden')}
       <label class="global-tempo">BPM<input type="number" min="30" max="240" data-field="bpm" aria-label="Tempo (BPM)"></label>
       <button id="transport-position" data-tool="player" data-action="open-tool" aria-label="Show beat clock" title="Bar and beat · Open player"><span>1.1</span><i></i><i></i><i></i><i></i></button>
@@ -37,6 +38,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
       ${action("open-tool", "Rework", 'data-tool="rework"')}
       ${action("open-tool", "Arrangement", 'data-tool="song"')}
       ${action("open-tool", "Controllers", 'data-tool="controllers"')}
+      ${action("takes", "Takes")}
       ${action("history", "History")}
       ${action("export-wav", "Export WAV…")}
       <button id="workspace-button" popovertarget="workspace-options" aria-controls="workspace-options">Workspace <span aria-hidden="true">▾</span></button>
@@ -65,6 +67,7 @@ export function studioToolbar(paneOptions: string, displayMode: string) {
     <details><summary>Pane controls and shortcuts</summary><p>Drag a divider or use its arrow keys. Focus expands a pane. Restore returns to the split.</p><p><kbd>Ctrl+K</kbd> searches. <kbd>Ctrl+Shift+K</kbd> opens the draft outline. <kbd>Ctrl+Enter</kbd> plays the current code. <kbd>Esc</kbd> closes a dialog or stops audio.</p></details>
   </section>
   <main id="workspace" aria-label="Resizable Strudel workspace"></main>
+  <section id="take-dock" aria-label="Record performance" hidden></section>
   <footer class="status-bar">
     <span id="engine-status" role="status">Loading the Strudel engine…</span>
     <span id="size-warning" role="status" hidden>Over 60,000 characters · shorten to play</span>

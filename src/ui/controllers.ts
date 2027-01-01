@@ -21,7 +21,7 @@ type USBHost = { requestDevice(options: { filters: { vendorId: number; productId
 
 export function createControllers(
   saved: unknown, persist: (bindings: ControllerBinding[]) => void, changed: () => void,
-  run: (action: ControllerAction) => void,
+  run: (action: ControllerAction, value?: number) => void,
 ) {
   let bindings = normalizeControllerBindings(saved);
   let learning: ControllerAction | undefined;
@@ -35,7 +35,27 @@ export function createControllers(
     x1: { enabled: false, pending: false, message: "Off" },
   };
 
+  // A continuous binding consumes CC changes on either side of the button
+  // threshold. Never send a sample while learning or in a background window.
+  function continuous(input: ControllerInput, value: number) {
+    if (learning && learning !== "takeControl") return false;
+    if (learning !== "takeControl" && !bindings.some(b => b.key === input.key && b.action === "takeControl")) return false;
+    if (!document.hasFocus() || document.visibilityState !== "visible") return true;
+    const labelChanged = lastInput !== input.label;
+    lastInput = input.label;
+    if (learning) {
+      bindings = bindControllerInput(bindings, learning, input);
+      learning = undefined;
+      persist(bindings);
+      changed();
+    } else {
+      run("takeControl", value);
+      if (labelChanged) changed();
+    }
+    return true;
+  }
   function receive(input: ControllerInput) {
+    if (learning === "takeControl") return;
     lastInput = input.label;
     if (document.hasFocus() && document.visibilityState === "visible") {
       if (learning) {
@@ -50,23 +70,30 @@ export function createControllers(
     changed();
   }
 
-  let previousPads = new Map<number, { id: string; buttons: boolean[] }>();
+  type Pad = { id: string; buttons: boolean[]; triggers: number[] };
+  let previousPads = new Map<number, Pad>();
   function scanPads() {
     if (!state.pad.enabled) return;
     try {
       const pads = navigator.getGamepads().filter(p => p !== null);
-      const next = new Map<number, { id: string; buttons: boolean[] }>();
+      const next = new Map<number, Pad>();
       for (const pad of pads) {
         const standard = pad.mapping === "standard";
         const buttons = pad.buttons.map(b => b.pressed);
+        const triggers = standard ? [pad.buttons[6]?.value, pad.buttons[7]?.value] : [];
         const old = previousPads.get(pad.index);
         if (old?.id === pad.id) buttons.forEach((pressed, index) => {
-          if (pressed && !old.buttons[index]) receive({
+          const trigger = standard && (index === 6 || index === 7) && Number.isFinite(triggers[index - 6]);
+          const moved = trigger && triggers[index - 6] !== old.triggers[index - 6];
+          if (!moved && (!pressed || old.buttons[index])) return;
+          const input = {
             key: `pad:${standard ? "standard" : pad.id.slice(0, 160)}:${index}`,
             label: standard && buttonNames[index] ? "Gamepad " + buttonNames[index] : `${pad.id} · Button ${index + 1}`,
-          });
+          };
+          if (moved && continuous(input, triggers[index - 6])) return;
+          if (pressed && !old.buttons[index]) receive(input);
         });
-        next.set(pad.index, { id: pad.id, buttons });
+        next.set(pad.index, { id: pad.id, buttons, triggers });
       }
       previousPads = next;
       const message = pads.map(pad => pad.id).join(", ") || "Press a gamepad button";
@@ -93,7 +120,9 @@ export function createControllers(
         if (!signal) return;
         const { kind, channel, number, pressed } = signal;
         const key = `midi:${port.id.slice(0, 145)}:${kind}:${channel}:${number}`;
-        if (pressed && !down.has(key)) receive({ key, label: `${port.name ?? "MIDI"} · ${kind} ${number} · Ch ${channel}` });
+        const input = { key, label: `${port.name ?? "MIDI"} · ${kind} ${number} · Ch ${channel}` };
+        if (kind === "CC" && continuous(input, data![2] / 127)) { down.delete(key); return; }
+        if (pressed && !down.has(key)) receive(input);
         if (pressed) down.add(key); else down.delete(key);
       };
       midiHandlers.set(port, handler);
@@ -225,7 +254,7 @@ export function createControllers(
         button.textContent = learning === action ? "Cancel" : "Learn";
         button.setAttribute("aria-pressed", String(learning === action));
       }
-      root.querySelector("[data-controller-input]")!.textContent = learning ? "Press the control to assign" : lastInput || "No input received";
+      root.querySelector("[data-controller-input]")!.textContent = learning === "takeControl" ? "Move a MIDI knob or gamepad trigger" : learning ? "Press the control to assign" : lastInput || "No input received";
     },
   };
 }

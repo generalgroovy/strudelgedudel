@@ -1,5 +1,9 @@
 export const controllerActions = {
   play: "Play / stop",
+  record: "Record / finish take",
+  takeControl: "Take slider",
+  takeMute: "Mute selected part",
+  takeSolo: "Solo selected part",
   stop: "Stop",
   apply: "Apply edits",
   slower: "BPM −1",
@@ -15,6 +19,11 @@ export type ControllerSource = "pad" | "midi" | "x1";
 
 export const defaultControllerBindings: ControllerBinding[] = [
   { action: "play", key: "pad:standard:0", label: "Gamepad A" },
+  { action: "takeMute", key: "pad:standard:12", label: "Gamepad D-pad up" },
+  { action: "takeSolo", key: "pad:standard:13", label: "Gamepad D-pad down" },
+  { action: "takeControl", key: "pad:standard:7", label: "Gamepad RT" },
+  { action: "record", key: "pad:standard:8", label: "Gamepad View" },
+  { action: "record", key: "x1:Left Play", label: "X1 Left Play" },
   { action: "stop", key: "pad:standard:1", label: "Gamepad B" },
   { action: "apply", key: "pad:standard:2", label: "Gamepad X" },
   { action: "slower", key: "pad:standard:4", label: "Gamepad LB" },

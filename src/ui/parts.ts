@@ -1,6 +1,7 @@
 import { songLanes, type Lane } from "../lib/parts";
 import { editableParts, editPart } from "../lib/part-edits";
 import { atCursor } from "../lib/part-controls";
+import { takeKeys, type TakeControl } from "../lib/take";
 import { reviewEdit } from "./edit-preview";
 import { action, esc } from "./views";
 import { markSection, paintSections, sectionAction } from "./code-form";
@@ -44,6 +45,8 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
   let last: string | undefined, lanes: Lane[] = [], invalid = false;
   let timer: ReturnType<typeof setTimeout>;
   const off = (id: string) => muted.has(id) || (solo.size > 0 && !solo.has(id));
+  let recording: ((id: string, key: TakeControl, value: number) => void) | undefined;
+  const overrides = new Map<string, number>();
   let currentBar: number | undefined, currentSource = "";
 
   function read(source: string) {
@@ -52,6 +55,14 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
     invalid = false;
     try { lanes = editableParts(source); }
     catch { lanes = []; invalid = true; }
+  }
+
+  function follow(row: HTMLElement, id: string) {
+    for (const input of row.querySelectorAll<HTMLInputElement>(".part-control input")) {
+      const value = overrides.get(id + ":" + input.closest<HTMLElement>(".part-control")!.dataset.control);
+      if (document.activeElement !== input || input.type !== "number")
+        input.value = value === undefined ? input.defaultValue : String(value);
+    }
   }
 
   function paint() {
@@ -92,6 +103,7 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
       visible.forEach(({ id, disabled }, index) => {
         if (disabled) return;
         const row = rows.children[index];
+        if (recording && panel.dataset.expanded === id) follow(row as HTMLElement, id);
         row.classList.toggle("off", off(id));
         row.querySelector('[data-action="mute"]')!.setAttribute("aria-pressed", String(muted.has(id)));
         row.querySelector('[data-action="solo"]')!.setAttribute("aria-pressed", String(solo.has(id)));
@@ -168,13 +180,25 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
       return true;
     }
   }
+  // During a performance, existing effect sliders write the same lane as the recording strip.
+  function perform(el: HTMLElement) {
+    if (!recording || !(el instanceof HTMLInputElement)) return false;
+    const id = el.closest<HTMLElement>(".mix-edit")?.dataset.subject;
+    const key = el.closest<HTMLElement>(".part-control")?.dataset.control as TakeControl;
+    if (!id || !takeKeys.includes(key)) return false;
+    if (Number.isFinite(el.valueAsNumber) && el.validity.valid) recording(id, key, el.valueAsNumber);
+    return true;
+  }
   workspace.addEventListener("input", e => {
     const el = e.target;
-    if (el instanceof HTMLInputElement && el.closest(".part-control")) previewKnob(el);
+    if (el instanceof HTMLInputElement && el.closest(".part-control")) {
+      previewKnob(el);
+      if (el.type === "range") perform(el);
+    }
   });
   workspace.addEventListener("change", e => {
     const el = e.target;
-    if (el instanceof HTMLElement && el.closest(".mix-edit, .code-form")) command(el);
+    if (el instanceof HTMLElement && el.closest(".mix-edit, .code-form") && !perform(el)) command(el);
   });
   workspace.addEventListener("keydown", e => {
     if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement && e.target.closest(".part-mixer"))) return;
@@ -185,6 +209,20 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
 
   return {
     paint, command,
+    recordControls(handler?: typeof recording) {
+      recording = handler;
+      overrides.clear();
+      if (!handler) {
+        for (const panel of workspace.querySelectorAll<HTMLElement>(".part-mixer")) rendered.delete(panel);
+        paint();
+      }
+    },
+    showControl(id: string, key: TakeControl, value: number | null) {
+      if (value === null) overrides.delete(id + ":" + key);
+      else overrides.set(id + ":" + key, value);
+      for (const row of workspace.querySelectorAll<HTMLElement>(".mix-edit"))
+        if (row.dataset.subject === id) follow(row, id);
+    },
     showBar(bar: number | undefined, source: string) {
       if (currentBar === bar && currentSource === source) return;
       currentBar = bar;
@@ -240,6 +278,11 @@ export function createMixer(workspace: HTMLElement, actions: SongActions) {
       const [set, other] = mode === "mute" ? [muted, solo] : [solo, muted];
       if (!set.delete(id)) { other.delete(id); set.add(id); }
       paint();
+    },
+    snapshot() {
+      read(draft());
+      const valid = new Set(lanes.filter(l => !l.disabled).map(l => l.id));
+      return { mute: [...muted].filter(id => valid.has(id)), solo: [...solo].filter(id => valid.has(id)) };
     },
     blocked(source: string, submitting = false) {
       if (!muted.size && !solo.size) return [];

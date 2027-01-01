@@ -89,6 +89,16 @@ export async function exerciseWav(page) {
       'const pad = note("a4").s("sine").gain(.05)',
       'arrange([1, pulse], [1, bell], [1, pad])',
     ].join("\n");
+    const shortTake = arranged + '\n\n// @take 5 beats\n// [1,"section",1,"Start"]\n// [1,"mix",["name/pulse"],[]]\n// @end-take';
+    await write(shortTake);
+    await open();
+    assert.equal(await dialog.getByLabel("Bars", { exact: true }).inputValue(), "1.25");
+    await render();
+    const recorded = await result();
+    assert.equal(recorded.frames, 110250);
+    assert.equal(recorded.first, 0, "Take mutes the first voice");
+    assert.ok(recorded.later > 10, "The second voice begins in the final beat");
+    assert.equal(await draft(), shortTake);
     await write(arranged);
     await open();
     await dialog.getByLabel("Bars", { exact: true }).fill("2");
@@ -133,7 +143,7 @@ export async function exerciseWav(page) {
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await draft(), "silence");
     assert.equal(await page.locator('#engine-mount iframe').count(), 1);
-    console.log("WAV passed range, tempo, tail, stereo signal, aligned ZIP stems, silent voice, empty mix and cancellation across passes.");
+    console.log("WAV passed range, fractional take, tempo, tail, stereo signal, aligned ZIP stems, silent voice, empty mix and cancellation across passes.");
   } finally {
     await page.evaluate(() => window.readRender.restore());
     if (await dialog.isVisible()) await page.keyboard.press("Escape");
